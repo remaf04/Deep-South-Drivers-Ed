@@ -110,3 +110,8 @@
 - Parking passes after one second at rest with the whole car inside the marked box. A curb touch or a bumper tap under 5 mph costs 10; a harder hit is a collision and ends the exam. Leaving the box uses up a try, and failing three tries costs 20 and ends the test.
 - Nobody follows the student onto the parking block, so there is room to back up.
 - Touch controls appear on touch screens only. `Back to lane` and `Menu` have buttons too, since a phone has no `R` or `Esc` key.
+
+## Milestone 7 (analog touch controls: throttle slider & steering wheel)
+- **Vertical Slide Throttle:** Replace the binary touch Gas button with a vertical spring-loaded throttle slider on the right side of the touch HUD. Dragging upward sets proportional throttle (0.0 to 1.0) so the player can hold steady target speeds; releasing the thumb snaps the slider back to 0.0 (coasting/engine braking), paired with a dedicated Brake/Reverse hold button nearby.
+- **Interactive Steering Wheel:** Replace the binary Left/Right arrow buttons with a touch-rotatable steering wheel graphic on the bottom-left of the touch HUD. Dragging around the wheel rotates it proportionally (up to 360 degrees each direction) for fine steering angle control, and releasing smoothly auto-centers the wheel back to 0 degrees.
+- **Multi-Touch Support:** Track active pointer IDs independently (`pointerId`) so the player can steer with their left thumb while simultaneously adjusting the throttle slider or tapping blinkers with their right thumb.

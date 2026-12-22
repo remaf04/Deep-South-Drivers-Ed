@@ -13,7 +13,9 @@ import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
 import { Effects } from './effects.js';
 import { TrafficView } from './vehicles.js';
-import { CarModel, EYE } from './car.js';
+import { CarModel } from './car.js';
+import { EYE } from './cabin.js';
+import { CENTER_SHAPE, Mirrors } from './mirrors.js';
 import { Sound } from './audio.js';
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
@@ -230,47 +232,24 @@ let cockpit = false;
 let chaseYaw = null;
 let parkView = 0;
 
-// Rearview mirror: a camera facing out of the back window, drawn to a texture. The quad is flipped,
-// so what is on the car's left is on the left of the mirror.
-const mirrorTarget = new THREE.WebGLRenderTarget(phone ? 448 : 768, phone ? 112 : 192, { samples: 4, type: THREE.HalfFloatType });
-const mirrorCamera = new THREE.PerspectiveCamera(17, 4, 0.5, 500);
+const mirrors = new Mirrors(phone);
+model.interior.add(mirrors.root);
+
+// A phone held upright is too narrow to show the mirror at the top of the windshield, so the same
+// picture also hangs below the signs.
 const mirror = new THREE.Group();
-const pane = (w, h, options) => {
+const PANE = [0.4, 0.4 / CENTER_SHAPE];
+const pane = ([w, h], options) => {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ fog: false, transparent: true, depthTest: false, depthWrite: false, ...options }));
-  mesh.renderOrder = 10 + mirror.children.length; // over the windshield header
+  mesh.renderOrder = 10 + mirror.children.length; // over the inside of the car
   mirror.add(mesh);
   return mesh;
 };
-pane(0.428, 0.118, { color: '#0e1012' });
-pane(0.4, 0.1, { map: mirrorTarget.texture }).scale.x = -1;
-pane(0.4, 0.1, { map: rearWindow() });
+const FRAME = pane([0.428, PANE[1] + 0.018], { color: '#0e1012' }).geometry.parameters;
+pane(PANE, { map: mirrors.all.center.target.texture }).scale.x = -1;
+pane(PANE, { map: mirrors.all.center.frame });
 camera.add(mirror);
-let mirrorTurn = 0;
-
-/** The car's own back window and headrests, which frame the view in the mirror. */
-function rearWindow() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#1d2124';
-  ctx.beginPath();
-  ctx.rect(0, 0, 1024, 256);
-  ctx.moveTo(150, 22);
-  ctx.lineTo(874, 22);
-  ctx.quadraticCurveTo(896, 22, 906, 42);
-  ctx.lineTo(972, 206);
-  ctx.quadraticCurveTo(978, 226, 956, 226);
-  ctx.lineTo(68, 226);
-  ctx.quadraticCurveTo(46, 226, 52, 206);
-  ctx.lineTo(118, 42);
-  ctx.quadraticCurveTo(128, 22, 150, 22);
-  ctx.fill('evenodd');
-  for (const x of [210, 694]) { ctx.beginPath(); ctx.roundRect(x, 176, 120, 90, 22); ctx.fill(); }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
+let upright = false;
 
 const pitch = new HeadSpring();
 const roll = new HeadSpring();
@@ -278,7 +257,6 @@ const roll = new HeadSpring();
 function setCockpit(on) {
   cockpit = on;
   model.setCockpit(on);
-  mirror.visible = on;
   chaseYaw = null;
   frameView();
 }
@@ -289,9 +267,8 @@ function resize() {
 }
 
 const AIM = 0.05; // the driver looks this far (slope) below level
-const HEADER = 0.035; // slope covered by the windshield header below the HUD
 
-/** Field of view, and where the header and the mirror go, for this window and camera. */
+/** Field of view, and where the hanging mirror goes, for this window and camera. */
 function frameView() {
   camera.aspect = innerWidth / innerHeight;
   // A phone held upright needs a taller view to keep both lanes in sight.
@@ -299,18 +276,18 @@ function frameView() {
   camera.fov = Math.min(82, Math.max(cockpit ? 68 : 60, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(sides) / camera.aspect))));
   camera.updateProjectionMatrix();
   const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  // Pin the mirror under the header at any window shape. It hangs 0.6 m from the eye.
+  // It hangs 0.6 m from the eye.
   const px = innerHeight / (2 * half * 0.6);
   const slot = ui.mirrorSlot();
+  upright = !!slot.upright;
   const top = half * (1 - (2 * slot.top) / innerHeight); // slope at the lower edge of the signs
   const width = Math.min(0.428 * px, slot.upright ? Infinity : innerWidth * 0.34, slot.right - slot.left);
   const scale = width / (0.428 * px);
-  const middle = 0.062 * scale;
+  const middle = (FRAME.height / 2 + 0.003) * scale;
   mirror.scale.setScalar(scale);
   mirror.position.set(((slot.left + slot.right - innerWidth) / 2) / px, top * 0.6 - middle, -0.6);
-  ui.placeGlances(width, slot.top + middle * px); // either side of the mirror
-  ui.clearMirror(cockpit && slot.upright ? 2 * middle * px + 4 : 0);
-  model.setHeader(Math.tan(Math.atan(top) - Math.atan(AIM)) - HEADER);
+  ui.placeGlances(width, slot.top + middle * px); // the look buttons
+  ui.clearMirror(cockpit && upright ? 2 * middle * px + 4 : 0);
 }
 addEventListener('resize', resize);
 // Some phones report the new size only a moment after they say they were turned.
@@ -318,7 +295,6 @@ addEventListener('orientationchange', () => { resize(); requestAnimationFrame(re
 resize();
 setCockpit(false);
 
-const MIRROR_EYE = new THREE.Vector3(-0.8, 0.75, 0);
 const target = new THREE.Vector3();
 const forward = new THREE.Vector3();
 const sideways = new THREE.Vector3();
@@ -336,9 +312,6 @@ function updateCamera(dt) {
     camera.position.copy(EYE).applyQuaternion(quaternion).add(position);
     camera.up.set(0, 1, 0).applyQuaternion(head);
     camera.lookAt(target.set(1, 0, 0).applyQuaternion(head).addScaledVector(camera.up, -AIM).multiplyScalar(10).add(camera.position));
-    mirrorCamera.position.copy(MIRROR_EYE).applyQuaternion(quaternion).add(position);
-    mirrorCamera.up.copy(camera.up);
-    mirrorCamera.lookAt(target.copy(mirrorCamera.position).addScaledVector(forward, -10));
     camera.rotateOnWorldAxis(camera.up, glance.angle); // keeps the horizon level
     return;
   }
@@ -382,19 +355,7 @@ function instructionNow() {
   return trip.instructionAt(drawn.x - x, drawn.z - z);
 }
 
-const MIRROR_LOOK = 0.12; // rad: further round, the driver is not looking at the mirror
-
-function drawMirror() {
-  const far = hazards.weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds
-  if (mirrorCamera.far !== far) { mirrorCamera.far = far; mirrorCamera.updateProjectionMatrix(); }
-  model.root.visible = mirror.visible = false; // look out of the rear window
-  renderer.shadowMap.autoUpdate = false; // the shadows of the last frame will do
-  renderer.setRenderTarget(mirrorTarget);
-  renderer.render(scene, mirrorCamera);
-  renderer.setRenderTarget(null);
-  renderer.shadowMap.autoUpdate = true;
-  model.root.visible = mirror.visible = true;
-}
+const MIRROR_LOOK = 0.12; // rad: further round, the real mirror comes into view
 
 let last = performance.now();
 let accumulator = 0;
@@ -425,13 +386,15 @@ function frame(now) {
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity));
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
-  ui.update({ mph: car.mph, limit, signals, lightsOn, advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction: running ? instructionNow() : null });
+  const instruction = running ? instructionNow() : null;
+  ui.update({ mph: car.mph, limit, signals, lightsOn, advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
 
+  mirror.visible = cockpit && upright && running && Math.abs(glance.angle) < MIRROR_LOOK;
   if (cockpit) {
-    model.showWheel(!ui.touching);
-    mirror.visible = Math.abs(glance.angle) < MIRROR_LOOK;
-    // Phones refresh the mirror on every other frame.
-    if (mirror.visible && (!phone || (mirrorTurn ^= 1))) drawMirror();
+    model.inside.update(dt, { car, signals, lightsOn, instruction, cloud: weather.cloud });
+    camera.updateMatrixWorld();
+    const far = weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds
+    mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror], mirror.visible);
   }
   renderer.render(scene, camera);
 }
@@ -442,4 +405,4 @@ ui.showMenu();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { model, camera, mirrorCamera, get scene() { return scene; }, car, exam, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { model, camera, mirrors, get scene() { return scene; }, car, exam, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

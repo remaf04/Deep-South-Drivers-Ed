@@ -16,7 +16,7 @@ const remembered = (key) => { try { return localStorage.getItem(key) !== null; }
 const MAJOR = 8; // points: from here on a deduction is shown in red
 const PER_SECOND = ['speeding', 'school']; // charged every second, shown as one entry
 
-const ICONS = {
+export const ICONS = {
   straight: 'M20 36V6M10 16 20 6l10 10',
   left: 'M28 36V20a6 6 0 0 0-6-6H7M16 5 7 14l9 9',
   right: 'M12 36V20a6 6 0 0 1 6-6h15M24 5l9 9-9 9',

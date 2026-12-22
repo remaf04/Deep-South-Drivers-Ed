@@ -287,3 +287,9 @@
 ### Milestone 17 decisions
 - To keep mobile frame rates smooth, render the center rearview mirror at `256×128` and the left/right side mirrors at `160×128` (updating side mirrors every second frame).
 - Keep the rearview mirror, side mirrors, and full cabin geometry visible when swiping left or right to check blind spots so panning naturally reveals the door frame, side mirror, passenger seat, and B-pillar.
+- The rearview mirror hangs at the center of the windshield header at about `1.32 m`. At `1.44 m` it would sit in the roof, behind the HUD strip.
+- The side mirrors look back along the car, turned 18° outward with a view 45° wide, so they show the next lane. A sliver of the car's own side shows along the inner edge.
+- Phones draw at most one mirror per frame, and mirrors that are off the screen are not drawn.
+- Held upright, the phone is too narrow for the real mirrors, so the center picture also hangs below the speed sign until the driver looks aside.
+- The windshield pillars are solid and slim. The speedometer, rev counter, blinker and headlight lamps, shifter and center screen are live.
+- Looking in a mirror does not count as a blind-spot check.

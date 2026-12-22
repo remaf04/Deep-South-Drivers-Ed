@@ -1,6 +1,6 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 16: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. See `SPEC.md` for the full plan.
+Milestone 17: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. See `SPEC.md` for the full plan.
 
 ```
 npm install
@@ -33,6 +33,8 @@ It then runs full screen and without a connection. New versions download by them
 | `src/world.js` | Terrain, pavement, signs, lights, trees, utility poles and buildings |
 | `src/rules.js` | Exam scoring (pure logic) |
 | `src/coach.js` | Practice Mode: coaching tips and their countdown (pure logic) |
+| `src/cabin.js` | The inside of the car: dashboard, gauges, seats, doors and steering wheel |
+| `src/mirrors.js` | Rearview and side mirrors: cameras that look back |
 | `src/ui.js` | HUD, examiner feedback, scenario menu, scorecard, touch controls |
 | `src/install.js`, `src/sw.js` | Install button, offline copy, automatic updates |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |

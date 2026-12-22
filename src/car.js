@@ -1,12 +1,8 @@
 // The student's car: procedural low-poly sedan with working lamps and a dashboard.
 // Model axes match the physics chassis: +x forward, +y up, +z right.
 import * as THREE from 'three';
+import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
-
-const SEAT = -0.38; // the driver sits on the left
-const HEADER_X = 0.26;
-/** The driver's eye, from the chassis origin. */
-export const EYE = { x: -0.22, y: 0.7, z: SEAT };
 
 const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -21,7 +17,8 @@ function profile(points) {
 /** Two wipers and the raindrops they clear, on a windshield plane. */
 class Windshield {
   /** foot: base of the glass; lean: unit vector up the glass, both in the x-y plane of the car. */
-  constructor(foot, lean, { half, reach, drops }) {
+  constructor(foot, lean, { half, reach, drops, tall = 0.92, rest = 0.06 }) {
+    this.rest = rest; // angle of the parked arms
     this.root = new THREE.Group();
     this.root.position.set(foot[0], foot[1], 0);
     // Local x runs to the car's right, y up the glass.
@@ -39,7 +36,7 @@ class Windshield {
     });
     this.phase = 0;
     this.angle = 0;
-    this.drops = Array.from({ length: drops }, () => ({ x: (Math.random() * 2 - 1) * half, y: 0.04 + Math.random() * 0.88, size: 0, full: 0.002 + Math.random() * 0.0045 }));
+    this.drops = Array.from({ length: drops }, () => ({ x: (Math.random() * 2 - 1) * half, y: 0.04 + Math.random() * (tall - 0.04), size: 0, full: 0.002 + Math.random() * 0.0045 }));
     if (drops) {
       this.mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 7), new THREE.MeshBasicMaterial({
         color: '#dfe8ee', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: false,
@@ -55,7 +52,7 @@ class Windshield {
     // Finish the sweep before parking.
     if (on || this.phase > 0) this.phase += dt / 1.25;
     if (this.phase >= 1) this.phase = on ? this.phase % 1 : 0;
-    this.angle = 0.06 + (0.5 - 0.5 * Math.cos(this.phase * Math.PI * 2)) * 1.75;
+    this.angle = this.rest + (0.5 - 0.5 * Math.cos(this.phase * Math.PI * 2)) * 1.75;
     for (const arm of this.arms) arm.rotation.z = this.angle;
     if (!this.mesh) return;
     const low = Math.min(before, this.angle) - 0.03;
@@ -201,9 +198,13 @@ export class CarModel {
 
     this.glass = new Windshield([0.985, 0.955], [-0.873, 0.487], { half: 0.7, reach: 0.56, drops: 0 });
     this.cabin.add(this.glass.root);
-    this.interior = this.buildInterior(box);
-    this.interior.add(this.driversHood(axle, paint));
-    this.view = new Windshield([0.9, 0.8], [-0.75, 0.661], { half: 0.78, reach: 0.68, drops: 420 });
+    // What the driver sees from the seat, in place of the cabin and the nose
+    this.inside = new Cabin();
+    this.interior = this.inside.root;
+    const [x, y] = GLASS.foot;
+    const up = [GLASS.top[0] - x, GLASS.top[1] - y];
+    const length = Math.hypot(...up);
+    this.view = new Windshield(GLASS.foot, up.map((v) => v / length), { half: 0.74, reach: 0.68, drops: 420, tall: length - 0.04, rest: 0.01 });
     this.interior.add(this.view.root);
     body.add(this.interior);
     this.setCockpit(false);
@@ -244,78 +245,11 @@ export class CarModel {
     return new THREE.CanvasTexture(canvas);
   }
 
-  /**
-   * The bodywork as the driver sees it: as wide as the real car, with a nose low enough that in the
-   * middle of a lane both lane lines run just outside its front corners.
-   */
-  driversHood(axle, paint) {
-    const side = new THREE.Shape();
-    side.moveTo(-2.2, 0.28);
-    side.lineTo(axle - 0.4, 0.28);
-    side.absarc(axle, 0.33, 0.4, Math.PI, 0, true);
-    for (const [x, y] of [[2.2, 0.28], [2.25, 0.48], [2.2, 0.56], [1.6, 0.7], [0.95, 0.8], [-2.2, 0.8]]) side.lineTo(x, y);
-    const geometry = extrude(side, 1.8);
-    const { position } = geometry.attributes;
-    for (let i = 0; i < position.count; i++) { // rounds off towards the bumper
-      const t = Math.max(0, (position.getX(i) - 0.95) / 1.25);
-      position.setZ(i, position.getZ(i) * (1 - 0.07 * t * t));
-    }
-    geometry.computeVertexNormals();
-    const hood = new THREE.Mesh(geometry, paint);
-    hood.castShadow = true;
-    return hood;
-  }
-
-  buildInterior(box) {
-    const group = new THREE.Group();
-    const dash = mat('#2c2f33');
-    const trim = mat('#3b3f44');
-    box(group, dash, 0.36, 0.3, 1.78, 0.57, 0.71, 0);
-    box(group, dash, 2.3, 0.04, 1.78, -0.7, 0.82, 0); // covers the bodywork below the windows
-    box(group, trim, 0.16, 0.08, 0.36, 0.55, 0.89, SEAT); // instrument binnacle
-    for (const z of [-0.08, 0.08]) {
-      const dial = new THREE.Mesh(new THREE.RingGeometry(0.024, 0.03, 20).rotateY(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#6f787e' }));
-      dial.position.set(0.469, 0.89, SEAT + z);
-      group.add(dial);
-    }
-    const pillars = mat('#24282c', { transparent: true, opacity: 0.45, depthWrite: false });
-    for (const z of [-1, 1]) {
-      const pillar = box(group, pillars, 0.028, 1.1, 0.03, 0.47, 1.25, z * 0.78);
-      pillar.rotation.z = 0.83; // leans back like the windshield
-      pillar.castShadow = false;
-      box(group, dash, 1.6, 0.1, 0.1, 0, 0.83, z * 0.85); // door tops
-    }
-    this.header = box(group, mat('#17191b'), 0.04, 0.2, 1.6, HEADER_X, 1.5, 0);
-    this.header.castShadow = false;
-    this.steeringWheel = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.016, 8, 28), mat('#17191b'));
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.035, 0.02), trim);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12).rotateX(Math.PI / 2), trim);
-    this.steeringWheel.add(ring, bar, hub);
-    const column = new THREE.Group(); // faces the driver, tilted
-    column.position.set(0.4, 0.86, SEAT);
-    column.rotation.set(0, -Math.PI / 2, 0);
-    this.steeringWheel.rotation.order = 'XYZ';
-    const tilt = new THREE.Group();
-    tilt.rotation.x = -0.35;
-    tilt.add(this.steeringWheel);
-    column.add(tilt);
-    group.add(column);
-    this.column = column;
-    return group;
-  }
-
   setCockpit(on) {
     this.cabin.visible = !on;
     this.nose.visible = !on;
     this.interior.visible = on;
   }
-
-  /** Lower edge of the windshield header, as a slope (rise over run) seen from the driver's eye. */
-  setHeader(slope) { this.header.position.y = EYE.y + CAR.rideHeight + (HEADER_X - 0.02 - EYE.x) * slope + 0.1; }
-
-  /** The touch screen has its own wheel. */
-  showWheel(on) { this.column.visible = on; }
 
   /** alpha blends between the last two physics steps. weather: { rain, cloud }. */
   update(car, signals, alpha, dt, lightsOn, weather) {
@@ -334,8 +268,6 @@ export class CarModel {
       steer.rotation.y = i < 2 ? -car.steerAngle : 0;
       spin.rotation.z = -car.wheelSpin;
     });
-    this.steeringWheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
-
     this.glass.update(dt, lightsOn, 0);
     this.view.update(dt, lightsOn, weather.rain);
     for (const set of this.headLamps) set(lightsOn);

@@ -1,0 +1,123 @@
+// The rearview mirror and both side mirrors: cameras that look back, drawn to small textures.
+import * as THREE from 'three';
+import { CAR } from './physics.js';
+import { EYE } from './cabin.js';
+
+const DEG = Math.PI / 180;
+const FAR = 500; // m
+
+// eye: where the picture is taken, from the chassis origin; at: the glass, from the ground up.
+// The pictures are flipped, so what is on the car's left is on the left of each mirror.
+const MIRRORS = {
+  center: { eye: [-0.8, 0.75, 0], at: [0.285, 1.318, 0], size: [0.24, 0.07], pixels: [256, 128], across: 58, out: 0, down: 0 },
+  left: { eye: [0.65, 0.43, -1.02], at: [0.7, 0.98, -1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: -18, down: 4 },
+  right: { eye: [0.65, 0.43, 1.02], at: [0.7, 0.98, 1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: 18, down: 4 },
+};
+export const CENTER_SHAPE = MIRRORS.center.size[0] / MIRRORS.center.size[1];
+
+function picture(width, height, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d'));
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** The car's own back window and headrests, which frame the view in the center mirror. */
+const rearWindow = () => picture(1024, 300, (ctx) => {
+  ctx.fillStyle = '#1d2124';
+  ctx.beginPath();
+  ctx.rect(0, 0, 1024, 300);
+  ctx.moveTo(150, 26);
+  ctx.lineTo(874, 26);
+  ctx.quadraticCurveTo(896, 26, 906, 48);
+  ctx.lineTo(972, 240);
+  ctx.quadraticCurveTo(978, 264, 956, 264);
+  ctx.lineTo(68, 264);
+  ctx.quadraticCurveTo(46, 264, 52, 240);
+  ctx.lineTo(118, 48);
+  ctx.quadraticCurveTo(128, 26, 150, 26);
+  ctx.fill('evenodd');
+  for (const x of [210, 694]) { ctx.beginPath(); ctx.roundRect(x, 206, 120, 110, 24); ctx.fill(); }
+});
+
+/** The flank of the car along the inner edge of a side mirror. */
+const flank = (inner) => picture(160, 108, (ctx) => {
+  if (inner < 0) { ctx.translate(160, 0); ctx.scale(-1, 1); } // drawn for a car on the right of the picture
+  ctx.fillStyle = '#22282d';
+  ctx.beginPath(); ctx.moveTo(147, 44); ctx.lineTo(160, 18); ctx.lineTo(160, 58); ctx.lineTo(146, 48); ctx.fill();
+  ctx.fillStyle = '#e4e6e3';
+  ctx.beginPath(); ctx.moveTo(146, 47); ctx.lineTo(160, 56); ctx.lineTo(160, 108); ctx.lineTo(152, 108); ctx.lineTo(145, 62); ctx.fill();
+});
+
+export class Mirrors {
+  /** few: a phone, which draws at most one mirror a frame. */
+  constructor(few) {
+    this.few = few;
+    this.turn = 0;
+    this.root = new THREE.Group(); // goes into the car, from the ground up
+    const plastic = new THREE.MeshLambertMaterial({ color: '#1b1e21' });
+    this.all = Object.fromEntries(Object.entries(MIRRORS).map(([name, spec]) => {
+      const [w, h] = spec.size;
+      const target = new THREE.WebGLRenderTarget(...spec.pixels, { samples: 4, type: THREE.HalfFloatType });
+      const tall = 2 * Math.atan(Math.tan((spec.across / 2) * DEG) / (w / h)) / DEG;
+      const camera = new THREE.PerspectiveCamera(tall, w / h, 0.5, FAR);
+      const frame = name === 'center' ? rearWindow() : flank(Math.sign(-spec.at[2]));
+      const mount = new THREE.Group();
+      mount.position.set(...spec.at);
+      // The glass faces halfway between the driver and what it shows.
+      const back = new THREE.Vector3(-Math.cos(spec.out * DEG), 0, Math.sin(spec.out * DEG));
+      const driver = new THREE.Vector3(EYE.x, EYE.y + CAR.rideHeight, EYE.z).sub(mount.position).normalize();
+      const normal = back.clone().add(driver).setY(0).normalize();
+      mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(normal, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: target.texture, fog: false }));
+      glass.scale.x = -1;
+      const over = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: frame, transparent: true, fog: false }));
+      over.position.z = 0.001;
+      const depth = name === 'center' ? 0.025 : 0.09;
+      const shell = new THREE.Mesh(new THREE.BoxGeometry(w + 0.018, h + 0.016, depth).translate(0, 0, -depth / 2 - 0.001), plastic);
+      mount.add(shell, glass, over);
+      this.root.add(mount);
+      return [name, { target, camera, frame, mount, eye: new THREE.Vector3(...spec.eye), aim: back.setY(-Math.tan(spec.down * DEG)) }];
+    }));
+    // The stalk that holds the center mirror to the windshield header
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.06, 10), plastic);
+    stalk.position.set(0.305, 1.365, 0);
+    this.root.add(stalk);
+    this.point = new THREE.Vector3();
+  }
+
+  /** Is this mirror's glass on the screen? */
+  seen(mirror, view) {
+    const p = mirror.mount.getWorldPosition(this.point).project(view);
+    return Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2 && Math.abs(p.z) < 1;
+  }
+
+  /** Redraw the mirrors that are due. pinned: the center one is also shown on the screen itself. */
+  update(renderer, scene, view, car, far, hide, pinned) {
+    this.turn++;
+    const { center, left, right } = this.all;
+    const sides = [left, right].filter((m) => this.seen(m, view));
+    const side = this.turn % 2 ? sides[(this.turn >> 1) % sides.length] : null; // side mirrors: every second frame
+    const middle = (pinned || this.seen(center, view)) && !(this.few && this.turn % 2) ? center : null;
+    const due = [middle, side].filter(Boolean);
+    if (!due.length) return;
+    const shown = hide.map((o) => o.visible);
+    for (const o of hide) o.visible = false;
+    renderer.shadowMap.autoUpdate = false; // the shadows of the last frame will do
+    for (const mirror of due) {
+      const { camera, target, eye, aim } = mirror;
+      if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+      camera.position.copy(eye).applyQuaternion(car.quaternion).add(car.position);
+      camera.up.set(0, 1, 0).applyQuaternion(car.quaternion);
+      camera.lookAt(this.point.copy(aim).applyQuaternion(car.quaternion).add(camera.position));
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+    }
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = true;
+    hide.forEach((o, i) => { o.visible = shown[i]; });
+  }
+}

@@ -72,7 +72,7 @@ function backwards(s) {
 }
 
 /** options switch single good habits off. */
-function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, school = true, blink = true, park = true, until = null } = {}) {
+function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, school = true, blink = true, park = true, until = null, coach = false, onTip = () => {} } = {}) {
   const trip = new Trip(net, scenario);
   const traffic = new Traffic(net, random(seed));
   if (!busy) net.map.cars = 0.1; else net.map.cars = 15;
@@ -80,6 +80,9 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
   const car = new Vehicle(net.height);
   const p0 = trip.startPose;
   const exam = new Exam();
+  exam.coaching = coach;
+  exam.onTip = onTip;
+  exam.restart();
   car.reset(p0.x, p0.z, p0.dx, p0.dz);
   car.setSolids(net.bay.cars.map((s) => { const p = net.sample(net.bay.road, s); return { x: p.x - p.dz * net.bay.lat, z: p.z + p.dx * net.bay.lat, hx: 2.25, hz: 0.9, height: 1.4, what: 'a parked car' }; }));
   traffic.populate(p0);
@@ -182,7 +185,7 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
     const b = car.body.position;
     const now = net.locate(b.x, b.z, car.forward);
     trip.update(now);
-    exam.update(STEP, { mph: car.mph, limit: now?.limit ?? 25, signal: blink ? signal : null, look: signal, place: now, ...hazards.report() });
+    exam.update(STEP, { mph: car.mph, limit: now?.limit ?? 25, signal: blink ? signal : null, look: signal, place: now, plan: trip.plan(now), alarm: hazards.advice(now)?.kind === 'stop', ...hazards.report() });
     if (trip.offRoute && !until) throw new Error(`left the route on ${now.road}`);
   }
   return { exam, hazards, trip, hit, t, worst, stage };
@@ -361,4 +364,20 @@ test('driving against the arrows is one charge, wherever the car is on the stree
     }
     assert.deepEqual(exam.log.map((e) => e.points), [10], `at ${lat}: ${exam.log.map((e) => e.message)}`);
   }
+});
+
+test('coaching downtown: tips for the vans, the turns and the school zone', (ctx) => {
+  const seen = [];
+  const good = drive({ coach: true, onTip: (tip) => seen.push(tip.text) });
+  ctx.diagnostic(`followed ${good.exam.coach.followed}, missed ${good.exam.coach.missed}: ${seen.join(', ')}`);
+  assert.deepEqual(messages(good), []);
+  assert.equal(good.exam.coach.missed, 0);
+  assert.ok(good.exam.coach.followed >= 4);
+  const silent = [];
+  const bad = drive({ coach: true, blink: false, onTip: (tip) => silent.push(tip.text) });
+  assert.ok(silent.includes('Signal left before passing the van') || silent.includes('Signal & check blind spot before passing the van'), silent.join());
+  assert.ok(bad.exam.coach.missed > 5 && bad.exam.log.length > 5);
+  const fast = [];
+  drive({ coach: true, school: false, onTip: (tip) => fast.push(tip.text), until: ({ trip }) => trip.leg > 8 });
+  assert.ok(fast.includes('Slow down to 20 MPH'), fast.join());
 });

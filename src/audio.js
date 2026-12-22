@@ -1,4 +1,4 @@
-// Procedural sound: turn-signal relay, engine and road noise, deduction chime, railroad bell.
+// Procedural sound: turn-signal relay, engine and road noise, deduction chime, coaching cue, railroad bell.
 export class Sound {
   constructor() {
     this.ctx = null;
@@ -112,6 +112,23 @@ export class Sound {
       osc.connect(gain).connect(this.master);
       osc.start(t);
       osc.stop(t + 0.4);
+    });
+  }
+
+  /** A coaching tip: two soft rising notes, unlike the falling chime of a deduction. */
+  nudge() {
+    if (!this.ctx) return;
+    const { ctx } = this;
+    [587, 784].forEach((frequency, i) => {
+      const t = ctx.currentTime + i * 0.1;
+      const osc = new OscillatorNode(ctx, { type: 'triangle', frequency });
+      const gain = new GainNode(ctx, { gain: 0 });
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.1, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(gain).connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.3);
     });
   }
 

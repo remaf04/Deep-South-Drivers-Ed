@@ -75,6 +75,7 @@ const exam = new Exam((event) => {
   const turning = place.toStopLine <= 120 && trip.instruction.move === side;
   if (place.lane !== -1 && !turning) signals.laneChanged(side);
 });
+exam.onTip = () => sound.nudge();
 const scenarios = [...buildScenarios(country.net), cityScenario(cityNet)];
 const glance = new Glance();
 const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onCommand: command, glance, view: renderer.domElement });
@@ -82,6 +83,7 @@ let running = false;
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
 const CRASH_TIME = 1.6; // s of aftermath before the scorecard
 let crash = null;
+let advice = null; // hazard warning on show
 let trip = null;
 let limit = 55;
 let lightsOn = false; // headlights and wipers together
@@ -112,9 +114,11 @@ function startExam(scenario) {
   sound.start();
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
   else enter(country);
+  exam.coaching = ui.coaching;
   exam.restart();
   trip = new Trip(net, scenario);
   crash = null;
+  advice = null;
   net.lights.reset();
   lightsOn = false;
   traffic.populate(trip.startPose);
@@ -175,8 +179,6 @@ addEventListener('blur', () => {
 
 // ---------------------------------------------------------------- simulation
 
-let advice = null;
-
 function simulate() {
   const input = {
     gas: held('KeyW', 'ArrowUp'),
@@ -212,6 +214,8 @@ function simulate() {
     place,
     where: STATE_NAMES[stateAt(x, z)],
     headlights: lightsOn,
+    plan: trip.plan(place),
+    alarm: advice?.kind === 'stop' || !!advice?.urgent,
     ...hazards.report(),
   });
   advice = hazards.advice(place, limit, car.mph);
@@ -348,7 +352,7 @@ function frame(now) {
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity));
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
-  ui.update({ mph: car.mph, limit, signals, lightsOn, advice: running ? advice : null, instruction: running ? trip.instruction : null });
+  ui.update({ mph: car.mph, limit, signals, lightsOn, advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction: running ? trip.instruction : null });
 
   if (cockpit) {
     const far = hazards.weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds

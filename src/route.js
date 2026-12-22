@@ -1,5 +1,5 @@
 // Exam scenarios and trip progress: where to start, what comes next, when it ends.
-import { STATE_NAMES } from './network.js';
+import { BAY, STATE_NAMES } from './network.js';
 import { turnDirection } from './rules.js';
 
 const FEET = 3.28084;
@@ -99,6 +99,31 @@ export class Trip {
     }
     const text = move === 'straight' ? `Go straight ${at}` : `Turn ${move} ${at}`;
     return { move, text, feet: (toEnd - this.net.stopSetback(node)) * FEET };
+  }
+
+  /**
+   * The next signal the route calls for, or null: { id, side, look, before, dist }.
+   * look: it is a lane change, so the blind spot matters too. dist: m left to do it in.
+   */
+  plan(place) {
+    const { road, nextRoad } = this;
+    if (place?.type !== 'road' || place.road !== road.id || place.dir < 0) return null;
+    const { s, lane } = place;
+    const change = (kind, side, before, dist) => (dist > 0 ? { id: `${road.id}:${kind}`, side, look: true, before, dist } : null);
+    if (road.type === 'ramp') return { id: `${nextRoad.id}:merge`, side: 'left', look: true, before: 'merging', dist: road.length - s };
+    if (road.accel && lane === road.lanes) return { id: `${road.id}:merge`, side: 'left', look: true, before: 'merging', dist: 0 };
+    const { work } = road;
+    if (work?.divided && lane === road.lanes - 1 && s < work.shut[0]) return change('closure', 'left', 'merging', Math.max(1, work.taper - s));
+    const van = road.vans?.find((v) => v.lane === lane && v.s - v.length / 2 > s);
+    if (van) return change(`van-${van.s}`, 'left', 'passing the van', van.s - van.length / 2 - s);
+    if (this.leg >= this.scenario.end.road || !road.ends[1]) return null;
+    const turn = turnDirection(headingOf(this.net.sample(road, road.length)), headingOf(this.net.sample(nextRoad, 0)));
+    if (turn !== 'left' && turn !== 'right') return null;
+    const { toStopLine } = place;
+    if (turn === 'left' && road.bays && lane !== -1) return change('bay', 'left', 'the turn lane', Math.max(1, road.length - s - BAY));
+    const wrongLane = lane >= 0 && lane !== null && (turn === 'left' ? !road.bays && lane > 0 : lane < road.lanes - 1);
+    if (wrongLane && toStopLine > 30) return change('lane', turn, 'changing lanes', toStopLine - 30);
+    return { id: `${road.id}:turn`, side: turn, look: false, before: null, dist: toStopLine };
   }
 
   /** Pose for the reset key: the nearest route lane, or before the turn that was missed. */

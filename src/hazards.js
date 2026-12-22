@@ -382,7 +382,7 @@ export class Hazards {
     if (rail && rail.toLine > -1 && rail.toLine < TRAIN_NOTICE) {
       return rail.active ? { kind: 'stop', text: 'Train! Stop before the white line' } : { kind: 'warn', text: 'Railroad crossing. Be ready to stop' };
     }
-    if (this.crossing) return { kind: 'warn', text: 'Deer! Brake, and stay in your lane' };
+    if (this.crossing) return { kind: 'warn', text: 'Deer! Brake, and stay in your lane', urgent: true };
     if (this.truck && this.truck.gap > 0 && this.truck.gap < 90 && !this.truck.between && mph > 15) {
       if (road?.roadway?.line === 'passing') return { kind: 'warn', text: 'Passing zone. Signal and pass if clear' };
       return { kind: 'warn', text: `Log truck: ${Math.min(9.9, this.truck.gap / (mph / MPH)).toFixed(1)} s ahead. Keep 3 s` };
@@ -391,7 +391,7 @@ export class Hazards {
       return { kind: 'warn', text: 'Flashing yellow arrow. Let oncoming cars go first' };
     }
     const first = this.turnOf(place);
-    if (first) return { kind: 'warn', text: 'The other car goes first' };
+    if (first) return { kind: 'warn', text: 'The other car goes first', urgent: true };
     if (road) {
       const bend = this.net.road[road.road].curves?.find((c) => road.dir > 0 && road.s > c.from - 90 && road.s < c.to);
       if (bend) return { kind: 'warn', text: `Sharp curve. ${bend.mph} mph is safe` };

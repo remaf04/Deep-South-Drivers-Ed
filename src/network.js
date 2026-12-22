@@ -467,6 +467,14 @@ export class RoadNetwork {
     return mph;
   }
 
+  /** The stretch of one speed limit at s, and the next one in direction dir: { index, next: { index, mph, dist } | null }. */
+  limitZone(road, s, dir) {
+    const { limits } = road;
+    const index = Math.max(0, limits.findLastIndex(([from]) => s >= from));
+    const next = limits[index + dir];
+    return { index, next: next ? { index: index + dir, mph: next[1], dist: dir > 0 ? next[0] - s : s - limits[index][0] } : null };
+  }
+
   /** Lanes count outwards from the centre: 0, 1, ...; -1 is a left-turn bay; null is no lane. */
   laneAt(road, s, lat, dir) {
     const across = lat * dir;
@@ -546,6 +554,8 @@ export class RoadNetwork {
     const wrongWay = !!road.oneWay && dir < 0;
     const control = wrongWay ? null : end?.node.control ?? null;
     const line = work && (dir > 0 ? work.line : work.back);
+    const zone = this.limitZone(road, s, dir);
+    const bend = dir > 0 && curves?.find((c) => c.from >= s);
     return {
       type: 'road',
       road: road.id,
@@ -557,6 +567,9 @@ export class RoadNetwork {
       rightmost: lane === road.lanes - 1,
       heading: { x: point.dx * dir, z: point.dz * dir },
       limit: this.limitAt(road, s),
+      zone: `${road.id}:${zone.index}`, // stretch with one speed limit
+      nextLimit: zone.next && { zone: `${road.id}:${zone.next.index}`, mph: zone.next.mph, dist: zone.next.dist },
+      nextCurve: bend ? { bend, dist: bend.from - s } : null,
       work: !!work && s > work.from && s < work.to,
       flagger: line ? { id: work.id, toLine: (line - s) * dir, paddle: work.go === dir ? 'slow' : 'stop' } : null,
       rail: rail ? { id: rail.id, toLine: dir > 0 ? rail.line - s : s - rail.back, active: rail.active } : null,

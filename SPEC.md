@@ -203,3 +203,11 @@
 - Completing the required action before the bar runs out dismisses the tip cleanly with zero points lost and logs a positive `"Followed coach tip"` counter on the final scorecard.
 - Each specific zone or hazard triggers its coaching tip once so a player cannot repeatedly farm or reset the grace window by weaving in and out.
 - A `"Coach Tips"` toggle in the Scenario Menu lets the player choose between **Practice Mode (Tips On)** and **Exam Mode (Tips Off — immediate deductions)**.
+- The distances are minimums: tips for slower zones, curves, turns and lane changes come 4 seconds ahead at higher speeds.
+- Tips for approaching speeds appear only when the car is fast enough to lose points there, more than 5 mph over.
+- Exam Mode keeps the few seconds that rain, tailgating and speeding always allowed. In Practice Mode the countdown replaces them.
+- Only signals and lane changes the route calls for can be foreseen. A lane change of the driver's own choice is charged at once.
+- One tip per speed zone, road, curve, truck and storm. If two problems come together, the second waits its turn and is not charged meanwhile.
+- Urgent warnings (trains, STOP paddles, pedestrians, deer, another car's turn) take the tip's place and stop its countdown.
+- A signal tip whose bar runs out counts as missed only if the turn or lane change is then made without it.
+- Mistakes that were not on the list, such as cones and passing on a double yellow line, are still charged at once.

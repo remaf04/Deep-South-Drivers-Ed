@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
 const TIP_MS = 8000;
 const TIP_KEY = 'rotate-tip-dismissed';
+const EXAM_KEY = 'coaching-off';
 const FPS_KEY = 'show-frame-rate';
 // Storage can be switched off, in private windows for instance
 const remember = (key) => { try { localStorage.setItem(key, '1'); } catch { /* it will show again */ } };
@@ -216,7 +217,7 @@ class TouchControls {
 export class UI {
   constructor({ net, scenarios, onStart, onMenu, onCommand, glance, view }) {
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'again', 'to-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -236,9 +237,14 @@ export class UI {
     this.frames = { count: 0, since: 0 };
     this.el['show-fps'].addEventListener('change', () => this.toggleFps(this.el['show-fps'].checked));
     if (remembered(FPS_KEY)) this.toggleFps(true);
+    this.el.coaching.checked = !remembered(EXAM_KEY);
+    this.el.coaching.addEventListener('change', () => (this.coaching ? forget : remember)(EXAM_KEY));
     this.el['tip-close'].addEventListener('click', () => { this.el.tip.hidden = true; remember(TIP_KEY); });
     this.buildMenu(net, scenarios, onStart);
   }
+
+  /** Practice Mode: tips before deductions. */
+  get coaching() { return this.el.coaching.checked; }
 
   /** Height in px of the strip across the top when a touch screen is held sideways, else 0. */
   get strip() {
@@ -366,7 +372,7 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, signals, instruction, advice, lightsOn }) {
+  update({ mph, limit, signals, instruction, advice, tip, lightsOn }) {
     const { el } = this;
     this.set('mph', mph < 0.5 ? 0 : Math.max(1, Math.round(mph)), (v) => { el.mph.textContent = v; });
     this.set('limit', limit, (v) => { el.posted.textContent = v; });
@@ -381,6 +387,15 @@ export class UI {
       el.lights.setAttribute('aria-pressed', v);
       el.touch.querySelector('[data-command="lights"]').setAttribute('aria-pressed', v);
     });
+    const urgent = advice?.kind === 'stop' || advice?.urgent;
+    if (urgent) tip = null; // it waits, and so does its countdown
+    if (tip) advice = null; // one message at a time
+    this.set('coach', tip?.text ?? '', (v) => { el['coach-text'].textContent = v; el.coach.hidden = !v; });
+    this.set('coach-keys', tip?.keys.join(' ') ?? '', (v) => {
+      el['coach-keys'].replaceChildren(...v.split(' ').filter(Boolean).map((key) => Object.assign(document.createElement('kbd'), { textContent: key })));
+    });
+    this.set('coach-tone', tip?.tone ?? '', (v) => { el.coach.className = v; });
+    if (tip) el['coach-bar'].style.transform = `scaleX(${Math.max(0, tip.left / tip.seconds).toFixed(3)})`;
     this.set('advice', advice?.text ?? '', (v) => { el.advice.textContent = v; el.advice.hidden = !v; });
     this.set('advice-kind', advice?.kind ?? '', (v) => { el.advice.className = v; });
     if (!instruction) return;
@@ -435,7 +450,7 @@ export class UI {
     const crashed = exam.log.some((e) => e.kind === 'collision');
     el.card.classList.toggle('failed', !passed);
     el['card-title'].textContent = passed ? 'Passed' : 'Failed';
-    el['card-text'].textContent = `${trip.scenario.name}. ${passed ? (exam.log.length ? 'You finished the route.' : 'A perfect drive.')
+    el['card-text'].textContent = `${trip.scenario.name}, ${exam.coach.on ? 'Practice Mode' : 'Exam Mode'}. ${passed ? (exam.log.length ? 'You finished the route.' : 'A perfect drive.')
       : crashed ? 'A collision ends the exam at once.' : `The score fell below ${PASS_SCORE}.`}`;
     el['card-score'].textContent = exam.score;
 
@@ -449,6 +464,8 @@ export class UI {
 
     const lost = (kind) => exam.log.filter((e) => e.kind === kind).reduce((sum, e) => sum + e.points, 0);
     const { stops, lights, turns, lanes, trucks, deer, storms, flaggers, walkers, redTurns, schools, vans, parking, looks, fourWays, trains, arrows, curves } = exam.tally;
+    const { followed, missed } = exam.coach;
+    const tips = followed + missed;
     const count = (kind) => exam.log.filter((e) => e.kind === kind).length;
     const over = exam.log.filter((e) => e.kind === 'speeding').length; // one entry per second
     const of = ({ done, right }, what) => (done ? `${right} of ${done} ${what}` : 'Not tested on this drive');
@@ -477,6 +494,7 @@ export class UI {
         ['Delivery vans', of(vans, 'passed with a signal'), 0, vans.done],
         ['Parallel parking', parking.right ? 'Parked in the space' : 'Not parked', lost('park'), parking.done],
       ].filter(([, , points, met]) => points || met).map((row) => row.slice(0, 3)),
+      ['Coach tips', exam.coach.on ? tips ? `Followed ${followed} of ${tips} coach tip${tips === 1 ? '' : 's'}` : 'None needed' : 'Off in Exam Mode', 0],
       ['Collisions', lost('collision') ? exam.log.at(-1).message.replace('Collision with', 'Hit') : 'No contact', lost('collision')],
     ].map(([name, note, points]) => [['b', name], ['span', note], ['i', points ? `-${points}` : '0', points ? 'lost' : '']]), 'li');
 

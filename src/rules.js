@@ -1,5 +1,6 @@
 // Exam grading. Pure logic: no rendering, DOM or physics imports.
 import { CAR } from './physics.js';
+import { Coach } from './coach.js';
 
 export const START_SCORE = 100;
 export const PASS_SCORE = 70;
@@ -39,6 +40,10 @@ const CONE_REPEAT = 3; // s; a run of cones is one mistake
 const CROSSWALK_NEAR = 1.8; // m from the stop line to the crosswalk
 const WRONG_WAY_TIME = 0.5; // s heading against a one-way street
 const PARK_REPEAT = 3; // s; one bump of the curb or a bumper
+// Coaching tips: s to comply, and how far ahead they come
+const TIP_LONG = 4;
+const TIP_SHORT = 2;
+const TIP_NEAR = { slow: 50, move: 45 }; // m, or TIP_LONG seconds away at higher speeds
 const DEPARTURE_CLEAR = 1; // s back in place before a new departure can start
 
 export class Exam {
@@ -46,11 +51,16 @@ export class Exam {
   constructor(onDeduct = () => {}, onLaneChange = () => {}) {
     this.onDeduct = onDeduct;
     this.onLaneChange = onLaneChange; // ('left' | 'right', place)
+    this.onTip = () => {}; // a coaching tip appeared
+    this.coaching = false; // Practice Mode; takes effect at the next restart
     this.restart();
   }
 
   restart() {
     this.score = START_SCORE;
+    this.coach = new Coach(this.coaching, (tip) => this.onTip(tip));
+    this.zone = null; // the last stretch of road, for tips given off it
+    this.road = null;
     this.failed = false;
     this.log = []; // every deduction: { kind, points, message, time, where }
     this.time = 0;
@@ -73,6 +83,7 @@ export class Exam {
 
   /** Forget the current intersection approach (after a restart or a lane reset). */
   clearApproach() {
+    this.coach.clear();
     this.approach = null;
     this.crossing = null;
     this.lane = null;
@@ -90,9 +101,13 @@ export class Exam {
     return this.time - this.lastSignal[side] <= SIGNAL_MEMORY;
   }
 
+  recentlyLooked(side) {
+    return this.time - this.lastLook[side] <= LOOK_MEMORY;
+  }
+
   /** A lane change needs a look over that shoulder first. */
   checkLook(side) {
-    const looked = this.time - this.lastLook[side] <= LOOK_MEMORY;
+    const looked = this.recentlyLooked(side);
     this.count('looks', looked);
     if (!looked) this.deduct('look', POINTS.look, 'Failed to check blind spot');
     return looked;
@@ -130,6 +145,7 @@ export class Exam {
    * animals are crossing, truck { id, gap, length, between } the nearest log truck ahead or alongside.
    * cutOff names whose turn the driver has just taken, 'oncoming' or 'fourWay'; waiting is true at
    * a 4-way stop while another car goes first.
+   * plan is Trip.plan(), the next signal the route calls for; alarm is true while a more urgent warning shows.
    * place comes from RoadNetwork.locate():
    *   { type: 'road', arm, inbound, toStopLine, control, light, leftLight, lane, ... }
    *   | { type: 'node' } | null
@@ -141,6 +157,9 @@ export class Exam {
     this.distance += (state.mph / 2.236936) * dt;
     if (state.signal) this.lastSignal[state.signal] = this.time;
     if (state.look) this.lastLook[state.look] = this.time;
+    this.zone = state.place?.zone ?? this.zone;
+    this.road = state.place?.road ?? this.road;
+    this.checkAhead(state);
     this.checkSpeed(dt, state);
     this.checkIntersection(state);
     this.checkLane(dt, state);
@@ -155,11 +174,41 @@ export class Exam {
     this.checkWrongWay(dt, state);
     this.checkCity(state);
     this.checkDeparture(dt, state);
+    this.coach.update(dt, { paused: !!state.alarm, stopped: state.mph < 1 });
+  }
+
+  /** Tips for what is coming up. Nothing is charged here: ignoring one only means no second chance there. */
+  checkAhead({ mph, limit, place, plan }) {
+    if (place?.type !== 'road') return;
+    const near = (dist, least) => dist < Math.max(least, (mph / 2.236936) * TIP_LONG);
+    const { nextLimit, nextCurve } = place;
+    if (nextLimit && nextLimit.mph < limit && mph > nextLimit.mph + SPEED_TOLERANCE && near(nextLimit.dist, TIP_NEAR.slow)) {
+      this.coach.need(`speed:${nextLimit.zone}`, slowTo(nextLimit.mph));
+    }
+    if (nextCurve && mph > nextCurve.bend.mph + CURVE_TOLERANCE && near(nextCurve.dist, TIP_NEAR.slow)) {
+      this.coach.need(`curve:${place.road}:${nextCurve.bend.from}`, slowTo(nextCurve.bend.mph, ' for the curve'));
+    }
+    if (!plan || !near(plan.dist, TIP_NEAR.move)) return;
+    const { id, side, look, before } = plan;
+    const signal = !this.recentlySignaled(side);
+    const check = look && !this.recentlyLooked(side);
+    if (!signal && !check) { this.coach.met(`move:${id}`); return; }
+    const act = signal && check ? 'Signal & check blind spot' : signal ? `Signal ${side}` : `Check ${side} blind spot`;
+    this.coach.need(`move:${id}`, {
+      text: before ? `${act} before ${before}` : `${act} for your turn`,
+      keys: [signal && (side === 'left' ? 'Q' : 'E'), check && (side === 'left' ? 'Z' : 'X')].filter(Boolean),
+      tone: 'do', seconds: TIP_LONG, strict: true,
+    });
   }
 
   checkSpeed(dt, { mph, limit, place, truck, signal }) {
     if (mph <= limit + SPEED_TOLERANCE || this.passingGrace(dt, { mph, limit, place, truck, signal })) {
       this.speedingFor = 0;
+      return;
+    }
+    const tip = { text: `Ease off throttle. Limit ${limit} MPH`, keys: [], tone: 'slow', seconds: TIP_SHORT };
+    if (this.coach.need(`speed:${this.zone}`, this.coach.tip?.id === `speed:${this.zone}` ? {} : tip)) {
+      this.speedingFor = 1; // the tip was the grace
       return;
     }
     this.speedingFor += dt;
@@ -334,6 +383,7 @@ export class Exam {
     if (!bend) { this.curve = null; return; }
     if (bend !== this.curve?.bend) this.curve = { bend, fast: false };
     if (this.curve.fast || mph <= bend.mph + CURVE_TOLERANCE) return;
+    if (this.coach.need(`curve:${place.road}:${bend.from}`, slowTo(bend.mph, ' for the curve'))) return;
     this.curve.fast = true;
     this.deduct('curve', POINTS.curve, `Unsafe curve speed, ${Math.round(mph)} on a ${bend.mph} mph bend`);
   }
@@ -347,7 +397,9 @@ export class Exam {
     if (truck.gap > 0 && !truck.between && place.lateral > 0 && !pullingOut && mph >= FOLLOW_SPEED && truck.gap / (mph / 2.236936) < TRUCK_GAP) {
       f.clear = 0;
       f.close += dt;
-      if (f.close > TRUCK_GRACE && !f.charged) {
+      const tip = { text: 'Increase following distance', keys: [], tone: 'slow', seconds: TIP_LONG };
+      if (!f.charged && this.coach.need(`truck:${truck.id}`, tip)) f.close = TRUCK_GRACE;
+      else if (f.close > TRUCK_GRACE && !f.charged) {
         f.charged = true;
         this.deduct('tailgate', POINTS.tailgate, 'Tailgating commercial vehicle');
       }
@@ -383,17 +435,20 @@ export class Exam {
       this.storm = null;
       return;
     }
-    const s = this.storm ??= { unlit: 0, fast: 0, slow: 0, tooFast: false, limit, clean: true };
-    s.unlit = headlights ? 0 : s.unlit + dt;
-    if (s.unlit >= LIGHTS_TIME && s.unlit - dt < LIGHTS_TIME) {
-      s.clean = false;
+    const s = this.storm ??= { id: this.tally.storms.done, unlit: 0, dark: false, fast: 0, slow: 0, tooFast: false, limit, clean: true };
+    if (headlights) Object.assign(s, { unlit: 0, dark: false });
+    else if (this.coach.need(`lights:${s.id}`, { text: 'Turn on headlights & wipers', keys: ['H'], tone: 'do', seconds: TIP_LONG })) s.unlit = LIGHTS_TIME;
+    else s.unlit += dt;
+    if (s.unlit > LIGHTS_TIME && !s.dark) {
+      Object.assign(s, { dark: true, clean: false });
       this.deduct('weather', POINTS.weather, 'Rain: headlights and wipers not on');
     }
     if (limit < s.limit) s.fast = Math.min(s.fast, 0); // time to slow for a lower limit
     s.limit = limit;
     if (mph >= limit - WET_MARGIN + 1) { // as the speedometer rounds it
       s.slow = 0;
-      s.fast += dt;
+      if (!s.tooFast && this.coach.need(`wet:${s.id}`, slowTo(limit - WET_MARGIN, ' in the rain'))) s.fast = WET_TIME;
+      else s.fast += dt;
       if (s.fast > WET_TIME && !s.tooFast) {
         Object.assign(s, { tooFast: true, clean: false });
         this.deduct('weather', POINTS.weather, `Driving too fast for wet conditions, ${Math.round(mph)} in a ${limit} zone`);
@@ -451,9 +506,15 @@ export class Exam {
   }
 
   checkDeparture(dt, { mph, place, truck, parking }) {
-    if (mph < 1 || parking) return; // standing still is not drifting
+    const id = `lane:${this.road}`;
+    const tip = { text: 'Center in lane', keys: [], tone: 'do', seconds: TIP_SHORT };
+    if (parking) { this.coach.drop(id); return; }
+    if (mph < 1) { // standing still is not drifting, but it is not the way back either
+      if (this.coach.tip?.id === id) this.coach.need(id, tip);
+      return;
+    }
     // Overtaking a truck is graded as a pass, not also as a drift.
-    if (this.pass && (this.pass.illegal || truck?.gap > -(truck?.length + 2 * CAR.front))) return;
+    if (this.pass && (this.pass.illegal || truck?.gap > -(truck?.length + 2 * CAR.front))) { this.coach.drop(id); return; }
     const d = this.departure;
     const problem = departureFrom(place, this.laneGrace > 0);
     if (!problem) {
@@ -465,6 +526,7 @@ export class Exam {
     d.over += dt;
     const startingPass = truck && truck.gap < PASS_RANGE && place?.lateral > 0;
     if (d.over < d.next + (startingPass ? 1.2 : 0)) return;
+    if (this.coach.need(id, tip)) return;
     d.next = d.over + DEPARTURE_REPEAT;
     this.deduct('lane', POINTS.lane, problem);
   }
@@ -496,6 +558,8 @@ export class Exam {
     this.onLaneChange(side, place);
   }
 }
+
+const slowTo = (mph, why = '') => ({ text: `Slow down to ${mph} MPH${why}`, keys: [], tone: 'slow', seconds: TIP_LONG });
 
 /** What the driver has strayed over, or null. settling: just out of an intersection. */
 function departureFrom(place, settling) {

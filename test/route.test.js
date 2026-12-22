@@ -68,11 +68,14 @@ function random(seed) {
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-function drive(scenario, { obeyLights = true, blink = true, seed = null, lights = true, wetCare = true, flaggers = true, look = true, rail = true, yields = true, curves = true, turns = true, watchDeer = true, crash = false, gap = 4, pass = null, until = null } = {}) {
+function drive(scenario, { obeyLights = true, blink = true, seed = null, lights = true, wetCare = true, flaggers = true, look = true, rail = true, yields = true, curves = true, turns = true, watchDeer = true, crash = false, gap = 4, pass = null, until = null, coach = false, onTip = null } = {}) {
   const line = buildLine(scenario);
   const trip = new Trip(net, scenario);
   const car = new Vehicle(net.height);
   const exam = new Exam();
+  exam.coaching = coach;
+  if (onTip) exam.onTip = (tip) => onTip(tip, trip);
+  exam.restart();
   const p0 = trip.startPose;
   car.reset(p0.x, p0.z, p0.dx, p0.dz);
   let i = 0, t = 0, worst = 0, released = null, top = 0;
@@ -85,7 +88,7 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
   hazards.reset({ road: trip.road.id, s: trip.s });
   net.lights.reset();
   let out = 0; // 0 in lane .. 1 in the oncoming lane
-  let hit = null, met = 0;
+  let hit = null, met = 0, warned = false;
   car.onCollision = ({ id, what }) => { hit ??= `${what} ${id} on ${trip.road.id} at ${trip.s.toFixed(0)} m, player ${car.mph.toFixed(0)} mph, other ${JSON.stringify(traffic.cars.filter((c) => c.id === id).map((c) => [c.path.road?.id ?? c.path.move, c.d | 0, c.v]))}`; };
   while (!trip.finished && t < 1200 && !(until?.({ trip, exam, hazards, car, hit }))) {
     t += STEP;
@@ -175,7 +178,9 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
     const b = car.body.position;
     const now = net.locate(b.x, b.z, car.forward);
     trip.update(now);
-    exam.update(STEP, { mph: car.mph, limit: now?.limit ?? 45, signal: blink ? here.blink : null, look: look ? here.look ?? here.blink : null, place: now, headlights: lights && raining, ...hazards.report() });
+    exam.update(STEP, { mph: car.mph, limit: now?.limit ?? 45, signal: blink ? here.blink : null, look: look ? here.look ?? here.blink : null, place: now, headlights: lights && raining, plan: trip.plan(now), alarm: warned, ...hazards.report() });
+    const advice = hazards.advice(now, now?.limit ?? 45, car.mph);
+    warned = advice?.kind === 'stop' || !!advice?.urgent;
     if (now?.road) states.add(now.road);
     if (trip.offRoute) throw new Error(`left the route on ${now.road}`);
   }
@@ -355,4 +360,30 @@ test('rain: no lights costs 5, too fast costs 5', () => {
 test('driving past the STOP paddle costs 10', () => {
   const r = drive(state('TN'), { flaggers: false, until: ({ trip }) => trip.road.id === 'interstate' && trip.s > 1700 });
   assert.deepEqual(messages(r), ["10 Ran the flagger's STOP paddle"]);
+});
+
+for (const scenario of scenarios.slice(1)) {
+  test(`${scenario.name} with coaching: a careful driver follows every tip and keeps 100 points`, (ctx) => {
+    const seen = [];
+    const { exam } = drive(scenario, { coach: true, onTip: (tip, trip) => seen.push(`${trip.road.id} ${trip.s.toFixed(0)}: ${tip.text}`) });
+    ctx.diagnostic(`${scenario.id} followed ${exam.coach.followed}, missed ${exam.coach.missed}\n${seen.join('\n')}`);
+    assert.deepEqual(exam.log, []);
+    assert.ok(exam.coach.followed > 0);
+    assert.equal(exam.coach.missed, 0);
+  });
+}
+
+test('coaching: ignored tips still cost the usual points', () => {
+  const seen = [];
+  const onTip = (tip) => seen.push(tip.text);
+  const tn = drive(state('TN'), { coach: true, blink: false, look: false, curves: false, onTip });
+  const lost = messages(tn).join();
+  assert.equal(messages(tn).filter((m) => m === '2 Failed to signal lane change').length, 3);
+  assert.equal(messages(tn).filter((m) => m === '2 Failed to check blind spot').length, 3);
+  assert.match(lost, /Unsafe curve speed/);
+  assert.ok(seen.includes('Signal & check blind spot before merging'));
+  assert.ok(seen.includes('Slow down to 35 MPH for the curve'));
+  assert.ok(tn.exam.coach.missed >= 3);
+  const dark = drive(state('AL'), { coach: true, lights: false });
+  assert.deepEqual(messages(dark), ['5 Rain: headlights and wipers not on']);
 });

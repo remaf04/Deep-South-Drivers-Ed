@@ -115,3 +115,11 @@
 - **Vertical Slide Throttle:** Replace the binary touch Gas button with a vertical spring-loaded throttle slider on the right side of the touch HUD. Dragging upward sets proportional throttle (0.0 to 1.0) so the player can hold steady target speeds; releasing the thumb snaps the slider back to 0.0 (coasting/engine braking), paired with a dedicated Brake/Reverse hold button nearby.
 - **Interactive Steering Wheel:** Replace the binary Left/Right arrow buttons with a touch-rotatable steering wheel graphic on the bottom-left of the touch HUD. Dragging around the wheel rotates it proportionally (up to 360 degrees each direction) for fine steering angle control, and releasing smoothly auto-centers the wheel back to 0 degrees.
 - **Multi-Touch Support:** Track active pointer IDs independently (`pointerId`) so the player can steer with their left thumb while simultaneously adjusting the throttle slider or tapping blinkers with their right thumb.
+
+### Milestone 7 decisions
+- The lever sets how hard the engine pulls, and part throttle fades out as the car speeds up, so each position settles at its own speed: just under a third for 25 mph, just under two thirds for 55. Keyboard gas is unchanged.
+- The lever starts at zero wherever the thumb lands and follows the thumb from there, so touching it never makes the car lurch.
+- One full turn of the wheel is full steering lock, in proportion. Letting go returns it to center in under a second.
+- Each finger keeps the control it landed on until it lifts, even if it slides off. A second finger on the same control is ignored.
+- The brake wins when it is held together with the lever.
+- Blinkers sit above the brake, for the right thumb, and cancel after a turn once the wheel is nearly centered.

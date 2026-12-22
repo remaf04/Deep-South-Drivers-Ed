@@ -70,7 +70,7 @@ const exam = new Exam((event) => {
   if (place.lane !== -1 && !turning) signals.laneChanged(side);
 });
 const scenarios = [...buildScenarios(country.net), cityScenario(cityNet)];
-const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onCommand: command, onHold: (name, down) => (down ? touch.add(name) : touch.delete(name)) });
+const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onCommand: command });
 let running = false;
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
 const CRASH_TIME = 1.6; // s of aftermath before the scorecard
@@ -124,8 +124,6 @@ function openMenu() {
 // ---------------------------------------------------------------- input
 
 const keys = new Set();
-const touch = new Set(); // on-screen pedals and steering: 'gas', 'brake', 'steer-left', 'steer-right'
-const pressed = (name, ...codes) => (touch.has(name) || held(...codes) ? 1 : 0);
 const held = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
 const DRIVING_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -160,9 +158,15 @@ addEventListener('blur', () => keys.clear());
 let advice = null;
 
 function simulate() {
-  const steer = pressed('steer-right', 'KeyD', 'ArrowRight') - pressed('steer-left', 'KeyA', 'ArrowLeft');
+  const input = {
+    gas: held('KeyW', 'ArrowUp'),
+    brake: held('KeyS', 'ArrowDown'),
+    steer: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
+  };
+  ui.touch.apply(input, STEP); // the keys win where both are used
+  const { steer } = input;
   const wrecked = crash !== null;
-  car.step(wrecked ? { gas: 0, brake: 1, steer: 0 } : { gas: pressed('gas', 'KeyW', 'ArrowUp'), brake: pressed('brake', 'KeyS', 'ArrowDown'), steer });
+  car.step(wrecked ? { gas: 0, brake: 1, steer: 0 } : input);
   const f = car.forward;
   const place = net.locate(car.body.position.x, car.body.position.z, f);
   limit = place?.limit ?? limit; // the last posted limit holds through intersections

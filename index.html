@@ -50,15 +50,19 @@
       <button type="button" data-command="reset" aria-label="Back to lane"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 14a13 13 0 1 1-2 9M8 6v9h9"/></svg></button>
       <button type="button" data-command="menu" aria-label="Menu"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 11h24M8 20h24M8 29h24"/></svg></button>
     </div>
-    <div class="keys" id="touch-left">
-      <button type="button" data-command="left" aria-label="Left blinker"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M4 20 19 6v8h17v12H19v8z"/></svg></button>
-      <button type="button" data-command="right" aria-label="Right blinker"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M36 20 21 6v8H4v12h17v8z"/></svg></button>
-      <button type="button" data-hold="steer-left" aria-label="Steer left"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M25 8 12 20l13 12"/></svg></button>
-      <button type="button" data-hold="steer-right" aria-label="Steer right"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M15 8l13 12-13 12"/></svg></button>
+    <div id="touch-wheel" data-control="wheel" role="slider" aria-label="Steering wheel" aria-valuemin="-360" aria-valuemax="360" aria-valuenow="0">
+      <svg viewBox="-100 -100 200 200" aria-hidden="true"><g>
+        <circle class="rim edge" r="83"/><circle class="rim" r="83"/>
+        <path class="spoke" d="M-74 -4H74M0 0V74"/>
+        <circle class="hub" r="29"/>
+        <path class="mark" d="M0 -91V-75"/>
+      </g></svg>
     </div>
     <div class="keys" id="touch-right">
-      <button type="button" data-hold="brake" aria-label="Brake, or reverse when stopped">Brake</button>
-      <button type="button" data-hold="gas" aria-label="Gas">Gas</button>
+      <button type="button" data-command="left" aria-label="Left blinker"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M4 20 19 6v8h17v12H19v8z"/></svg></button>
+      <button type="button" data-command="right" aria-label="Right blinker"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M36 20 21 6v8H4v12h17v8z"/></svg></button>
+      <button type="button" data-control="brake" aria-label="Brake, or reverse when stopped">Brake</button>
+      <div id="touch-gas" data-control="gas" role="slider" aria-label="Gas" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><b>Gas</b></div>
     </div>
   </section>
 </div>

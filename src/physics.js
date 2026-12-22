@@ -18,6 +18,8 @@ export const CAR = {
 const G = 9.81;
 const MAX_ENGINE_FORCE = 5200; // N, traction-limited launch
 const ENGINE_POWER = 98000; // W at the wheels
+const LEVER_TOP = 40; // m/s (90 mph) where the engine runs out at full lever; less lever, less speed
+const LEVER_FADE = 4; // m/s over which the pull fades as it gets there
 const REVERSE_FORCE = 3000;
 const REVERSE_MAX = 5; // m/s
 const BRAKE_G = 0.75; // firm stop on dry asphalt: about 90 ft from 45 mph
@@ -190,6 +192,7 @@ export class Vehicle {
     this.prevPosition.copy(b.position);
     this.prevQuaternion.copy(b.quaternion);
     this.throttle = this.brake = this.steer = this.steerAngle = 0;
+    this.partThrottle = false;
     this.speed = 0; // signed forward speed, m/s
     this.reversing = false;
     this.brakeWasDown = true; // a held key must be re-pressed to select reverse
@@ -205,7 +208,11 @@ export class Vehicle {
     return { x: f.x / len, z: f.z / len };
   }
 
-  /** Advance one fixed step. input: { gas, brake: 0..1, steer: -1 (left)..1 (right) } */
+  /**
+   * Advance one fixed step. input: { gas, brake: 0..1, steer: -1 (left)..1 (right) }
+   * The touch controls add two flags: lever (gas comes from the throttle lever, so each
+   * position settles at its own speed) and wheel (the front wheels follow the wheel at once).
+   */
   step(input) {
     this.prevPosition.copy(this.body.position);
     this.prevQuaternion.copy(this.body.quaternion);
@@ -229,9 +236,12 @@ export class Vehicle {
     this.throttle = approach(this.throttle, wantGas, STEP * (wantGas > this.throttle ? 2.5 : 6));
     this.brake = approach(this.brake, wantBrake, STEP * (wantBrake > this.brake ? 3.5 : 8));
 
+    if (wantGas) this.partThrottle = !!input.lever;
+
     let force = 0;
     if (this.reversing) force = brakeDown && v > -REVERSE_MAX ? -REVERSE_FORCE : 0;
     else force = this.throttle * Math.min(MAX_ENGINE_FORCE * this.grip, ENGINE_POWER / Math.max(speed, 1));
+    if (this.partThrottle && !this.reversing) force *= clamp((this.throttle * LEVER_TOP - v) / LEVER_FADE, 0, 1);
     // Front-wheel drive
     for (let i = 0; i < 4; i++) this.vehicle.applyEngineForce(i < 2 ? force / 2 : 0, i);
 
@@ -251,7 +261,7 @@ export class Vehicle {
 
     // Steering eases in and self-centres faster; available lock shrinks with speed.
     const returning = input.steer === 0 || input.steer * this.steer < 0;
-    this.steer = approach(this.steer, input.steer, STEP * (returning ? 3.6 : 1.9));
+    this.steer = approach(this.steer, input.steer, STEP * (input.wheel ? 9 : returning ? 3.6 : 1.9));
     const lock = Math.min(MAX_STEER, Math.atan((CAR.wheelbase * MAX_LATERAL * this.grip) / Math.max(v * v, 1)));
     this.steerAngle = this.steer * lock;
     this.vehicle.setSteeringValue(-this.steerAngle, 0);
@@ -327,6 +337,6 @@ export class TurnSignals {
     }
     this.lastHeading = heading;
     const progress = this.side === 'right' ? this.turned : -this.turned;
-    if (progress > 1.05 && steerInput === 0) this.cancel(); // 60° and wheel released
+    if (progress > 1.05 && Math.abs(steerInput) < 0.08) this.cancel(); // 60° and the wheel back near center
   }
 }

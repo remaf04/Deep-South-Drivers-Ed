@@ -24,8 +24,145 @@ function distance(feet) {
   return `${Math.round(Math.max(0, feet) / 50) * 50} ft`;
 }
 
+// ---------------------------------------------------------------- touch controls
+
+const WHEEL_LOCK = 360; // degrees each way
+const WHEEL_RETURN = 0.09; // s, time constant of the self-centering
+const HUB = 0.16; // of the wheel's size; angles this close to the center mean nothing
+
+/** Follows a finger round the wheel. Points are relative to the wheel's center, in wheel sizes. */
+export class SteeringWheel {
+  constructor() { this.release(); this.angle = 0; }
+
+  get steer() { return this.angle / WHEEL_LOCK; }
+
+  release() { this.held = false; this.last = null; }
+
+  /** Turn by however far the finger has gone round since the last point. */
+  drag(x, y) {
+    this.held = true;
+    if (Math.hypot(x, y) < HUB) { this.last = null; return; } // passing over the hub must not spin it
+    const at = (Math.atan2(y, x) * 180) / Math.PI;
+    if (this.last !== null) {
+      const moved = ((at - this.last + 540) % 360) - 180;
+      this.angle = Math.min(WHEEL_LOCK, Math.max(-WHEEL_LOCK, this.angle + moved));
+    }
+    this.last = at;
+  }
+
+  step(dt) {
+    if (this.held || !this.angle) return;
+    this.angle *= Math.exp(-dt / WHEEL_RETURN);
+    if (Math.abs(this.angle) < 0.5) this.angle = 0;
+  }
+}
+
+/** Spring-loaded lever: value 0..1 from how far the thumb has moved up since it landed. */
+export class ThrottleLever {
+  constructor() { this.release(); }
+
+  release() { this.value = 0; this.last = null; }
+
+  /** y in lever travels, growing downward. */
+  drag(y) {
+    if (this.last !== null) this.value = Math.min(1, Math.max(0, this.value + this.last - y));
+    this.last = y;
+  }
+}
+
+/**
+ * The on-screen wheel, throttle, brake and buttons. Every finger owns the control it
+ * landed on until it lifts, so no finger can disturb another one's control.
+ */
+class TouchControls {
+  constructor(pad, onCommand) {
+    this.pad = pad;
+    const part = (name) => pad.querySelector(`[data-control="${name}"]`);
+    this.parts = { wheel: part('wheel'), gas: part('gas'), brake: part('brake') };
+    this.rim = this.parts.wheel.querySelector('g');
+    this.wheel = new SteeringWheel();
+    this.lever = new ThrottleLever();
+    this.fingers = new Map(); // pointerId -> 'wheel' | 'gas' | 'brake'
+
+    pad.addEventListener('pointerdown', (e) => {
+      const target = e.target.closest('[data-control], [data-command]');
+      if (!target) return;
+      e.preventDefault();
+      const { command, control } = target.dataset;
+      if (command) { onCommand(command); return; }
+      if ([...this.fingers.values()].includes(control)) return; // one finger per control
+      this.fingers.set(e.pointerId, control);
+      this.drag(control, e);
+      this.draw();
+    });
+    addEventListener('pointermove', (e) => {
+      const control = this.fingers.get(e.pointerId);
+      if (!control) return;
+      // Fast circles need every point in between, or a half turn could read as going back.
+      const points = e.getCoalescedEvents?.() ?? [];
+      for (const p of points.length ? points : [e]) this.drag(control, p);
+      this.draw();
+    });
+    const lift = (e) => {
+      const control = this.fingers.get(e.pointerId);
+      if (!control) return;
+      this.fingers.delete(e.pointerId);
+      if (control === 'wheel') this.wheel.release();
+      if (control === 'gas') this.lever.release();
+      this.draw();
+    };
+    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, lift);
+    for (const type of ['blur', 'pagehide']) addEventListener(type, () => this.release());
+    document.addEventListener('visibilitychange', () => this.release());
+    for (const type of ['contextmenu', 'touchstart', 'dblclick']) pad.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+
+    // Shown on phones and tablets at once, elsewhere from the first touch until a key is pressed.
+    const show = (on) => document.body.classList.toggle('touch', on);
+    show(matchMedia('(pointer: coarse)').matches);
+    addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') show(true); }, true);
+    addEventListener('keydown', () => { if (!matchMedia('(pointer: coarse)').matches) show(false); });
+    this.draw();
+  }
+
+  drag(control, { clientX, clientY }) {
+    if (control === 'brake') return;
+    const box = this.parts[control].getBoundingClientRect();
+    if (control === 'wheel') this.wheel.drag((clientX - box.left) / box.width - 0.5, (clientY - box.top) / box.height - 0.5);
+    else this.lever.drag(clientY / (box.height - this.parts.gas.firstElementChild.offsetHeight));
+  }
+
+  /** Everything let go and centered at once: the drive is over or the page lost focus. */
+  release() {
+    this.fingers.clear();
+    this.wheel.release();
+    this.wheel.angle = 0;
+    this.lever.release();
+    this.draw();
+  }
+
+  /** Add the touch controls to one step's input. Keys already pressed are left alone. */
+  apply(input, dt) {
+    if (this.wheel.angle && !this.wheel.held) { this.wheel.step(dt); this.draw(); }
+    if (!input.steer && (this.wheel.angle || this.wheel.held)) { input.steer = this.wheel.steer; input.wheel = true; }
+    if (!input.gas && this.lever.value) { input.gas = this.lever.value; input.lever = true; }
+    if ([...this.fingers.values()].includes('brake')) input.brake = 1;
+  }
+
+  draw() {
+    const { wheel, gas, brake } = this.parts;
+    const down = new Set(this.fingers.values());
+    this.rim.setAttribute('transform', `rotate(${this.wheel.angle.toFixed(1)})`);
+    gas.style.setProperty('--gas', this.lever.value.toFixed(3));
+    wheel.setAttribute('aria-valuenow', Math.round(this.wheel.angle));
+    gas.setAttribute('aria-valuenow', Math.round(this.lever.value * 100));
+    wheel.classList.toggle('down', down.has('wheel'));
+    gas.classList.toggle('down', down.has('gas'));
+    brake.classList.toggle('down', down.has('brake'));
+  }
+}
+
 export class UI {
-  constructor({ net, scenarios, onStart, onMenu, onCommand, onHold }) {
+  constructor({ net, scenarios, onStart, onMenu, onCommand }) {
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'lights', 'touch',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'again', 'to-menu'].map((id) => [id, $(id)]));
@@ -34,58 +171,8 @@ export class UI {
     this.el.again.addEventListener('click', () => onStart(this.current));
     this.el['to-menu'].addEventListener('click', onMenu);
     this.el.lights.addEventListener('click', () => { onCommand('lights'); this.el.lights.blur(); }); // keep the keyboard for driving
-    this.buildTouch(onCommand, onHold);
+    this.touch = new TouchControls(this.el.touch, onCommand);
     this.buildMenu(net, scenarios, onStart);
-  }
-
-  // -------------------------------------------------------------- touch controls
-
-  /**
-   * Pedals and steering act while a finger is on them; the rest act on contact.
-   * Each finger is followed on its own, so steering and braking work together,
-   * and a thumb can slide from one steering button to the other.
-   */
-  buildTouch(onCommand, onHold) {
-    const pad = this.el.touch;
-    const fingers = new Map(); // pointer id -> held button
-    const sync = () => {
-      const down = new Set(fingers.values());
-      for (const button of pad.querySelectorAll('[data-hold]')) {
-        const on = down.has(button);
-        if (on === button.classList.contains('down')) continue;
-        button.classList.toggle('down', on);
-        onHold(button.dataset.hold, on);
-      }
-    };
-    const release = (e) => { if (fingers.delete(e.pointerId)) sync(); };
-    this.releaseTouch = () => { fingers.clear(); sync(); };
-
-    pad.addEventListener('pointerdown', (e) => {
-      const button = e.target.closest('button');
-      if (!button) return;
-      e.preventDefault();
-      if (button.dataset.command) { onCommand(button.dataset.command); return; }
-      if (button.hasPointerCapture?.(e.pointerId)) button.releasePointerCapture(e.pointerId);
-      fingers.set(e.pointerId, button);
-      sync();
-    });
-    addEventListener('pointermove', (e) => {
-      if (!fingers.has(e.pointerId)) return;
-      const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('#touch [data-hold]');
-      if (!under || under === fingers.get(e.pointerId)) return; // drifting off keeps the last button
-      fingers.set(e.pointerId, under);
-      sync();
-    });
-    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, release);
-    for (const type of ['blur', 'pagehide']) addEventListener(type, this.releaseTouch);
-    document.addEventListener('visibilitychange', this.releaseTouch);
-    for (const type of ['contextmenu', 'touchstart', 'dblclick']) pad.addEventListener(type, (e) => e.preventDefault(), { passive: false });
-
-    // Shown on phones and tablets at once, elsewhere from the first touch until a key is pressed.
-    const show = (on) => document.body.classList.toggle('touch', on);
-    show(matchMedia('(pointer: coarse)').matches);
-    addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') show(true); }, true);
-    addEventListener('keydown', () => { if (!matchMedia('(pointer: coarse)').matches) show(false); });
   }
 
   // -------------------------------------------------------------- menu
@@ -147,7 +234,7 @@ export class UI {
   }
 
   showMenu() {
-    this.releaseTouch();
+    this.touch.release();
     document.body.classList.remove('driving');
     this.el.card.hidden = true;
     this.el.menu.hidden = false;
@@ -238,7 +325,7 @@ export class UI {
 
   /** The examiner's sheet: result, trip figures, each skill tested, every deduction. */
   showScorecard(exam, trip) {
-    this.releaseTouch();
+    this.touch.release();
     document.body.classList.remove('driving');
     const { el } = this;
     const passed = !exam.failed;

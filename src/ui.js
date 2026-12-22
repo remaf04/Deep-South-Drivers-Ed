@@ -22,6 +22,7 @@ export const ICONS = {
   right: 'M12 36V20a6 6 0 0 1 6-6h15M24 5l9 9-9 9',
   merge: 'M14 36V6M5 15l9-9 9 9M32 36c0-9-6-13-16-16',
   park: 'M12 36V5h10a9 9 0 0 1 0 18H12',
+  reverse: 'M20 4v30M10 24l10 10 10-10',
   back: 'M28 36V16a9 9 0 0 0-18 0v10M3 19l7 8 7-8',
 };
 const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
@@ -410,11 +411,11 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, signals, instruction, advice, tip, lightsOn }) {
+  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn }) {
     const { el } = this;
     this.set('mph', mph < 0.5 ? 0 : Math.max(1, Math.round(mph)), (v) => { el.mph.textContent = v; });
     this.set('limit', limit, (v) => { el.posted.textContent = v; });
-    this.set('over', mph > limit + 5, (v) => el.speed.classList.toggle('over', v));
+    this.set('over', mph > limit + tolerance, (v) => el.speed.classList.toggle('over', v));
     for (const side of ['left', 'right']) {
       this.set(side, signals.side === side && signals.lit, (v) => {
         el[side].classList.toggle('lit', v);
@@ -490,7 +491,7 @@ export class UI {
     const crashed = exam.log.some((e) => e.kind === 'collision');
     el.card.classList.toggle('failed', !passed);
     el['card-title'].textContent = passed ? 'Passed' : 'Failed';
-    el['card-text'].textContent = `${trip.scenario.name}, ${exam.coach.on ? 'Practice Mode' : 'Exam Mode'}. ${passed ? (exam.log.length ? 'You finished the route.' : 'A perfect drive.')
+    el['card-text'].textContent = `${trip.scenario.name}, ${exam.coach.on ? 'Practice Mode' : 'Exam Mode'}. ${passed ? (exam.log.length ? `You finished ${trip.results ? 'all four drills' : 'the route'}.` : 'A perfect drive.')
       : crashed ? 'A collision ends the exam at once.' : `The score fell below ${PASS_SCORE}.`}`;
     el['card-score'].textContent = exam.score;
 
@@ -503,14 +504,29 @@ export class UI {
     ].map(([k, v]) => [['dt', k], ['dd', v]]), 'div');
 
     const lost = (kind) => exam.log.filter((e) => e.kind === kind).reduce((sum, e) => sum + e.points, 0);
-    const { stops, lights, turns, lanes, trucks, deer, storms, flaggers, walkers, redTurns, schools, vans, parking, looks, fourWays, trains, arrows, curves } = exam.tally;
+    const times = (n) => (n === 1 ? 'once' : `${n} times`);
+    const { yields, stops, lights, turns, lanes, trucks, deer, storms, flaggers, walkers, redTurns, schools, vans, parking, looks, fourWays, trains, arrows, curves } = exam.tally;
     const { followed, missed } = exam.coach;
     const tips = followed + missed;
     const count = (kind) => exam.log.filter((e) => e.kind === kind).length;
     const over = exam.log.filter((e) => e.kind === 'speeding').length; // one entry per second
     const of = ({ done, right }, what) => (done ? `${right} of ${done} ${what}` : 'Not tested on this drive');
     const signals = { done: turns.done + lanes.done, right: turns.right + lanes.right };
-    rows(el['card-skills'], [
+    const tipRow = ['Coach tips', exam.coach.on ? tips ? `Followed ${followed} of ${tips} coach tip${tips === 1 ? '' : 's'}` : 'None needed' : 'Off in Exam Mode', 0];
+    const crashRow = ['Collisions', lost('collision') ? exam.log.at(-1).message.replace('Collision with', 'Hit') : 'No contact', lost('collision')];
+    rows(el['card-skills'], (trip.results ? [
+      // The drills say Done or Missed; the points are counted once, by skill.
+      ...trip.results.map(({ name, note, state }, i) => [`${i + 1}. ${name}`, note, state ?? '–']),
+      ['Full stops', of(stops, 'full stops'), lost('stop') + lost('bar')],
+      ['Turn signals', of(turns, 'signaled early'), lost('signal')],
+      ['Looking back', of(looks, 'looks before backing up'), lost('look')],
+      ['Yielding', yields.done ? of(yields, 'yields made') : 'No one in the way', lost('lotyield')],
+      ['Pedal control', count('jerk') ? `Jerky ${times(count('jerk'))}` : 'Smooth', lost('jerk')],
+      ['Lot speed', count('lotspeed') ? `Over the limit ${times(count('lotspeed'))}` : 'Kept to 10 mph', lost('lotspeed')],
+      ['Cones and curbs', lost('cone') + lost('curb') ? `Touched or missed ${times(count('cone') + count('curb'))}` : 'No contact', lost('cone') + lost('curb')],
+      ['Staying on course', lost('line') + lost('cut') ? 'Left the line or crossed stalls' : 'Kept to the line and the aisles', lost('line') + lost('cut')],
+      tipRow, crashRow,
+    ] : [
       ['Speed limits', over ? `Over the limit for ${over} s` : 'Kept to the limit', lost('speeding')],
       ['Stop signs', of(stops, 'full stops'), lost('stop')],
       ['Traffic lights', of(lights, 'obeyed'), lost('red')],
@@ -534,9 +550,8 @@ export class UI {
         ['Delivery vans', of(vans, 'passed with a signal'), 0, vans.done],
         ['Parallel parking', parking.right ? 'Parked in the space' : 'Not parked', lost('park'), parking.done],
       ].filter(([, , points, met]) => points || met).map((row) => row.slice(0, 3)),
-      ['Coach tips', exam.coach.on ? tips ? `Followed ${followed} of ${tips} coach tip${tips === 1 ? '' : 's'}` : 'None needed' : 'Off in Exam Mode', 0],
-      ['Collisions', lost('collision') ? exam.log.at(-1).message.replace('Collision with', 'Hit') : 'No contact', lost('collision')],
-    ].map(([name, note, points]) => [['b', name], ['span', note], ['i', points ? `-${points}` : '0', points ? 'lost' : '']]), 'li');
+      tipRow, crashRow,
+    ]).map(([name, note, points]) => [['b', name], ['span', note], ['i', typeof points === 'string' ? points : points ? `-${points}` : '0', points && points !== 'Done' && points !== '–' ? 'lost' : '']]), 'li');
 
     // A long stretch of speeding is one line, not one per second.
     const entries = [];

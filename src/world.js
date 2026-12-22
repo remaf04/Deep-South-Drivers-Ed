@@ -582,7 +582,7 @@ function upArrow(ctx, w, c, top, bottom) {
   ctx.fill();
 }
 
-const SIGNS = {
+export const SIGNS = {
   stop: {
     w: 1.0, h: 1.0, y: 2.6, outline: 8,
     draw(ctx, w) {

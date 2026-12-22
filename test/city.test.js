@@ -185,7 +185,7 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
     const b = car.body.position;
     const now = net.locate(b.x, b.z, car.forward);
     trip.update(now);
-    exam.update(STEP, { mph: car.mph, limit: now?.limit ?? 25, signal: blink ? signal : null, look: signal, place: now, plan: trip.plan(now), alarm: hazards.advice(now)?.kind === 'stop', ...hazards.report() });
+    exam.update(STEP, { mph: car.mph, speed: car.speed, limit: now?.limit ?? 25, signal: blink ? signal : null, look: signal, place: now, plan: trip.plan(now), alarm: hazards.advice(now)?.kind === 'stop', ...hazards.report() });
     if (trip.offRoute && !until) throw new Error(`left the route on ${now.road}`);
   }
   return { exam, hazards, trip, hit, t, worst, stage };

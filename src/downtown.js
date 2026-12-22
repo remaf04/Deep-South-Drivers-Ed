@@ -19,7 +19,7 @@ const matrix = new THREE.Matrix4();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** Instanced copies of one shape; poses: [{ x, y, z, yaw, scale, color }]. */
-function instances(scene, g, material, poses) {
+export function instances(scene, g, material, poses) {
   const mesh = new THREE.InstancedMesh(g, material, poses.length);
   const turn = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);

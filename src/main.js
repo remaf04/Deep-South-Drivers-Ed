@@ -5,6 +5,8 @@ import { Vehicle, TurnSignals, Glance, HeadSpring, STEP } from './physics.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
 import { CityNetwork, CityHazards } from './city.js';
 import { buildDowntown, DowntownEffects } from './downtown.js';
+import { LotHazards, LotNetwork, LotTraffic, LotTrip, lotScenario } from './lot.js';
+import { buildLot, LotEffects } from './lotview.js';
 import { buildScenarios, cityScenario, Trip } from './route.js';
 import { buildWorld, VIEW_DISTANCE } from './world.js';
 import { Exam } from './rules.js';
@@ -23,17 +25,18 @@ const phone = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); // phones: fewer pixels, steadier frame rate
 renderer.shadowMap.enabled = true;
 
-/** The two places to drive: the four-state route and downtown, each with its own scene. */
-function buildLevel(net, build, HazardsType, EffectsType) {
+/** The places to drive: the four-state route, downtown and the parking lot, each with its own scene. */
+function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic) {
   const scene = new THREE.Scene();
   const world = build(scene, net);
-  const traffic = new Traffic(net);
+  const traffic = new TrafficType(net);
   const hazards = new HazardsType(net, traffic);
   return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons) };
 }
 const country = buildLevel(new RoadNetwork(), buildWorld, Hazards, Effects);
 const cityNet = new CityNetwork();
 let downtown = null; // built the first time it is picked
+let lot = null;
 let { net, scene, world, traffic, trafficView, hazards, effects } = country;
 
 const car = new Vehicle(net.height);
@@ -78,7 +81,7 @@ const exam = new Exam((event) => {
   if (place.lane !== -1 && !turning) signals.laneChanged(side);
 });
 exam.onTip = () => sound.nudge();
-const scenarios = [...buildScenarios(country.net), cityScenario(cityNet)];
+const scenarios = [...buildScenarios(country.net), cityScenario(cityNet), lotScenario()];
 const glance = new Glance();
 const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onCommand: command, glance, view: renderer.domElement });
 let running = false;
@@ -115,10 +118,11 @@ function finish() {
 function startExam(scenario) {
   sound.start();
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
+  else if (scenario.lot) enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
   else enter(country);
   exam.coaching = ui.coaching;
   exam.restart();
-  trip = new Trip(net, scenario);
+  trip = scenario.lot ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
   crash = null;
   advice = null;
   net.lights.reset();
@@ -189,6 +193,7 @@ function simulate() {
     steer: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
   };
   ui.touch.apply(input, STEP); // the keys win where both are used
+  input.easy = trip.scenario.lot && !hazards.firm;
   const { steer } = input;
   const wrecked = crash !== null;
   car.step(wrecked ? { gas: 0, brake: 1, steer: 0 } : input);
@@ -197,7 +202,7 @@ function simulate() {
   limit = place?.limit ?? limit; // the last posted limit holds through intersections
   net.lights.update(STEP, net, place, traffic.occupiedBays);
   const { x, z } = car.body.position;
-  const player = { x, z, dx: f.x, dz: f.z, speed: car.speed, place };
+  const player = { x, z, dx: f.x, dz: f.z, speed: car.speed, place, signal: signals.side };
   hazards.update(STEP, player);
   car.setGrip(hazards.grip);
   traffic.update(STEP, player);
@@ -207,15 +212,19 @@ function simulate() {
     if (crash <= 0) finish();
     return;
   }
+  glance.behind(cockpit && car.reversing);
   trip.update(place);
   // Grade before the stalk can auto-cancel, so a completed turn still counts as signaled.
   exam.update(STEP, {
     mph: car.mph,
+    speed: car.speed,
+    gas: car.throttle,
+    brake: car.brake,
     limit,
     signal: signals.side,
     look: glance.side,
     place,
-    where: STATE_NAMES[stateAt(x, z)],
+    where: net.region ?? STATE_NAMES[stateAt(x, z)],
     headlights: lightsOn,
     plan: trip.plan(place),
     alarm: advice?.kind === 'stop' || !!advice?.urgent,
@@ -324,7 +333,7 @@ function updateCamera(dt) {
   const z = Math.sin(chaseYaw);
   camera.up.set(0, 1, 0);
   // Rise for the parking test so the space and both bumpers are in view.
-  parkView += ((hazards.parking ? 1 : 0) - parkView) * (1 - Math.exp(-3 * dt));
+  parkView += ((hazards.parking || hazards.overhead ? 1 : 0) - parkView) * (1 - Math.exp(-3 * dt));
   const cx = position.x - x * 7.5;
   const cz = position.z - z * 7.5;
   camera.position.set(cx, Math.max(position.y + 2.45 + parkView * 5.5, net.height(cx, cz) + 1.2), cz);
@@ -387,7 +396,7 @@ function frame(now) {
   effects.update(alpha, moved, velocity.copy(car.body.velocity));
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
   const instruction = running ? instructionNow() : null;
-  ui.update({ mph: car.mph, limit, signals, lightsOn, advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
+  ui.update({ mph: car.mph, limit, tolerance: trip?.scenario.lot ? 2 : 5, signals, lightsOn, advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
 
   mirror.visible = cockpit && upright && running && Math.abs(glance.angle) < MIRROR_LOOK;
   if (cockpit) {

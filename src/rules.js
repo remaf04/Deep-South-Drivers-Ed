@@ -13,6 +13,7 @@ export const POINTS = {
   ranStop: 8, pass: 8, signRed: 8, arrow: 8, yield: 8,
   red: 10, wrongWay: 10, paddle: 10, rail: 10, park: 10,
   collision: 50,
+  lotspeed: 2, jerk: 2, line: 2, bar: 2, softCurb: 2, cut: 5, lotyield: 8, // the parking lot
 };
 const SPEED_TOLERANCE = 5; // mph over the limit before points are lost
 const STOP_ZONE = 12; // m: a full stop counts within this distance of the line
@@ -44,6 +45,12 @@ const PARK_REPEAT = 3; // s; one bump of the curb or a bumper
 const TIP_LONG = 4;
 const TIP_SHORT = 2;
 const TIP_NEAR = { slow: 50, move: 45 }; // m, or TIP_LONG seconds away at higher speeds
+// The parking lot
+const LOT_TOLERANCE = 2; // mph over its limit
+const LOT_REPEAT = 3; // s until speeding, a jerk or the curb costs again
+const FLOORED = 0.85; // of the gas pedal
+const SLAMMED = 0.8; // of the brake pedal
+const REVERSE_REST = 5; // s at rest before backing up again needs another look
 const DEPARTURE_CLEAR = 1; // s back in place before a new departure can start
 
 export class Exam {
@@ -68,11 +75,14 @@ export class Exam {
     this.topSpeed = 0;
     this.distance = 0; // m
     // What the driver was tested on, right or wrong
-    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers', 'walkers', 'redTurns', 'schools', 'vans', 'parking', 'looks', 'fourWays', 'trains', 'arrows', 'curves'].map((k) => [k, { done: 0, right: 0 }]));
+    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers', 'walkers', 'redTurns', 'schools', 'vans', 'parking', 'looks', 'fourWays', 'trains', 'arrows', 'curves', 'yields'].map((k) => [k, { done: 0, right: 0 }]));
     this.speedingFor = 0;
     this.storm = null;
     this.deer = null;
     this.lastCone = this.lastCurb = this.lastBumper = -Infinity;
+    this.drill = null; // in the parking lot
+    this.lotSpeed = { over: 0, next: 1 };
+    this.jerk = { gas: 0, brake: 0, until: -Infinity, tip: null, last: -Infinity };
     this.school = null;
     this.van = null;
     this.lastSignal = { left: -Infinity, right: -Infinity };
@@ -85,6 +95,7 @@ export class Exam {
 
   /** Forget the current intersection approach (after a restart or a lane reset). */
   clearApproach() {
+    this.reverse = { on: false, still: 0 };
     this.looksDue = []; // lane changes still waiting for a look
     this.coach.clear();
     this.approach = null;
@@ -105,6 +116,7 @@ export class Exam {
   }
 
   recentlyLooked(side) {
+    if (side === 'back') return this.recentlyLooked('left') || this.recentlyLooked('right');
     return this.time - this.lastLook[side] <= LOOK_MEMORY;
   }
 
@@ -120,12 +132,13 @@ export class Exam {
   settleLooks() {
     this.looksDue = this.looksDue.filter(({ id, side, onMiss, warned }) => {
       const looked = this.recentlyLooked(side);
-      const tip = { text: `Check your ${side} blind spot now`, keys: [side === 'left' ? 'Z' : 'X'], tone: 'do', seconds: TIP_LONG };
+      const tip = side === 'back' ? { text: 'Look over your shoulder when you back up', keys: ['Z', 'X'], tone: 'do', seconds: TIP_LONG }
+        : { text: `Check your ${side} blind spot now`, keys: [side === 'left' ? 'Z' : 'X'], tone: 'do', seconds: TIP_LONG };
       if (!looked && !warned && this.coach.need(id, tip)) return true;
       if (looked) this.coach.met(id);
       this.count('looks', looked);
       if (!looked) {
-        this.deduct('look', POINTS.look, 'Failed to check blind spot');
+        this.deduct('look', POINTS.look, side === 'back' ? 'Backed up without looking' : 'Failed to check blind spot');
         onMiss();
       }
       return false;
@@ -152,7 +165,7 @@ export class Exam {
     if (this.failed) return;
     this.score = Math.max(0, this.score - points);
     this.failed = fatal || this.score < PASS_SCORE;
-    const event = { kind, points, message, score: this.score, failed: this.failed, time: this.time, where: this.where };
+    const event = { kind, points, message, score: this.score, failed: this.failed, time: this.time, where: this.where, ...(this.drill !== null && { drill: this.drill }) };
     this.log.push(event);
     this.onDeduct(event);
   }
@@ -178,8 +191,15 @@ export class Exam {
     if (state.look) this.lastLook[state.look] = this.time;
     this.zone = state.place?.zone ?? this.zone;
     this.road = state.place?.road ?? this.road;
-    this.checkAhead(state);
+    this.checkReverse(dt, state);
     this.settleLooks();
+    if (state.lot) this.checkLot(dt, state);
+    else this.checkRoad(dt, state);
+    this.coach.update(dt, { paused: !!state.alarm, stopped: state.mph < 1 });
+  }
+
+  checkRoad(dt, state) {
+    this.checkAhead(state);
     this.checkSpeed(dt, state);
     this.checkIntersection(state);
     this.checkLane(dt, state);
@@ -194,7 +214,61 @@ export class Exam {
     this.checkWrongWay(dt, state);
     this.checkCity(state);
     this.checkDeparture(dt, state);
-    this.coach.update(dt, { paused: !!state.alarm, stopped: state.mph < 1 });
+  }
+
+  /** Every time the car starts to back up. speed is signed, in m/s. */
+  checkReverse(dt, { speed = 0 }) {
+    const r = this.reverse;
+    r.still = Math.abs(speed) < 0.15 ? r.still + dt : 0;
+    if (speed > 0.3 || r.still > REVERSE_REST) r.on = false;
+    if (speed > -0.3 || r.on) return;
+    r.on = true;
+    this.checkLook('back');
+  }
+
+  // -------------------------------------------------------------- the parking lot
+
+  /** lot: LotHazards.report(); gas and brake: how far the pedals are down, 0..1. */
+  checkLot(dt, { mph, limit, lot, gas = 0, brake = 0, speed = 0 }) {
+    this.drill = lot.drill;
+    for (const { kind, message, hard } of lot.events) {
+      if (kind === 'lotcurb') {
+        if (this.time - this.lastCurb > LOT_REPEAT) this.deduct('curb', hard ? POINTS.curb : POINTS.softCurb, message);
+        this.lastCurb = this.time;
+      } else this.deduct(kind === 'ranStop' ? 'stop' : kind, POINTS[kind], message);
+    }
+    if (lot.stop !== undefined) this.count('stops', lot.stop);
+    if (lot.turn !== undefined) this.count('turns', lot.turn);
+    if (lot.yielded !== undefined) this.count('yields', lot.yielded);
+    if (lot.met) this.coach.met(lot.met);
+    if (lot.tip) this.coach.need(lot.tip.id, lot.tip.tip);
+    this.checkLotSpeed(dt, mph, limit);
+    this.checkPedals(dt, { gas, brake, speed: Math.abs(speed), firm: lot.firm });
+  }
+
+  checkLotSpeed(dt, mph, limit) {
+    const s = this.lotSpeed;
+    if (mph <= limit + LOT_TOLERANCE) { Object.assign(s, { over: 0, next: 1 }); return; }
+    if (this.coach.need('speed:lot', { text: `Ease off. The lot limit is ${limit} MPH`, keys: [], tone: 'slow', seconds: TIP_SHORT })) return;
+    s.over += dt;
+    if (s.over < s.next) return;
+    s.next = s.over + LOT_REPEAT;
+    this.deduct('lotspeed', POINTS.lotspeed, `Speeding in the parking lot, ${Math.round(mph)} in a ${limit} zone`);
+  }
+
+  /** Flooring it from a stop, or slamming on the brakes with nobody in the way. */
+  checkPedals(dt, { gas, brake, speed, firm }) {
+    const j = this.jerk;
+    j.gas = gas > FLOORED && speed < 3.5 ? j.gas + dt : 0;
+    j.brake = brake > SLAMMED && speed > 1.3 && !firm ? j.brake + dt : 0;
+    const kind = j.gas > 0.3 ? 'gas' : j.brake > 0.15 ? 'brake' : null;
+    if (kind && this.time - j.last > LOT_REPEAT) {
+      const tip = { text: kind === 'gas' ? 'Squeeze the gas gently' : 'Brake earlier and more softly', keys: [], tone: 'slow', seconds: TIP_LONG };
+      j.last = this.time;
+      if (this.coach.need(`pedal:${kind}`, tip)) Object.assign(j, { until: this.time + TIP_SHORT, tip: { id: `pedal:${kind}`, tip } });
+      else this.deduct('jerk', POINTS.jerk, 'Jerky pedal control');
+    }
+    if (this.time < j.until) this.coach.need(j.tip.id, j.tip.tip); // long enough to read
   }
 
   /** Tips for what is coming up. Nothing is charged here: ignoring one only means no second chance there. */

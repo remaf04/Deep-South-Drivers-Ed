@@ -149,6 +149,19 @@ function paddleFace(text, fill, sides, turn) {
   return lambert('#ffffff', { map, alphaTest: 0.5, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25 });
 }
 
+/** A traffic cone and its material. */
+export function coneModel() {
+  return {
+    cone: painted([
+      [new THREE.BoxGeometry(0.4, 0.04, 0.4).translate(0, 0.02, 0), '#1c1c1c'],
+      [new THREE.CylinderGeometry(0.12, 0.16, 0.24, 12).translate(0, 0.16, 0), '#ff6a13'],
+      [new THREE.CylinderGeometry(0.085, 0.12, 0.2, 12).translate(0, 0.38, 0), '#f6f6f2'],
+      [new THREE.CylinderGeometry(0.035, 0.085, 0.24, 12).translate(0, 0.6, 0), '#ff6a13'],
+    ]),
+    orange: lambert('#ffffff', { vertexColors: true, emissive: '#3a1400' }),
+  };
+}
+
 class WorkView {
   constructor(scene, net, cones) {
     const person = painted([
@@ -189,14 +202,8 @@ class WorkView {
       return [{ zone, dir, paddle, angle: Math.PI }];
     }));
 
-    const cone = painted([
-      [new THREE.BoxGeometry(0.4, 0.04, 0.4).translate(0, 0.02, 0), '#1c1c1c'],
-      [new THREE.CylinderGeometry(0.12, 0.16, 0.24, 12).translate(0, 0.16, 0), '#ff6a13'],
-      [new THREE.CylinderGeometry(0.085, 0.12, 0.2, 12).translate(0, 0.38, 0), '#f6f6f2'],
-      [new THREE.CylinderGeometry(0.035, 0.085, 0.24, 12).translate(0, 0.6, 0), '#ff6a13'],
-    ]);
     // One instanced mesh for each work zone, so that far ones are not drawn
-    const orange = lambert('#ffffff', { vertexColors: true, emissive: '#3a1400' });
+    const { cone, orange } = coneModel();
     this.rows = net.workZones.map((zone) => {
       const own = cones.filter((c) => c.zone === zone.id);
       const mesh = new THREE.InstancedMesh(cone, orange, own.length);

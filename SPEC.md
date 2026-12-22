@@ -314,6 +314,14 @@
 ### Milestone 18 decisions
 - Touching a parking lot curb or cone under 5 mph deducts 2 points and lets the student continue; hitting a light pole, cart corral, parked car, or pedestrian ends the drill (`-50 pts`).
 - Reversing in any drill or test requires a blind-spot scan (swiping/looking over the shoulder) before moving backward; failing to look deducts 2 points.
+- The four drills run in order as one test. `R` goes back to the start of the current step (or to a missed bumper stop, until the first cone); lost points stay lost.
+- The parking bay between the cones is 28 ft (8.6 m) long. With 25 ft, a well-steered car still brushed a front cone.
+- A cone always costs 2 points. A curb costs 2 under 5 mph and 5 above. Going round a slalom cone on the wrong side costs 2, and so does leaving the drill 1 line by more than a meter.
+- Speeding on the lot costs 2 after a second over 12 mph, and again every 3 seconds. A jerk is charged at most once every 3 seconds, and never within 1.5 seconds of someone being in the way.
+- The blinker must be on 5 m (16 ft) before the bar at each aisle end.
+- A key has no half way, so on the lot a held `W` or `S` presses its pedal gently for the first 1.8 seconds. With someone in the way the brake key is at full strength.
+- **Looking before reversing** counts either shoulder, lasts 6 seconds like any look, and applies in every test. In Practice Mode a tip gives 4 seconds to make up for it.
+- In reverse, the driver's view turns up to 150 degrees, enough to look out of the rear window.
 
 ## Milestone 19 (pre-drive safety check & DMV road test maneuvers)
 - **Phase 1 — Interactive Pre-Drive Safety Check:** Before moving at the start of the DMV Exam (or standalone Practice Drill), run a guided 4-step cabin checklist with clickable/key prompts:

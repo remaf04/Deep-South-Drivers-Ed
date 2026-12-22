@@ -347,27 +347,7 @@ export class Hazards {
     });
   }
 
-  updateCones(dt, { x, z, dx, dz, speed }) {
-    this.cone = false;
-    for (const cone of this.cones) {
-      if (cone.hit) {
-        if (cone.vx === 0 && cone.vz === 0) continue;
-        cone.vy -= 9.8 * dt;
-        cone.x += cone.vx * dt; cone.y += cone.vy * dt; cone.z += cone.vz * dt;
-        cone.tilt = Math.min(Math.PI / 2, cone.tilt + 9 * dt);
-        const ground = this.net.height(cone.x, cone.z) + 0.16;
-        if (cone.y < ground && cone.vy < 0) Object.assign(cone, { y: ground, vx: 0, vz: 0, tilt: Math.PI / 2 });
-        continue;
-      }
-      const rx = cone.x - x;
-      const rz = cone.z - z;
-      if (Math.abs(rx) > 4 || Math.abs(rz) > 4) continue;
-      if (Math.abs(rx * dx + rz * dz) > CAR.front + 0.15 || Math.abs(rz * dx - rx * dz) > 1.03) continue;
-      const push = speed * 0.8 + Math.sign(speed || 1) * 1.5;
-      Object.assign(cone, { hit: true, vx: dx * push - dz * (this.rng() - 0.5) * 4, vz: dz * push + dx * (this.rng() - 0.5) * 4, vy: 2 + Math.abs(speed) * 0.12 });
-      this.cone = true;
-    }
-  }
+  updateCones(dt, player) { this.cone = pushCones(this.cones, dt, player, this.net.height, this.rng) > 0; }
 
   // ---------------------------------------------------------------- what to tell the driver
 
@@ -427,3 +407,26 @@ function coneLine(net, zone) {
   return cones;
 }
 
+/** Knock over cones the car touches and let them roll. Returns how many it hit this step. */
+export function pushCones(cones, dt, { x, z, dx, dz, speed }, height, rng) {
+  let hits = 0;
+  for (const cone of cones) {
+    if (cone.hit) {
+      if (cone.vx === 0 && cone.vz === 0) continue;
+      cone.vy -= 9.8 * dt;
+      cone.x += cone.vx * dt; cone.y += cone.vy * dt; cone.z += cone.vz * dt;
+      cone.tilt = Math.min(Math.PI / 2, cone.tilt + 9 * dt);
+      const ground = height(cone.x, cone.z) + 0.16;
+      if (cone.y < ground && cone.vy < 0) Object.assign(cone, { y: ground, vx: 0, vz: 0, tilt: Math.PI / 2 });
+      continue;
+    }
+    const rx = cone.x - x;
+    const rz = cone.z - z;
+    if (Math.abs(rx) > 4 || Math.abs(rz) > 4) continue;
+    if (Math.abs(rx * dx + rz * dz) > CAR.front + 0.15 || Math.abs(rz * dx - rx * dz) > 1.03) continue;
+    const push = speed * 0.8 + Math.sign(speed || 1) * 1.5;
+    Object.assign(cone, { hit: true, vx: dx * push - dz * (rng() - 0.5) * 4, vz: dz * push + dx * (rng() - 0.5) * 4, vy: 2 + Math.abs(speed) * 0.12 });
+    hits++;
+  }
+  return hits;
+}

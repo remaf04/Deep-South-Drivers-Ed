@@ -27,6 +27,7 @@ const BRAKE_G = 0.75; // firm stop on dry asphalt: about 90 ft from 45 mph
 export const BRAKE_CURVE = 1.6; // the first half of the pedal is for gentle braking
 const KEY_BRAKE = 0.25; // where the pedal starts when the brake key goes down
 const KEY_BRAKE_RAMP = 0.45; // s from there to the floor
+const EASY = { gas: 0.5, brake: 0.6, hold: 1.8 }; // a held key's pedals in the parking lot, and s until it means more
 const PEDAL_RATE = 8; // per second: a lever is followed almost at once, and any release too
 const MAX_STEER = 0.52; // rad at the front wheels
 const TIRE_GRIP = 1.25; // friction coefficient of a tire on dry asphalt
@@ -201,6 +202,7 @@ export class Vehicle {
     this.prevQuaternion.copy(b.quaternion);
     this.throttle = this.brake = this.steer = this.steerAngle = 0;
     this.partThrottle = false;
+    this.gasHeld = this.brakeHeld = 0; // s
     this.speed = 0; // signed forward speed, m/s
     this.reversing = false;
     this.brakeWasDown = true; // a held key must be re-pressed to select reverse
@@ -223,6 +225,7 @@ export class Vehicle {
    * The touch controls add two more flags: lever (gas comes from the throttle lever, so each
    * position settles at its own speed) and wheel (the front wheels follow the wheel at once),
    * and gear, 'D' or 'R': the lever then drives that way and the brake only ever brakes.
+   * easy: keys press the pedals gently (a key has no half way), unless held for a while.
    */
   step(input) {
     this.prevPosition.copy(this.body.position);
@@ -241,11 +244,14 @@ export class Vehicle {
       if (input.gas || speed < STOPPED) this.reversing = false;
     }
     this.brakeWasDown = brakeDown;
+    this.gasHeld = input.gas ? this.gasHeld + STEP : 0;
+    this.brakeHeld = brakeDown ? this.brakeHeld + STEP : 0;
+    const easy = (held, most) => (input.easy ? Math.min(1, most + Math.max(0, held - EASY.hold) / 3) : 1);
 
     // Gas while rolling the other way is treated as braking until the car stops.
     const gasBrakes = input.gas > 0 && (backwards ? v > 0.5 : v < -0.5);
-    const wantBrake = this.reversing && !backwards ? 0 : Math.max(input.brake, gasBrakes ? 1 : 0);
-    const wantGas = gasBrakes || wantBrake ? 0 : input.gas;
+    const wantBrake = this.reversing && !backwards ? 0 : Math.max(input.pedal ? input.brake : Math.min(input.brake, easy(this.brakeHeld, EASY.brake)), gasBrakes ? easy(this.gasHeld, EASY.brake) : 0);
+    const wantGas = gasBrakes || wantBrake ? 0 : input.lever ? input.gas : Math.min(input.gas, easy(this.gasHeld, EASY.gas));
     this.throttle = approach(this.throttle, wantGas, STEP * (wantGas > this.throttle ? 2.5 : 6));
     if (wantBrake <= this.brake || input.pedal) this.brake = approach(this.brake, wantBrake, STEP * PEDAL_RATE);
     else this.brake = Math.min(wantBrake, Math.max(KEY_BRAKE, this.brake + (STEP * (1 - KEY_BRAKE)) / KEY_BRAKE_RAMP));
@@ -304,8 +310,10 @@ export class Vehicle {
 
 const DEG = Math.PI / 180;
 const LOOK_WIDEST = 75 * DEG; // as far as a finger can turn the view
-const LOOK_SWIPE = 3 * LOOK_WIDEST; // for a drag across the whole screen: a third of it is enough
+const LOOK_BEHIND = 150 * DEG; // and in reverse, out of the rear window
+const LOOK_SWIPE = 3; // times the widest look for a drag across the whole screen: a third of it is enough
 const LOOK_KEY = 45 * DEG;
+const LOOK_KEY_BEHIND = 140 * DEG;
 const LOOK_SEEN = 35 * DEG; // the blind spot is in view
 const LOOK_CENTERED = 1 * DEG;
 const LOOK_SPRING = 14; // 1/s: back to center in about 0.4 s
@@ -336,7 +344,15 @@ export class HeadSpring {
 }
 
 export class Glance {
-  constructor() { this.reset(); }
+  constructor() { this.widest = LOOK_WIDEST; this.reset(); }
+
+  /** In reverse the driver can turn right round. */
+  behind(on) {
+    const widest = on ? LOOK_BEHIND : LOOK_WIDEST;
+    if (widest === this.widest) return;
+    this.widest = widest;
+    this.regrip();
+  }
 
   /** Eyes on the road at once. A finger still down carries on from here. */
   reset() {
@@ -359,7 +375,7 @@ export class Glance {
   drag(x) {
     if (this.locked) return;
     this.finger ??= { x, from: this.angle };
-    this.angle = Math.min(LOOK_WIDEST, Math.max(-LOOK_WIDEST, this.finger.from - (x - this.finger.x) * LOOK_SWIPE));
+    this.angle = Math.min(this.widest, Math.max(-this.widest, this.finger.from - (x - this.finger.x) * LOOK_SWIPE * this.widest));
     this.speed = 0;
     this.touched = true;
     this.tapped = null;
@@ -384,7 +400,8 @@ export class Glance {
     this.locked = locked;
     if (this.touched && !locked) return;
     const side = locked ? null : this.held.at(-1) ?? this.tapped;
-    const goal = side ? (side === 'left' ? LOOK_KEY : -LOOK_KEY) : 0;
+    const key = this.widest === LOOK_BEHIND ? LOOK_KEY_BEHIND : LOOK_KEY;
+    const goal = side ? (side === 'left' ? key : -key) : 0;
     // A critically damped spring, solved exactly so that slow frames cannot make it swing.
     const off = this.angle - goal;
     const push = (this.speed + LOOK_SPRING * off) * dt;

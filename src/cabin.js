@@ -123,8 +123,11 @@ export class Cabin {
     hood.computeVertexNormals();
     return [
       [hood, SHELL],
-      [slab(arched(-axle, [[-2.25, 0.6], [-2.2, 0.28]], [[-0.98, 0.28], [-0.98, 0.88], [-1.6, 0.92], [-2.2, 0.9]]), 1.8), SHELL],
+      // The trunk, and the two rear corners with the back seat between them
+      [slab([[-2.25, 0.6], [-2.2, 0.28], [-1.79, 0.28], [-1.79, 0.915], [-2.2, 0.9]], 1.8), SHELL],
+      ...[-1, 1].map((side) => [slab(arched(-axle, [[-1.8, 0.28]], [[-0.98, 0.28], [-0.98, 0.88], [-1.6, 0.92], [-1.8, 0.915]]), 0.06, side * 0.87), SHELL]),
       [block(1.95, 0.04, 1.64, 0, 0.28, 0), DARK], // floor
+      [block(0.4, 0.62, 1.72, -1.6, 0.6, 0), SOFT], // behind the rear seat
       [block(1.7, 0.035, 1.46, -0.5, 1.4, 0), LINING], // headliner
       [bar([0.3, 1.385, -0.74], [0.3, 1.385, 0.74], 0.05, 0.07), FRAME], // windshield header
       [block(0.3, 0.02, 0.42, 0.13, 1.375, SEAT - 0.02), LINING], // sun visors, folded up
@@ -141,6 +144,8 @@ export class Cabin {
         [slab([[-0.98, 0.28], [0.95, 0.28], [0.95, 0.74], [0.3, 0.83], [-0.98, 0.84]], 0.06, side * 0.87), SHELL],
         [slab([[-0.98, 0.28], [0.95, 0.28], [0.95, 0.795], [0.3, 0.9], [-0.98, 0.91]], 0.06, side * 0.82), SOFT],
         [block(0.62, 0.05, 0.09, -0.12, 0.66, side * 0.76), DASH], // armrest
+        [slab([[-1.8, 0.28], [-0.96, 0.28], [-0.96, 0.91], [-1.8, 0.945]], 0.06, side * 0.81), SOFT], // beside the rear seat
+        [block(0.42, 0.05, 0.09, -0.75, 0.66, side * 0.76), DASH],
         [block(0.12, 0.025, 0.02, 0.24, 0.77, side * 0.785), METAL], // handle
         [block(0.5, 0.16, 0.02, 0.1, 0.45, side * 0.785), DASH], // door pocket
         [bar(at(0.95, 0.77, 0.83), at(0.3, 1.39, 0.715), 0.05, 0.05), FRAME], // windshield pillar
@@ -188,6 +193,7 @@ export class Cabin {
     return [
       ...seat(-SEAT),
       [pad(1.4, 0.55, 0.14, -1.24, 0.72, 0, 0.25), CLOTH], // rear bench
+      [block(0.5, 0.2, 1.4, -1.02, 0.42, 0), CLOTH],
       ...[-0.42, 0.42].map((z) => [pad(0.26, 0.15, 0.08, -1.36, 1.04, z, 0.15), CLOTH_EDGE]),
     ];
   }

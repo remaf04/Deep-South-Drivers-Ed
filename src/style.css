@@ -178,15 +178,15 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #gear[data-gear="R"] b:last-child { background: var(--amber); }
 #touch-right > * { pointer-events: auto; }
 #touch-blink { left: var(--edge-l); bottom: calc(var(--edge-y) + var(--wheel) + 8px); grid-template-columns: 46px 46px; }
-/* Each knob rides its slot by --gas or --brake (0..1), gas up and brake down; the fill follows its middle */
-.lever { --knob: 58px; --slot: calc(var(--stack) - var(--knob)); height: var(--stack); position: relative; border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 2px #ffffff80; }
-.lever b { position: absolute; inset: auto 4px 0; height: var(--knob); display: grid; place-items: center; align-content: center; font-size: 17px; color: var(--ink); background: #ffffffd8; border: solid transparent; border-width: 5px 0; border-radius: 18px; background-clip: padding-box; }
+/* The handle sits at --gas or --brake (0..1) of the track, where the thumb is, and the fill reaches up to it */
+.lever { --end: 8px; --at: calc(var(--end) + var(--value) * (var(--stack) - 2 * var(--end))); height: var(--stack); position: relative; border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 2px #ffffff80; background: linear-gradient(0deg, var(--fill) var(--at), #14181a80 0); }
+#touch-gas { --value: var(--gas, 0); --fill: #3dfc7ab0; }
+#touch-brake { --value: var(--brake, 0); --fill: #ff4b3ec0; }
+.lever::before { content: ''; position: absolute; inset: var(--end) 9px; --tick: #ffffff90; /* 25, 50 and 75% */
+  background: linear-gradient(0deg, transparent calc(25% - 1px), var(--tick) 0 calc(25% + 1px), transparent 0 calc(50% - 1px), var(--tick) 0 calc(50% + 1px), transparent 0 calc(75% - 1px), var(--tick) 0 calc(75% + 1px), transparent 0); }
+.lever span { position: absolute; inset: 13px 0 auto; text-align: center; font-size: 15px; font-weight: 700; line-height: 1.2; text-shadow: 0 1px 3px #000c; }
+.lever b { position: absolute; inset: auto 4px -8px; height: 16px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #14181a80; transform: translateY(calc(-1 * var(--at))); }
 .lever:not(.down) b { transition: transform .12s ease-out; }
-#touch-gas { --lift: calc(var(--gas, 0) * var(--slot)); background: linear-gradient(0deg, #3dfc7ab0 calc(var(--lift) + 20px), #14181a80 0); }
-#touch-gas b { transform: translateY(calc(-1 * var(--lift))); }
-#touch-brake { --drop: calc(var(--brake, 0) * var(--slot)); background: linear-gradient(180deg, #ff4b3ec0 calc(var(--drop) + 20px), #14181a80 0); }
-#touch-brake b { inset: 0 4px auto; font-size: 15px; transform: translateY(var(--drop)); }
-#touch-brake svg { width: 18px; height: 14px; fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; }
 #touch-aux { right: var(--edge-r); bottom: calc(var(--edge-y) + var(--stack) + 10px); grid-template-columns: repeat(4, 46px); }
 .touch #cluster .arrow, .touch #lights { display: none; }
 .touch #controls, body:not(.touch) #swipe-help { display: none; }
@@ -194,7 +194,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 
 @media (min-width: 420px) {
   #touch-right { grid-template-columns: 46px 64px 64px; }
-  #touch-brake b { font-size: 17px; }
+  .lever span { font-size: 17px; }
 }
 
 @media (max-width: 760px) {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vehicle, TurnSignals, STEP } from '../src/physics.js';
-import { BrakeLever, distance, SteeringWheel, ThrottleLever } from '../src/ui.js';
+import { distance, Lever, SteeringWheel } from '../src/ui.js';
 
 /** Move a finger round the wheel from one angle to another, in degrees clockwise. */
 function sweep(wheel, from, to, radius = 0.4) {
@@ -64,24 +64,38 @@ test('a control that moves under the finger carries on without a jump', () => {
   assert.ok(Math.abs(w.angle - 120) < 1e-6 && w.held);
   sweep(w, 200, 230);
   assert.ok(Math.abs(w.angle - 150) < 1e-6);
-  const l = new ThrottleLever();
-  l.drag(0);
-  l.drag(-0.4);
-  l.last = null;
+  const l = new Lever();
+  l.drag(0.4);
+  l.regrip();
   l.drag(3);
   assert.ok(Math.abs(l.value - 0.4) < 1e-9);
+  l.drag(3.1);
+  assert.ok(Math.abs(l.value - 0.5) < 1e-9);
+  l.release();
+  l.drag(0.2);
+  assert.equal(l.value, 0.2);
 });
 
-test('the lever is proportional, starts at zero wherever it is touched, and springs back', () => {
-  const l = new ThrottleLever();
-  l.drag(0.3);
-  assert.equal(l.value, 0);
-  l.drag(-0.1);
-  assert.ok(Math.abs(l.value - 0.4) < 1e-9);
-  l.drag(-5);
-  assert.equal(l.value, 1);
+test('a lever jumps to where it is touched, follows the thumb, stops at its ends and springs back', () => {
+  const l = new Lever();
+  for (const [at, value] of [[0.25, 0.25], [0.8, 0.8], [0.1, 0.1], [1.4, 1], [0.9, 0.9], [-0.3, 0], [0.5, 0.5]]) {
+    l.drag(at);
+    assert.equal(l.value, value);
+  }
   l.release();
   assert.equal(l.value, 0);
+});
+
+test('a lever put to 0 by a gear change waits for the thumb to move', () => {
+  const l = new Lever();
+  l.sleep();
+  l.drag(0.6);
+  assert.equal(l.value, 0.6, 'nobody was holding it');
+  l.sleep();
+  l.drag(0.61);
+  assert.equal(l.value, 0);
+  l.drag(0.7);
+  assert.equal(l.value, 0.7);
 });
 
 const drive = (car, seconds, input) => { for (let t = 0; t < seconds; t += STEP) car.step({ gas: 0, brake: 0, steer: 0, ...input }); };
@@ -132,20 +146,6 @@ test('blinkers cancel once the wheel is nearly centered', () => {
 test('the distance reads in hundredths of a mile, then every foot from 999 down to 0', () => {
   const read = (feet) => distance(feet).join(' ');
   assert.deepEqual([5280, 2217.6, 1000, 999.9, 412.3, 0.4, -7].map(read), ['1.00 mi', '0.42 mi', '0.19 mi', '999 ft', '412 ft', '0 ft', '0 ft']);
-});
-
-test('the brake lever starts at zero wherever it is touched, answers only a push down, and springs back', () => {
-  const l = new BrakeLever();
-  l.drag(0.7);
-  assert.equal(l.value, 0);
-  l.drag(0.2);
-  assert.equal(l.value, 0, 'up does nothing');
-  l.drag(0.6);
-  assert.ok(Math.abs(l.value - 0.4) < 1e-9);
-  l.drag(9);
-  assert.equal(l.value, 1);
-  l.release();
-  assert.equal(l.value, 0);
 });
 
 /** Slowing in m/s² over one second, once the pedal has settled, from 50 mph. */

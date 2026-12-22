@@ -66,26 +66,32 @@ export class SteeringWheel {
   }
 }
 
-/** Spring-loaded lever: value 0..1 from how far the thumb has moved up since it landed. */
-export class ThrottleLever {
+const LEVER_END = 8; // px at each end of a track that read as exactly 0 and 1 (--end in the CSS)
+const LEVER_NUDGE = 0.05; // of the track; a smaller move does not wake a lever that was put to 0
+
+/** Spring-loaded lever: value 0..1 is where on its track the thumb is, 0 at the bottom. */
+export class Lever {
   constructor() { this.release(); }
 
-  release() { this.value = 0; this.last = null; }
+  release() { this.value = this.shift = 0; this.asleep = null; this.moved = false; }
 
-  /** y in lever travels, growing downward. */
-  drag(y) {
-    if (this.last !== null) this.value = Math.min(1, Math.max(0, this.value + this.last - y));
-    this.last = y;
+  /** at: height of the thumb on the track, 0..1 or beyond its ends. */
+  drag(at) {
+    if (this.moved) { this.shift = this.value - at; this.moved = false; }
+    if (this.asleep !== null) {
+      if (Math.abs(at - this.asleep) < LEVER_NUDGE) return;
+      this.asleep = null;
+    }
+    this.at = at;
+    this.value = Math.min(1, Math.max(0, at + this.shift));
   }
-}
 
-/** The same spring, pushed down like a pedal: value 0..1 from how far the thumb has moved down. */
-export class BrakeLever extends ThrottleLever {
-  drag(y) { super.drag(-y); }
-}
+  /** The track moved under the thumb: keep the value, and go on from there without a jump. */
+  regrip() { this.moved = true; }
 
-const BRAKE_TRAVEL = 80; // px of thumb for full braking
-const BRAKE_TRAVEL_MIN = 16; // px, for a thumb that lands near the bottom of the screen
+  /** Drop to 0 until the thumb moves on or lifts. */
+  sleep() { if (this.value) this.asleep = this.at; this.value = 0; }
+}
 
 /**
  * The on-screen wheel, throttle, brake and buttons. Every finger owns the control it
@@ -99,9 +105,8 @@ class TouchControls {
     this.parts = { wheel: part('wheel'), gas: part('gas'), brake: part('brake') };
     this.rim = this.parts.wheel.querySelector('g');
     this.wheel = new SteeringWheel();
-    this.lever = new ThrottleLever();
-    this.brakeLever = new BrakeLever();
-    this.brakeTravel = BRAKE_TRAVEL;
+    this.lever = new Lever(); // the gas
+    this.brakeLever = new Lever();
     this.boxes = {}; // where each control was at the last touch
     this.fingers = new Map(); // pointerId -> 'wheel' | 'gas' | 'brake' | 'look'
     this.shifter = pad.querySelector('[data-command="gear"]');
@@ -115,6 +120,7 @@ class TouchControls {
       if (command) { onCommand(command); return; }
       if ([...this.fingers.values()].includes(control)) return; // one finger per control
       this.fingers.set(e.pointerId, control);
+      delete this.boxes[control]; // a new touch: where the control was before does not matter
       this.drag(control, e);
       this.draw();
     });
@@ -168,26 +174,18 @@ class TouchControls {
     if (was && ['left', 'top', 'width', 'height'].some((k) => was[k] !== box[k])) this.regrip(control);
     this.boxes[control] = box;
     if (control === 'wheel') this.wheel.drag((clientX - box.left) / box.width - 0.5, (clientY - box.top) / box.height - 0.5);
-    else if (control === 'brake') this.pushBrake(clientY);
-    else this.lever.drag(clientY / (box.height - this.parts.gas.firstElementChild.offsetHeight));
-  }
-
-  /** Full braking must fit between where the thumb takes hold and the bottom of the screen. */
-  pushBrake(y) {
-    const lever = this.brakeLever;
-    if (lever.last === null) {
-      const room = (innerHeight - y - 4) / Math.max(0.01, 1 - lever.value);
-      this.brakeTravel = Math.min(BRAKE_TRAVEL, Math.max(BRAKE_TRAVEL_MIN, room));
-    }
-    lever.drag(y / this.brakeTravel);
+    else (control === 'gas' ? this.lever : this.brakeLever).drag((box.bottom - LEVER_END - clientY) / (box.height - 2 * LEVER_END));
   }
 
   /** The control moved under the finger, as when the phone is turned: carry on from here without a jump. */
-  regrip(control) { ({ wheel: this.wheel, gas: this.lever, brake: this.brakeLever })[control].last = null; }
+  regrip(control) {
+    if (control === 'wheel') this.wheel.last = null;
+    else (control === 'gas' ? this.lever : this.brakeLever).regrip();
+  }
 
   /** 'D' or 'R': which way the throttle lever drives. */
   setGear(gear) {
-    if (gear !== this.gear) this.lever.value = 0; // a thumb still on the lever must push again
+    if (gear !== this.gear) this.lever.sleep(); // a thumb still on the gas must move before the car goes the other way
     this.gear = gear;
     this.shifter.dataset.gear = gear;
     this.shifter.setAttribute('aria-label', gear === 'D' ? 'Gear: Drive. Tap for Reverse' : 'Gear: Reverse. Tap for Drive');

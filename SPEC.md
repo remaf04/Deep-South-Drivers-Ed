@@ -245,3 +245,5 @@
 - Both levers map `0.0` at the bottom of the track and `1.0` at the top of the track (dragging upward increases pressure on both gas and brake).
 - Brake still overrides throttle when both levers are held simultaneously, and `D / R` gear switching still requires the car to be stopped (`0 mph`).
 - Independent `pointerId` multi-touch tracking and the Milestone 13 progressive brake curve (`Math.pow(brakeInput, 1.6)`) remain unchanged.
+- The handle is slim and centered on the thumb. The last 8 px at each end of a track count as exactly 0% and 100%.
+- After a `D / R` change, a thumb still on the gas must move before it pulls again. If the phone is turned, a held lever keeps its value and goes on from there.

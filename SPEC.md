@@ -348,3 +348,23 @@
 - **Pull-over:** setting the parking brake asks for the examiner's measurement. More than 12 inches from the curb is a miss (`-2`).
 - A curb always costs 5 here, at any speed.
 - There is no Story Mode yet. Each finished test sends an `examfinished` event with its id, result and score, which a Story Mode can use to start the next one.
+
+## Milestone 20 (Story Mode progression & cumulative grading)
+- **Career / Story Mode (Scenario Menu Option):** Add a `"Start Story Mode (Student to Licensed)"` option to the Scenario Menu alongside the existing free-play individual route/state selector so players can either play sequentially or jump into any standalone route anytime.
+- **6-Chapter Progressive Curriculum:**
+  1. **Chapter 1 — Parking Lot Fundamentals:** Basic vehicle control, bumper placement, serpentine cones, and stall parking (Milestone 18).
+  2. **Chapter 2 — Pre-Drive Check & DMV Maneuvers:** Cabin safety check, 50-ft straight reverse, 3-point turn, and curbside pull-over (Milestone 19).
+  3. **Chapter 3 — Mississippi Delta & Pine Corridor:** Rural two-lane highways, 4-way stop right-of-way, railroad crossing, logging truck passing, and deer crossings.
+  4. **Chapter 4 — Alabama Red Clay & Small Towns:** Rolling hills, sudden speed-limit drops, flashing yellow left-turn arrows, and sudden rainstorms.
+  5. **Chapter 5 — Tennessee Foothills & Interstate Merge:** Advisory speed curves, on-ramp acceleration, blind-spot Interstate merging, and lane-closure work zones.
+  6. **Chapter 6 — Georgia Suburban & Downtown Final Exam:** Heavy multi-lane corridors followed by the dense downtown city grid (pedestrian crosswalks, one-way streets, school zones, and final parallel park).
+- **End-of-Chapter Grading & Progression:**
+  - Completing each chapter pauses the drive and shows an **Examiner Chapter Report** with that chapter's score (`0–100`), itemized deductions, and a `"Continue to Chapter [X+1]"` button (or `"Retry Chapter"` if below `70/100`).
+  - Save chapter completion status and best scores in `localStorage` so players can resume their Story Mode progress later.
+- **Full-Sitting Average Grade (Final Graduation Certificate):**
+  - Track whether all 6 chapters were completed in one continuous sitting (`sessionRun`).
+  - Upon completing Chapter 6, calculate the **cumulative average score** across all chapters (`sum of chapter scores / 6`), display a **Deep South Driver's License / Graduation Summary** with letter/numerical grade, total violations, and a `"Single-Sitting Run"` badge if finished in one go.
+
+### Milestone 20 decisions
+- Failing a chapter (`< 70/100` or a `-50 pt` collision) in Story Mode lets the player retry that specific chapter immediately without resetting earlier chapters, though retrying resets the `"Single-Sitting Run"` badge for that session.
+- Free-play mode (selecting individual states, Parking Lot, DMV Test, or Downtown directly from the Scenario Menu) remains completely unlocked at all times.

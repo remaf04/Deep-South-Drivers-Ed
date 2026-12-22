@@ -211,3 +211,7 @@
 - Urgent warnings (trains, STOP paddles, pedestrians, deer, another car's turn) take the tip's place and stop its countdown.
 - A signal tip whose bar runs out counts as missed only if the turn or lane change is then made without it.
 - Mistakes that were not on the list, such as cones and passing on a double yellow line, are still charged at once.
+
+## Milestone 12 (continuous distance readout)
+- **Frame-by-Frame Distance Updates:** Update the next-turn / waypoint distance indicator continuously on every render frame (`requestAnimationFrame`) based on exact vehicle position rather than stepped intervals.
+- **Smooth Unit Scaling:** Display miles to two decimal places when far away (e.g., `0.42 mi`), and switch below 1,000 feet to a continuous real-time countdown in feet (e.g., `998 ft`, `997 ft`... down to `0 ft`) using `tabular-nums` CSS so the HUD numbers never jitter horizontally as digits change.

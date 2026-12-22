@@ -298,3 +298,34 @@
 - A look over the shoulder counts for **6 seconds** instead of 3, longer than a coaching tip runs, so a driver who follows the tip has time to change lanes.
 - **Practice Mode:** a lane change without a look brings up "Check your left blind spot now" with a 4-second countdown. Points are lost only if the driver still does not look, or already ignored a tip for that lane change.
 - **Exam Mode** still charges a missing look at once. A missing blinker is charged at once in both modes, because signaling afterwards warns nobody.
+
+## Milestone 18 (parking lot fundamentals & low-speed drills)
+- **Parking Lot Training Course (Scenario Menu Option):** Add a dedicated suburban shopping-center parking lot scenario with painted yellow parking stalls, driving aisles, light poles, shopping cart corrals, cone courses, and slow-moving lot pedestrians/carts.
+- **Smoothness & Low-Speed Etiquette Grading:**
+  - Enforce a `10 MPH` parking lot speed limit (`-2 pts` for exceeding `12 MPH`).
+  - Track **Pedal Smoothness** (jerky full-throttle launches or abrupt emergency stops without a hazard deduct `2 pts: Jerky pedal control`).
+  - Require yielding to walking pedestrians and backing AI cars (`-8 pts: Failed to yield in parking lot`) and penalize diagonal cutting across empty painted stalls (`-5 pts: Cut across parking stalls`).
+- **Guided Parking Lot Drills (Sequential Checkpoints):**
+  1. **Straight-Line Tracking & Bumper Stop:** Drive straight down a painted line and stop with the front bumper within `2 feet` of a stop bar without crossing it.
+  2. **Serpentine & Four-Corners Loop:** Weave smoothly through a cone slalom without clipping cones (`-2 pts/cone`), then complete a 4-corner aisle loop with early turn signals and full stops at aisle ends.
+  3. **Forward & Reverse Stall Parking:** Pull forward into a marked 90-degree stall, back out safely (checking blind spots), and reverse straight into an opposite stall using mirrors and rear shoulder checks.
+  4. **Cone Parallel Parking Setup:** Practice parallel parking between two cone bays with visual alignment markers before facing live street traffic.
+
+### Milestone 18 decisions
+- Touching a parking lot curb or cone under 5 mph deducts 2 points and lets the student continue; hitting a light pole, cart corral, parked car, or pedestrian ends the drill (`-50 pts`).
+- Reversing in any drill or test requires a blind-spot scan (swiping/looking over the shoulder) before moving backward; failing to look deducts 2 points.
+
+## Milestone 19 (pre-drive safety check & DMV road test maneuvers)
+- **Phase 1 — Interactive Pre-Drive Safety Check:** Before moving at the start of the DMV Exam (or standalone Practice Drill), run a guided 4-step cabin checklist with clickable/key prompts:
+  1. **Cabin Prep:** Fasten seatbelt, adjust seat height, and confirm mirrors (`B` key / HUD button).
+  2. **Lights & Signals:** Test left blinker, right blinker, brake pedal, headlights/wipers (`H`), and hazard lights (`X` / HUD button).
+  3. **Vehicle Controls:** Test horn (`G` / HUD button), defroster toggle, and release parking/emergency brake (`P` / HUD button).
+  4. **Hand Signals:** Quick-select arm signals (Left Turn, Right Turn, Stop) via a compact popup selector when prompted by the examiner.
+- **Phase 2 & 3 — DMV Road Test Maneuver Gauntlet:** Connect a short residential/commercial test loop (with limit-line stops, pedestrian crosswalks, and right-of-way yields) directly into three graded DMV maneuvers:
+  1. **50-Foot Straight Reverse:** Back up `50 feet` along a curb without hitting it (`-5 pts` curb touch) while maintaining a rearward shoulder look.
+  2. **Three-Point Turn (K-Turn):** Turn around completely on a narrow two-way residential street using forward and reverse gears in 3 legs without mounting either curb (`-5 pts` curb touch, `-2 pts` missing turn signals).
+  3. **Curbside Pull-Over & Parallel Park:** Signal, pull over within `12 inches` of the curb, set the parking brake, and complete a final parallel park.
+
+### Milestone 19 decisions
+- Completing the Pre-Drive Safety Check without mistakes awards a `+5 pt` readiness bonus (capped at `100/100`) and unlocks the engine to shift into Drive; skipping steps deducts `2 pts` per missed item.
+- Mobile touch HUD adds compact icon buttons for **Horn**, **Hazards**, and **Parking Brake** inside an expandable "Controls" drawer so the main driving screen stays uncluttered.

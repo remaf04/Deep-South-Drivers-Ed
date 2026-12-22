@@ -256,3 +256,6 @@
 ### Milestone 15 decisions
 - Rotating the on-screen wheel `135°` left or right outputs `100%` steering angle to the physics engine; dragging past `135°` clamps the visual wheel cleanly at `±135°` without wrapping around or losing touch tracking.
 - Release auto-centering speed remains fast (under `0.5 seconds` back to `0°`), and desktop keyboard steering remains unchanged.
+- The wheel turns from wherever the thumb takes hold, so touching it never makes it jump. Past the lock, turning back answers at once.
+- At the lock, that side's mark and the rim's edge turn amber. "After a turn" means the car's heading has changed by about 60°.
+- The 15° rule is for the touch wheel. Keyboard steering and its blinker rule are unchanged.

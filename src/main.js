@@ -8,7 +8,7 @@ import { buildDowntown, DowntownEffects } from './downtown.js';
 import { buildScenarios, cityScenario, Trip } from './route.js';
 import { buildWorld, VIEW_DISTANCE } from './world.js';
 import { Exam } from './rules.js';
-import { UI } from './ui.js';
+import { UI, WHEEL_CENTERED } from './ui.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
 import { Effects } from './effects.js';
@@ -219,7 +219,7 @@ function simulate() {
     ...hazards.report(),
   });
   advice = hazards.advice(place, limit, car.mph);
-  signals.update(STEP, Math.atan2(f.z, f.x), steer);
+  signals.update(STEP, Math.atan2(f.z, f.x), steer, input.wheel ? WHEEL_CENTERED : undefined);
   if ((trip.finished || hazards.done) && running && crash === null) finish();
 }
 

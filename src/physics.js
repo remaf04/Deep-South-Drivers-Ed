@@ -37,6 +37,9 @@ const SOLID_CELL = 48; // m, lookup grid for scenery; wider than the largest bui
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const approach = (v, target, step) => v + clamp(target - v, -step, step);
 
+/** Steering, -1..1, for a touch wheel turned by that share of its lock: steady near the center, all of it at the lock. */
+export const wheelSteer = (turn) => Math.sign(turn) * Math.abs(turn) ** 1.25;
+
 export class Vehicle {
   /** height(x, z) gives the ground surface; flat by default. */
   constructor(height = () => 0) {
@@ -405,8 +408,8 @@ export class TurnSignals {
     this.onRelay(true);
   }
 
-  /** heading: atan2(z, x) of travel, so it increases clockwise (to the right). */
-  update(dt, heading, steerInput) {
+  /** heading: atan2(z, x) of travel, so it increases clockwise (to the right). center: steering that counts as centered. */
+  update(dt, heading, steerInput, center = 0.08) {
     if (!this.side) return;
     this.cancelIn -= dt;
     if (this.cancelIn <= 0) {
@@ -425,6 +428,6 @@ export class TurnSignals {
     }
     this.lastHeading = heading;
     const progress = this.side === 'right' ? this.turned : -this.turned;
-    if (progress > 1.05 && Math.abs(steerInput) < 0.08) this.cancel(); // 60° and the wheel back near center
+    if (progress > 1.05 && Math.abs(steerInput) < center) this.cancel(); // 60° and the wheel back near center
   }
 }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vehicle, TurnSignals, STEP } from '../src/physics.js';
-import { distance, Lever, SteeringWheel } from '../src/ui.js';
+import { distance, Lever, SteeringWheel, WHEEL_CENTERED } from '../src/ui.js';
 
 /** Move a finger round the wheel from one angle to another, in degrees clockwise. */
 function sweep(wheel, from, to, radius = 0.4) {
@@ -13,17 +13,22 @@ function sweep(wheel, from, to, radius = 0.4) {
   }
 }
 
-test('the wheel turns with the finger, up to a full turn each way', () => {
+test('the wheel turns with the finger and stops at 135° each way, however far the finger goes', () => {
   const w = new SteeringWheel();
   sweep(w, -90, -90);
   assert.equal(w.angle, 0, 'touching it does not move it');
-  sweep(w, -90, 0);
-  assert.ok(Math.abs(w.steer - 0.25) < 1e-9);
-  sweep(w, 0, 500);
-  assert.equal(w.angle, 360);
-  sweep(w, 500, 470);
-  assert.ok(Math.abs(w.angle - 330) < 1e-6, 'turning back answers at once');
-  sweep(w, 110, -700);
+  sweep(w, -90, -22.5);
+  assert.ok(Math.abs(w.angle - 67.5) < 1e-9);
+  assert.ok(Math.abs(w.steer - 0.5 ** 1.25) < 1e-9);
+  assert.equal(w.locked, false);
+  sweep(w, -22.5, 800);
+  assert.equal(w.angle, 135);
+  assert.equal(w.steer, 1);
+  assert.ok(w.locked);
+  sweep(w, 800, 770);
+  assert.ok(Math.abs(w.angle - 105) < 1e-6, 'turning back answers at once');
+  sweep(w, 50, -700);
+  assert.equal(w.angle, -135);
   assert.equal(w.steer, -1);
 });
 
@@ -49,21 +54,21 @@ test('crossing the hub does not spin the wheel, and letting go centers it', () =
   for (let x = -0.4; x <= 0.4; x += 0.02) w.drag(x, 0.01);
   assert.ok(Math.abs(w.angle) < 10, `${w.angle}`);
   w.release();
-  w.angle = 360;
-  let before = 361;
+  w.angle = 135;
+  let before = 136;
   let t = 0;
   for (; w.angle; t += STEP) { assert.ok(w.angle < before && w.angle > 0); before = w.angle; w.step(STEP); }
-  assert.ok(t > 0.2 && t < 0.8, `${t.toFixed(2)} s`);
+  assert.ok(t > 0.2 && t <= 0.45, `${t.toFixed(2)} s`);
 });
 
 test('a control that moves under the finger carries on without a jump', () => {
   const w = new SteeringWheel();
-  sweep(w, -90, 30);
+  sweep(w, -90, -30);
   w.last = null; // what TouchControls.regrip() does when the phone is turned
   sweep(w, 200, 200);
-  assert.ok(Math.abs(w.angle - 120) < 1e-6 && w.held);
+  assert.ok(Math.abs(w.angle - 60) < 1e-6 && w.held);
   sweep(w, 200, 230);
-  assert.ok(Math.abs(w.angle - 150) < 1e-6);
+  assert.ok(Math.abs(w.angle - 90) < 1e-6);
   const l = new Lever();
   l.drag(0.4);
   l.regrip();
@@ -192,4 +197,16 @@ test('a light touch of the brake holds the stopped car on a hill', () => {
   const { x } = car.body.position;
   drive(car, 5, { brake: 0.05, pedal: true, gear: 'D' });
   assert.ok(Math.abs(car.body.position.x - x) < 0.1);
+});
+
+test('after a turn the blinker stays on until the touch wheel is within 15° of center', () => {
+  const w = new SteeringWheel();
+  const s = new TurnSignals();
+  const at = (angle, heading) => { w.angle = angle; s.update(STEP, heading, w.steer, WHEEL_CENTERED); return s.side; };
+  s.toggle('right');
+  assert.equal(at(5, 0), 'right');
+  assert.equal(at(5, 0.5), 'right', 'a bend is not a turn');
+  assert.equal(at(100, 1.5), 'right');
+  assert.equal(at(16, 1.5), 'right');
+  assert.equal(at(14, 1.5), null);
 });

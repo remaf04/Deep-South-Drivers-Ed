@@ -170,6 +170,8 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #touch-wheel .spoke { stroke: #14181ad0; stroke-width: 20; }
 #touch-wheel .hub { fill: #14181a; stroke: #ffffffb0; stroke-width: 3; }
 #touch-wheel .mark { stroke: var(--amber); stroke-width: 9; }
+#touch-wheel .stop { stroke: #ffffffb0; stroke-width: 7; stroke-linecap: round; } /* full lock, 135° each way */
+#touch-wheel.lock-left .left, #touch-wheel.lock-right .right, #touch-wheel:is(.lock-left, .lock-right) .edge { stroke: var(--amber); }
 #touch-right { right: var(--edge-r); bottom: var(--edge-y); height: var(--stack); grid-template: 100% / 46px 55px 55px; align-items: end; }
 #touch-right { pointer-events: none; } /* the view shows above the gear button */
 #gear { height: 104px; grid-template: 1fr 1fr / 1fr; padding: 4px; }

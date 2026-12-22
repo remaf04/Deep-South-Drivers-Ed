@@ -1,6 +1,7 @@
 // HUD, examiner feedback toasts, the scenario menu and the exam scorecard.
 import { PASS_SCORE, POINTS } from './rules.js';
 import { STATE_NAMES, stateAt } from './network.js';
+import { wheelSteer } from './physics.js';
 
 const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
@@ -35,15 +36,18 @@ export function distance(feet) {
 
 // ---------------------------------------------------------------- touch controls
 
-const WHEEL_LOCK = 360; // degrees each way
-const WHEEL_RETURN = 0.09; // s, time constant of the self-centering
+const WHEEL_LOCK = 135; // degrees each way
+export const WHEEL_CENTERED = wheelSteer(15 / WHEEL_LOCK); // within 15° of center the blinkers may cancel
+const WHEEL_RETURN = 0.07; // s, time constant of the self-centering
 const HUB = 0.16; // of the wheel's size; angles this close to the center mean nothing
 
 /** Follows a finger round the wheel. Points are relative to the wheel's center, in wheel sizes. */
 export class SteeringWheel {
   constructor() { this.release(); this.angle = 0; }
 
-  get steer() { return this.angle / WHEEL_LOCK; }
+  get steer() { return wheelSteer(this.angle / WHEEL_LOCK); }
+
+  get locked() { return Math.abs(this.angle) > WHEEL_LOCK - 0.5; }
 
   release() { this.held = false; this.last = null; }
 
@@ -231,6 +235,8 @@ class TouchControls {
     wheel.setAttribute('aria-valuenow', Math.round(this.wheel.angle));
     gas.setAttribute('aria-valuenow', Math.round(this.lever.value * 100));
     wheel.classList.toggle('down', down.has('wheel'));
+    wheel.classList.toggle('lock-left', this.wheel.locked && this.wheel.angle < 0);
+    wheel.classList.toggle('lock-right', this.wheel.locked && this.wheel.angle > 0);
     gas.classList.toggle('down', down.has('gas'));
     brake.classList.toggle('down', down.has('brake'));
   }

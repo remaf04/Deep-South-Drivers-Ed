@@ -215,3 +215,9 @@
 ## Milestone 12 (continuous distance readout)
 - **Frame-by-Frame Distance Updates:** Update the next-turn / waypoint distance indicator continuously on every render frame (`requestAnimationFrame`) based on exact vehicle position rather than stepped intervals.
 - **Smooth Unit Scaling:** Display miles to two decimal places when far away (e.g., `0.42 mi`), and switch below 1,000 feet to a continuous real-time countdown in feet (e.g., `998 ft`, `997 ft`... down to `0 ft`) using `tabular-nums` CSS so the HUD numbers never jitter horizontally as digits change.
+
+### Milestone 12 decisions
+- At a turn, 0 ft is the front bumper at the stop line. For a merge, the parking space and the finish it is the middle of the car, which is what the test checks.
+- The distance follows the car as it is drawn, between physics steps too, so it stays smooth on fast screens.
+- It holds at 0 ft through the intersection, and goes up again when the car backs up.
+- The number is right-aligned in a fixed width, so the unit never moves.

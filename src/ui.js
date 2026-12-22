@@ -28,9 +28,9 @@ const CONTROLS = [
   ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights and wipers'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
-function distance(feet) {
-  if (feet > 1500) return `${(feet / 5280).toFixed(1)} mi`;
-  return `${Math.round(Math.max(0, feet) / 50) * 50} ft`;
+/** Miles from 1,000 feet up, then every foot down to 0: [number, unit]. */
+export function distance(feet) {
+  return feet >= 1000 ? [(feet / 5280).toFixed(2), 'mi'] : [String(Math.floor(Math.max(0, feet))), 'ft'];
 }
 
 // ---------------------------------------------------------------- touch controls
@@ -217,7 +217,7 @@ class TouchControls {
 export class UI {
   constructor({ net, scenarios, onStart, onMenu, onCommand, glance, view }) {
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'again', 'to-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -404,7 +404,9 @@ export class UI {
       el.nav.classList.toggle('warn', v === 'back');
     });
     this.set('nav', instruction.text, (v) => { el['nav-text'].textContent = v; });
-    this.set('feet', instruction.feet === null ? '' : distance(instruction.feet), (v) => { el['nav-feet'].textContent = v; });
+    const [number, unit] = instruction.feet === null ? ['', ''] : distance(instruction.feet);
+    this.set('feet', number, (v) => { el['nav-number'].textContent = v; el['nav-feet'].hidden = !v; });
+    this.set('unit', unit, (v) => { el['nav-unit'].textContent = v; });
   }
 
   setScore(score, failed) {

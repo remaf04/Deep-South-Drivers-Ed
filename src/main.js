@@ -323,6 +323,13 @@ function easeLoad(dt) {
   Object.assign(load, { time: 0, frames: 0 });
 }
 
+/** The next instruction with the distance from where the car is drawn, between two physics steps. */
+function instructionNow() {
+  const drawn = model.root.position;
+  const { x, z } = car.body.position;
+  return trip.instructionAt(drawn.x - x, drawn.z - z);
+}
+
 let last = performance.now();
 let accumulator = 0;
 const velocity = new THREE.Vector3();
@@ -352,7 +359,7 @@ function frame(now) {
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity));
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
-  ui.update({ mph: car.mph, limit, signals, lightsOn, advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction: running ? trip.instruction : null });
+  ui.update({ mph: car.mph, limit, signals, lightsOn, advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction: running ? instructionNow() : null });
 
   if (cockpit) {
     const far = hazards.weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds

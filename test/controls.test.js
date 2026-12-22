@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vehicle, TurnSignals, STEP } from '../src/physics.js';
-import { SteeringWheel, ThrottleLever } from '../src/ui.js';
+import { distance, SteeringWheel, ThrottleLever } from '../src/ui.js';
 
 /** Move a finger round the wheel from one angle to another, in degrees clockwise. */
 function sweep(wheel, from, to, radius = 0.4) {
@@ -127,4 +127,9 @@ test('blinkers cancel once the wheel is nearly centered', () => {
   assert.equal(s.side, 'right');
   s.update(STEP, 1.5, 0.05);
   assert.equal(s.side, null);
+});
+
+test('the distance reads in hundredths of a mile, then every foot from 999 down to 0', () => {
+  const read = (feet) => distance(feet).join(' ');
+  assert.deepEqual([5280, 2217.6, 1000, 999.9, 412.3, 0.4, -7].map(read), ['1.00 mi', '0.42 mi', '0.19 mi', '999 ft', '412 ft', '0 ft', '0 ft']);
 });

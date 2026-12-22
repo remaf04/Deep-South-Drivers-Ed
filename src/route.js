@@ -1,5 +1,6 @@
 // Exam scenarios and trip progress: where to start, what comes next, when it ends.
 import { BAY, STATE_NAMES } from './network.js';
+import { CAR } from './physics.js';
 import { turnDirection } from './rules.js';
 
 const FEET = 3.28084;
@@ -75,11 +76,19 @@ export class Trip {
     if (this.leg > end.road || (this.leg === end.road && this.s >= end.s)) this.finished = true;
   }
 
-  /** Next examiner instruction: { move: 'left'|'right'|'straight'|'merge'|'back', text, feet }. */
-  get instruction() {
+  get instruction() { return this.instructionAt(0, 0); }
+
+  /**
+   * Next examiner instruction: { move: 'left'|'right'|'straight'|'merge'|'back', text, feet }.
+   * dx, dz: where the car is drawn, relative to its place at the last update(). feet is exact, and
+   * runs from the front bumper to a stop line, from the middle of the car to anything else.
+   */
+  instructionAt(dx, dz) {
     if (this.offRoute) return { move: 'back', text: 'Off the test route. Press R to go back', feet: null };
     if (this.wrongWay) return { move: 'back', text: 'Wrong way. Turn around or press R', feet: null };
-    const { road, nextRoad, s } = this;
+    const { road, nextRoad } = this;
+    const along = this.net.sample(road, this.s);
+    const s = this.s + dx * along.dx + dz * along.dz;
     const { end } = this.scenario;
     const toEnd = road.length - s;
     if (road.type === 'ramp') return { move: 'merge', text: 'Speed up, signal and merge left', feet: toEnd * FEET };
@@ -92,13 +101,14 @@ export class Trip {
     if (this.leg === end.road) return { move: 'straight', text: 'Drive to the finish', feet: Math.max(0, end.s - s) * FEET };
     const { node } = road.ends[1];
     const move = turnDirection(headingOf(this.net.sample(road, road.length)), headingOf(this.net.sample(nextRoad, 0)));
+    const toLine = toEnd - this.net.stopSetback(node) - CAR.front;
     const at = node.control === 'signal' ? 'at the light' : 'at the stop sign';
     if (nextRoad.name) {
       const text = move === 'straight' ? `Go straight on ${nextRoad.name}` : `Turn ${move} onto ${nextRoad.name}`;
-      return { move, text, feet: (toEnd - this.net.stopSetback(node)) * FEET };
+      return { move, text, feet: Math.max(0, toLine) * FEET };
     }
     const text = move === 'straight' ? `Go straight ${at}` : `Turn ${move} ${at}`;
-    return { move, text, feet: (toEnd - this.net.stopSetback(node)) * FEET };
+    return { move, text, feet: Math.max(0, toLine) * FEET };
   }
 
   /**

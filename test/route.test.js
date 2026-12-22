@@ -387,3 +387,22 @@ test('coaching: ignored tips still cost the usual points', () => {
   const dark = drive(state('AL'), { coach: true, lights: false });
   assert.deepEqual(messages(dark), ['5 Rain: headlights and wipers not on']);
 });
+
+test('the distance runs down smoothly to 0 with the front bumper at the stop line, between steps too', () => {
+  const trip = new Trip(net, state('MS'));
+  const { road } = trip;
+  const setback = net.stopSetback(road.ends[1].node);
+  let before = Infinity;
+  for (let s = road.length - 300; s < road.length - 0.1; s += 0.4) { // a step at 54 mph
+    const p = net.lanePose(road, s);
+    trip.update(net.locate(p.x, p.z, { x: p.dx, z: p.dz }));
+    for (const part of [0, 0.2]) {
+      const { feet } = trip.instructionAt(p.dx * part, p.dz * part);
+      const exact = Math.max(0, road.length - s - part - setback - CAR.front) * 3.28084;
+      assert.ok(Math.abs(feet - exact) < 0.7, `${feet} should be ${exact}`);
+      assert.ok(feet <= before);
+      before = feet;
+    }
+  }
+  assert.equal(before, 0);
+});

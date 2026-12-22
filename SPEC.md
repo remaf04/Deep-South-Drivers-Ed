@@ -276,3 +276,14 @@
 - The hood is as wide as the real car. Its nose is lowered so that in the middle of a lane both lane lines run just outside its front corners.
 - Turning the car and looking around are immediate. Only pitch and roll are smoothed.
 - Phones draw a smaller mirror picture, on every other frame, to keep the frame rate up.
+
+## Milestone 17 (complete enclosed 3D car interior & working side mirrors)
+- **Full Enclosed 3D Cabin:** Build a complete low-poly sedan interior around the left-seat driver camera (`x = -0.38m`, `y = 1.18m`), replacing the disconnected floating dash/pillars from Milestone 16 with a solid roof/headliner, left and right doors with window frames, solid B-pillars, a full wrap-around molded dashboard with illuminated gauges and center screen, a center console with gear shifter, and a sculpted passenger seat with headrest visible when looking right.
+- **3D Cockpit Steering Wheel (Always Visible):** Render a detailed 3D steering wheel with spokes and steering column directly in front of the left driver's seat, rotating smoothly with the front wheels (kept visible on touchscreens too, with the semi-transparent touch wheel positioned cleanly in the bottom-left corner).
+- **Realistic Windshield-Mounted Rearview Mirror:** Mount the rearview mirror on a physical stalk attached to the top-center of the windshield header (`x = 0.0m`, `y = 1.44m`) angled slightly toward the driver, displaying a true rear-facing view (`yaw + 180°`, horizontally flipped) out the back window.
+- **Working Left & Right Side-View Mirrors:** Mount 3D side-mirror housings on the exterior of the left and right doors, each fitted with a live rear-quarter render target (`45°` outward-rearward view) so checking mirrors before lane changes works naturally.
+- **Seamless Hood & Wipers:** Connect the front hood cleanly to the base of the windshield with animated wipers and proper `68°` FOV head stabilization.
+
+### Milestone 17 decisions
+- To keep mobile frame rates smooth, render the center rearview mirror at `256×128` and the left/right side mirrors at `160×128` (updating side mirrors every second frame).
+- Keep the rearview mirror, side mirrors, and full cabin geometry visible when swiping left or right to check blind spots so panning naturally reveals the door frame, side mirror, passenger seat, and B-pillar.

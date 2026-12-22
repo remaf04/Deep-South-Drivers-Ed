@@ -188,3 +188,18 @@
 - GitHub Pages hosts it. Each push to `main` runs the tests first, and a failing test stops the update.
 - New versions change over only while the app is in the background and no test is under way.
 - The app icon is drawn in `public/icons/icon.svg`; the PNG sizes are made from it.
+
+## Milestone 11 (proactive examiner coaching tips before deductions)
+- **Pre-Deduction Coaching Prompts:** Instead of immediately deducting points on preventable or approaching violations, display a short, high-contrast amber/blue **Coach Tip** banner (`"Coach: Turn on headlights & wipers (H)"`, `"Coach: Signal & check blind spot before merging"`) giving the player a brief correction window before applying the deduction.
+- **Situational Trigger Windows:**
+  - **Upcoming Intersections & Merges (within 45m):** Prompt to signal and check blind spots before lane changes, turn bays, work-zone merges, or the Tennessee Interstate merge if not already active.
+  - **Speed Limit Drops & Advisory Curves (within 50m):** Prompt `"Coach: Slow down to [X] MPH"` when approaching a lower speed zone, school zone, work zone, or 35 mph foothill curve while over the target speed.
+  - **Rainstorms & Tailgating:** Show a 4-second coaching prompt (`"Coach: Turn on lights & wipers"` / `"Coach: Increase following distance"`) before charging points.
+  - **Lane Drift & Exceeding Speed Limit:** Give a 2-second grace prompt (`"Coach: Center in lane"` / `"Coach: Ease off throttle — limit [X] MPH"`) when first crossing a line or exceeding the 5 mph speeding tolerance before points start deducting.
+- **Immediate Violations Unchanged:** Hard safety failures—running a red light, blowing past a stop sign/flagger/active railroad crossing, wrong-way one-way entry, failing to yield to a crossing pedestrian, or any collision—still deduct immediately without a grace delay.
+
+### Milestone 11 decisions
+- Coach tips appear in the left warning slot under the top HUD strip (at most one active tip at a time) with a subtle chime and a shrinking progress bar showing the remaining seconds to comply.
+- Completing the required action before the bar runs out dismisses the tip cleanly with zero points lost and logs a positive `"Followed coach tip"` counter on the final scorecard.
+- Each specific zone or hazard triggers its coaching tip once so a player cannot repeatedly farm or reset the grace window by weaving in and out.
+- A `"Coach Tips"` toggle in the Scenario Menu lets the player choose between **Practice Mode (Tips On)** and **Exam Mode (Tips Off — immediate deductions)**.

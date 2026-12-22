@@ -1,6 +1,6 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 9: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button. See `SPEC.md` for the full plan.
+Milestone 10: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. See `SPEC.md` for the full plan.
 
 ```
 npm install

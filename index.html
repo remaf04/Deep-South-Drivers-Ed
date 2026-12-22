@@ -28,8 +28,8 @@
   </div>
 
   <div id="glances" role="group" aria-label="Check blind spots">
-    <button type="button" tabindex="-1" data-look="look-left" aria-label="Check left blind spot (Z)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 20c4-7 15-7 19 0-4 7-15 7-19 0zM10 13l-7 7 7 7"/><circle cx="26" cy="20" r="2.5"/></svg><kbd>Z</kbd></button>
-    <button type="button" tabindex="-1" data-look="look-right" aria-label="Check right blind spot (X)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 20c4-7 15-7 19 0-4 7-15 7-19 0zM30 13l7 7-7 7"/><circle cx="14" cy="20" r="2.5"/></svg><kbd>X</kbd></button>
+    <button type="button" tabindex="-1" data-look="left" aria-label="Check left blind spot (Z)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 20c4-7 15-7 19 0-4 7-15 7-19 0zM10 13l-7 7 7 7"/><circle cx="26" cy="20" r="2.5"/></svg><kbd>Z</kbd></button>
+    <button type="button" tabindex="-1" data-look="right" aria-label="Check right blind spot (X)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 20c4-7 15-7 19 0-4 7-15 7-19 0zM30 13l7 7-7 7"/><circle cx="14" cy="20" r="2.5"/></svg><kbd>X</kbd></button>
   </div>
   <output id="fps" hidden></output>
 
@@ -85,6 +85,7 @@
       <h1>Deep South Driver's Ed</h1>
       <p>Pick a test. You start with 100 points and need 70 to pass.</p>
     </header>
+    <p id="swipe-help">Swipe the road view left or right, and hold, to check your blind spots.</p>
     <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
     <ul id="scenarios"></ul>
     <p id="controls"></p>

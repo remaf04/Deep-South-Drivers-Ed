@@ -202,29 +202,29 @@ for (const seed of [1, 2, 3, 4]) {
   });
 }
 
-test('no blinker round the vans and corners costs 5 each time', () => {
+test('no blinker round the vans and corners costs 2 each time', () => {
   const r = drive({ traffic: false, blink: false, until: reached(3, 5) });
-  assert.deepEqual(messages(r), ['5 Turned right without signaling', '5 Failed to signal lane change']);
+  assert.deepEqual(messages(r), ['2 Turned right without signaling', '2 Failed to signal lane change']);
   assert.deepEqual(r.exam.tally.vans, { done: 1, right: 0 });
 });
 
-test('speeding in the school zone costs 4 per second', () => {
+test('speeding in the school zone costs 2 per second', () => {
   const r = drive({ traffic: false, school: false, until: reached(9, 5) });
   assert.ok(r.exam.log.length > 2);
-  for (const m of messages(r)) assert.match(m, /^4 Speeding in a school zone, \d+ in a 20 zone$/);
+  for (const m of messages(r)) assert.match(m, /^2 Speeding in a school zone, \d+ in a 20 zone$/);
 });
 
-test('driving on past people costs 20, or hits one', () => {
+test('driving on past people costs 8, or hits one', () => {
   let failed = 0;
   for (let seed = 1; seed < 7; seed++) {
     const r = drive({ seed, traffic: false, spare: false, until: ({ trip, hit }) => hit || trip.leg > 5 });
-    if (messages(r).includes('20 Failed to yield to a pedestrian')) failed++;
+    if (messages(r).includes('8 Failed to yield to a pedestrian')) failed++;
     if (r.hit) assert.match(r.hit, /^a pedestrian/);
   }
   assert.ok(failed > 1, `${failed}`);
 });
 
-test('three tries at the space, then 20 points', () => {
+test('three tries at the space, then 10 points', () => {
   const { bay } = net;
   const traffic = new Traffic(net, random(3));
   const hazards = new CityHazards(net, traffic, random(3));
@@ -235,11 +235,11 @@ test('three tries at the space, then 20 points', () => {
     for (let i = 0; i < 20; i++) { hazards.update(STEP, player); exam.update(STEP, { mph: 1, limit: 30, place: { type: 'node' }, ...hazards.report() }); }
   };
   for (let i = 0; i < 3; i++) { put(59.8, 4.4); put(60, 1.8); }
-  assert.deepEqual(exam.log.map((e) => `${e.points} ${e.message}`), ['20 Not parked after three tries']);
+  assert.deepEqual(exam.log.map((e) => `${e.points} ${e.message}`), ['10 Not parked after three tries']);
   hazards.reset();
   exam.restart();
   put(59.8, 5.6); // wheels on the sidewalk
-  assert.deepEqual(exam.log.map((e) => `${e.points} ${e.message}`), ['10 Hit the curb while parking']);
+  assert.deepEqual(exam.log.map((e) => `${e.points} ${e.message}`), ['5 Hit the curb while parking']);
 });
 
 /** Feed the examiner one red light: over the line, optionally pausing, then out on another arm. */
@@ -261,20 +261,20 @@ function red({ stop = false, signal = 'right', sign = false, pause = null, turns
 
 test('turning right on red', () => {
   assert.deepEqual(red({ stop: true }), []);
-  assert.deepEqual(red({}), ['15 Rolled a right turn on red without stopping']);
-  assert.deepEqual(red({ stop: true, sign: true }), ['20 Turned right at a NO TURN ON RED sign']);
-  assert.deepEqual(red({ sign: true }), ['20 Turned right at a NO TURN ON RED sign'], 'one mistake, one charge');
-  assert.deepEqual(red({ stop: true, exit: { x: 0, z: -1 } }), ['25 Ran a red light. Critical error']);
+  assert.deepEqual(red({}), ['5 Rolled a right turn on red without stopping']);
+  assert.deepEqual(red({ stop: true, sign: true }), ['8 Turned right at a NO TURN ON RED sign']);
+  assert.deepEqual(red({ sign: true }), ['8 Turned right at a NO TURN ON RED sign'], 'one mistake, one charge');
+  assert.deepEqual(red({ stop: true, exit: { x: 0, z: -1 } }), ['10 Ran a red light']);
 });
 
-test('stopping on the crosswalk at a red light costs 10, not a red light', () => {
-  assert.deepEqual(red({ signal: null, pause: -3, turnsGreen: true, exit: { x: 0, z: -1 } }), ['10 Blocked the crosswalk at a red light']);
+test('stopping on the crosswalk at a red light costs 5, not a red light', () => {
+  assert.deepEqual(red({ signal: null, pause: -3, turnsGreen: true, exit: { x: 0, z: -1 } }), ['5 Blocked the crosswalk at a red light']);
   assert.deepEqual(red({ signal: null, pause: -1, turnsGreen: true, exit: { x: 0, z: -1 } }), [], 'over the line but short of the crosswalk');
   assert.deepEqual(red({ stop: true, pause: -3 }), [], 'edging out for a legal right turn');
 });
 
-test('the wrong way on a one-way street costs 25 once', () => {
-  assert.deepEqual(red({ stop: true, wrongWay: true }), ['25 Wrong way on a ONE WAY street']);
+test('the wrong way on a one-way street costs 10 once', () => {
+  assert.deepEqual(red({ stop: true, wrongWay: true }), ['10 Wrong way on a ONE WAY street']);
   const at = net.lanePose(net.road['B1-B2'], 40, -1, 0);
   const place = net.locate(at.x, at.z, { x: at.dx, z: at.dz });
   assert.equal(place.wrongWay, true);
@@ -342,12 +342,12 @@ test('right on red with the real car', () => {
   const legal = at('C1-B1', 1, { stop: true });
   assert.deepEqual(messages(legal), []);
   assert.deepEqual(legal.exam.tally.redTurns, { done: 1, right: 1 });
-  assert.deepEqual(messages(at('C1-B1', 1)), ['15 Rolled a right turn on red without stopping']);
-  assert.deepEqual(messages(at('B2-B3', 3, { stop: true })), ['20 Turned right at a NO TURN ON RED sign']);
-  assert.deepEqual(messages(at('B1-B2', 2, { seed: 3 })), ['25 Ran a red light. Critical error']); // nobody is crossing with this seed
+  assert.deepEqual(messages(at('C1-B1', 1)), ['5 Rolled a right turn on red without stopping']);
+  assert.deepEqual(messages(at('B2-B3', 3, { stop: true })), ['8 Turned right at a NO TURN ON RED sign']);
+  assert.deepEqual(messages(at('B1-B2', 2, { seed: 3 })), ['10 Ran a red light']); // nobody is crossing with this seed
   let stopped = 0;
   const creep = drive({ traffic: false, roll: { road: 'B1-B2', creep: true }, until: ({ trip, exam }) => trip.leg === 2 && exam.log.length && ++stopped > 120 });
-  assert.deepEqual(messages(creep), ['10 Blocked the crosswalk at a red light']);
+  assert.deepEqual(messages(creep), ['5 Blocked the crosswalk at a red light']);
   delete net.lights.color;
 });
 
@@ -359,6 +359,6 @@ test('driving against the arrows is one charge, wherever the car is on the stree
       const place = net.locate(p.x - p.dz * lat, p.z + p.dx * lat, { x: -p.dx, z: -p.dz });
       exam.update(STEP, { mph: 13, limit: place.limit, signal: null, place });
     }
-    assert.deepEqual(exam.log.map((e) => e.points), [25], `at ${lat}: ${exam.log.map((e) => e.message)}`);
+    assert.deepEqual(exam.log.map((e) => e.points), [10], `at ${lat}: ${exam.log.map((e) => e.message)}`);
   }
 });

@@ -4,7 +4,15 @@ import { CAR } from './physics.js';
 export const START_SCORE = 100;
 export const PASS_SCORE = 70;
 
-export const POINTS = { speeding: 2, stop: 15, red: 25, signal: 5, lane: 5, collision: 50, workSpeeding: 4, tailgate: 10, pass: 15, weather: 10, paddle: 25, cone: 5, yield: 20, block: 10, rollRed: 15, signRed: 20, wrongWay: 25, school: 4, curb: 10, bumper: 10, park: 20, look: 5, turn: 10, rail: 25, arrow: 15, curve: 5 };
+// A few small slips still pass; serious ones add up fast; any collision fails.
+export const POINTS = {
+  speeding: 1, workSpeeding: 2, school: 2, // every second
+  signal: 2, look: 2, lane: 2, cone: 2, curve: 2,
+  stop: 5, rollRed: 5, block: 5, tailgate: 5, weather: 5, turn: 5, curb: 5, bumper: 5,
+  ranStop: 8, pass: 8, signRed: 8, arrow: 8, yield: 8,
+  red: 10, wrongWay: 10, paddle: 10, rail: 10, park: 10,
+  collision: 50,
+};
 const SPEED_TOLERANCE = 5; // mph over the limit before points are lost
 const STOP_ZONE = 12; // m: a full stop counts within this distance of the line
 const LINE_TOLERANCE = 0.4; // m of bumper overhang forgiven
@@ -264,10 +272,8 @@ export class Exam {
     }
     this.count('stops', a.stopped);
     if (!a.stopped) {
-      const message = a.slowest < 15
-        ? `Rolling stop, slowest speed ${Math.max(1, Math.round(a.slowest))} mph`
-        : 'Ran the stop sign';
-      this.deduct('stop', POINTS.stop, message);
+      if (a.slowest < 15) this.deduct('stop', POINTS.stop, `Rolling stop, slowest speed ${Math.max(1, Math.round(a.slowest))} mph`);
+      else this.deduct('stop', POINTS.ranStop, 'Ran the stop sign');
     }
   }
 
@@ -293,7 +299,7 @@ export class Exam {
   }
 
   ranRed(message = 'Ran a red light') {
-    this.deduct('red', POINTS.red, `${message}. Critical error`);
+    this.deduct('red', POINTS.red, message);
   }
 
   /** Past a flagger's line on STOP is the violation, however slowly. */

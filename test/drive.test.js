@@ -68,18 +68,18 @@ test('the wrong blinker does not count', () => {
   assert.deepEqual(exam.log.map((e) => e.message), ['Turned right without signaling']);
 });
 
-test('speeding costs 2 per second, only above 5 over, and fails the exam below 70', () => {
+test('speeding costs 1 per second, only above 5 over, and fails the exam below 70', () => {
   const exam = new Exam();
   const cruise = (mph, s) => { for (let i = 0; i < Math.round(s * 60); i++) exam.update(STEP, { mph, limit: 45, signal: null, place: { type: 'node' } }); };
   cruise(50, 10);
   assert.equal(exam.score, 100);
   cruise(55, 3.05);
-  assert.equal(exam.score, 94);
-  cruise(55, 12);
+  assert.equal(exam.score, 97);
+  cruise(55, 27);
   assert.equal(exam.score, 70);
   assert.equal(exam.failed, false);
   cruise(55, 1);
-  assert.equal(exam.score, 68);
+  assert.equal(exam.score, 69);
   assert.equal(exam.failed, true);
 });
 
@@ -98,16 +98,16 @@ function light({ light, leftLight = light, lane = 1, stop, signal = null, exit }
 
 test('traffic lights', () => {
   const ahead = { x: 0, z: -1 }, right = { x: 1, z: 0 }, left = { x: -1, z: 0 };
-  const ran = ['25 Ran a red light. Critical error'];
+  const ran = ['10 Ran a red light'];
   assert.deepEqual(light({ light: 'green', exit: ahead }), []);
   assert.deepEqual(light({ light: 'yellow', exit: ahead }), []);
   assert.deepEqual(light({ light: 'red', exit: ahead }), ran);
   assert.deepEqual(light({ light: 'red', stop: true, exit: ahead }), ran);
   assert.deepEqual(light({ light: 'red', stop: true, signal: 'right', exit: right }), [], 'right on red after a stop');
-  assert.deepEqual(light({ light: 'red', signal: 'right', exit: right }), ['15 Rolled a right turn on red without stopping']);
+  assert.deepEqual(light({ light: 'red', signal: 'right', exit: right }), ['5 Rolled a right turn on red without stopping']);
   assert.deepEqual(light({ light: 'red', stop: true, signal: 'right', exit: ahead }), ran);
   assert.deepEqual(light({ light: 'green', lane: -1, signal: 'left', exit: left }), [], 'green arrow');
-  assert.deepEqual(light({ light: 'green', leftLight: 'red', lane: 0, signal: 'left', exit: left }), ['25 Turned left on a red arrow. Critical error']);
+  assert.deepEqual(light({ light: 'green', leftLight: 'red', lane: 0, signal: 'left', exit: left }), ['10 Turned left on a red arrow']);
 });
 
 test('lane changes need the matching blinker, and brushing the line is not a change', () => {
@@ -130,15 +130,93 @@ test('lane changes need the matching blinker, and brushing the line is not a cha
   assert.deepEqual(change('left', 1, { ago: 3.5 }), blind, 'too long ago');
 });
 
-test('a glance swings the view 45 degrees and is over in 0.8 seconds', () => {
+const deg = (g) => (-g.angle * 180) / Math.PI + 0; // positive to the right
+const settle = (g, s, dt = STEP) => { for (let t = 0; t < s; t += dt) g.update(dt); };
+
+test('a finger turns the view in proportion, up to 75 degrees, and it springs back', () => {
   const g = new Glance();
-  g.start('left');
-  let widest = 0, t = 0;
-  while (g.side) { g.update(STEP); t += STEP; widest = Math.max(widest, g.angle); }
-  assert.ok(Math.abs(widest - Math.PI / 4) < 1e-6 && Math.abs(t - 0.8) < 0.03, `${widest} for ${t} s`);
-  g.start('right');
-  for (let i = 0; i < 24; i++) g.update(STEP);
-  assert.ok(g.angle < -0.7);
+  g.drag(0.5);
+  assert.equal(deg(g), 0, 'touching does not move it');
+  g.drag(0.6);
+  assert.ok(Math.abs(deg(g) - 22.5) < 1e-6);
+  settle(g, 2);
+  assert.ok(Math.abs(deg(g) - 22.5) < 1e-6, 'holds while the finger is down');
+  assert.equal(g.side, null);
+  g.drag(0.5 + 34.9 / 225);
+  assert.equal(g.side, null);
+  g.drag(0.5 + 35.1 / 225);
+  assert.equal(g.side, 'right');
+  g.drag(0.99);
+  assert.ok(Math.abs(deg(g) - 75) < 1e-6);
+  g.drag(0.01);
+  assert.ok(Math.abs(deg(g) + 75) < 1e-6);
+  assert.equal(g.side, 'left');
+  g.letGo();
+  settle(g, 0.2);
+  assert.ok(deg(g) < -5 && deg(g) > -40, 'on its way back');
+  assert.equal(g.side, 'left', 'counts until the view is centered');
+  let past = 0;
+  for (let i = 0; i < 60; i++) { g.update(STEP); past = Math.max(past, deg(g)); }
+  assert.ok(past < 0.01, 'no swinging past the center');
+  assert.equal(g.angle, 0);
+  assert.equal(g.side, null);
+});
+
+test('turning the phone or going back to the lane does not make the view jump', () => {
+  const g = new Glance();
+  g.drag(0.2);
+  g.drag(0.3);
+  g.regrip();
+  g.drag(0.7);
+  assert.ok(Math.abs(deg(g) - 22.5) < 1e-6);
+  g.reset();
+  g.drag(0.7);
+  assert.equal(deg(g), 0);
+});
+
+test('Z and X hold the view at 45 degrees; a tap still counts as a look', () => {
+  for (const dt of [STEP, 0.1]) {
+    const g = new Glance();
+    g.press('left');
+    settle(g, 3, dt);
+    assert.ok(Math.abs(deg(g) + 45) < 0.1);
+    g.press('right');
+    settle(g, 1, dt);
+    assert.equal(g.side, 'right', 'the latest key wins');
+    g.release('right');
+    settle(g, 1, dt);
+    assert.equal(g.side, 'left', 'the other is still down');
+    g.release('left');
+    settle(g, 1, dt);
+    assert.equal(g.angle, 0);
+    g.press('right');
+    g.release('right');
+    let seen = false;
+    for (let t = 0; t < 1.5; t += dt) { g.update(dt); seen ||= g.side === 'right'; }
+    assert.ok(seen && g.angle === 0);
+    g.press('left');
+    settle(g, 1, dt);
+    for (let t = 0; t < 1; t += dt) g.update(dt, true);
+    assert.equal(g.angle, 0, 'after a crash it lets go by itself');
+  }
+});
+
+test('forgetting both the signal and the look costs 4, on two lines', () => {
+  const exam = new Exam();
+  for (const lane of [1, 0]) for (let i = 0; i < 60; i++) exam.update(STEP, { mph: 45, limit: 45, signal: null, place: { type: 'road', road: 'a', dir: 1, arm: 'a', inbound: false, lane } });
+  assert.deepEqual(exam.log.map((e) => e.points), [2, 2]);
+  assert.equal(exam.score, 96);
+});
+
+test('a rolling stop costs 5, ignoring the sign 8', () => {
+  const run = (mph) => {
+    const exam = new Exam();
+    const base = { type: 'road', arm: 'a', inbound: true, heading: { x: 0, z: -1 }, control: 'stop' };
+    for (const place of [{ ...base, toStopLine: 8 }, { ...base, toStopLine: 1 }, { type: 'node' }]) exam.update(STEP, { mph, limit: 45, signal: null, place });
+    return exam.log.map((e) => `${e.points} ${e.message}`);
+  };
+  assert.deepEqual(run(6), ['5 Rolling stop, slowest speed 6 mph']);
+  assert.deepEqual(run(30), ['8 Ran the stop sign']);
 });
 
 test('passing a log truck allows 10 over for 5 seconds, with the left blinker on', () => {
@@ -227,8 +305,8 @@ function hold(place, seconds, exam = new Exam(), mph = 40) {
 const rural = (lateral) => ({ type: 'road', road: 'a', dir: 1, arm: 'a', inbound: false, lane: null, lateral, roadway: { left: 0, right: 4.8, line: 'yellow' } });
 
 test('lane departure', () => {
-  const yellow = '5 Crossed the double yellow line';
-  const shoulder = '5 Drifted off the paved shoulder';
+  const yellow = '2 Crossed the double yellow line';
+  const shoulder = '2 Drifted off the paved shoulder';
   assert.deepEqual(hold(rural(1.85), 5), [], 'centred');
   assert.deepEqual(hold(rural(0.75), 5), [], 'wheels on the paint');
   assert.deepEqual(hold(rural(3.9), 5), [], 'on the paved shoulder');
@@ -237,8 +315,8 @@ test('lane departure', () => {
   assert.deepEqual(hold(rural(4.5), 1), [shoulder]);
   assert.deepEqual(hold(rural(-1.85), 9), [yellow, yellow, yellow], 'staying on the wrong side keeps costing');
   assert.deepEqual(hold(rural(-1.85), 9, undefined, 0), [], 'not while parked');
-  assert.deepEqual(hold(null, 1), ['5 Drove off the pavement']);
-  assert.deepEqual(hold({ type: 'node', paved: false }, 1), ['5 Drove off the pavement']);
+  assert.deepEqual(hold(null, 1), ['2 Drove off the pavement']);
+  assert.deepEqual(hold({ type: 'node', paved: false }, 1), ['2 Drove off the pavement']);
   const weave = new Exam();
   hold(rural(0.3), 0.5, weave);
   hold(rural(1.85), 0.5, weave); // back only for a moment: still the same departure
@@ -250,7 +328,7 @@ test('lane departure', () => {
 });
 
 test('speeding costs double in a work zone', () => {
-  assert.deepEqual(hold({ ...rural(1.85), work: true }, 2.05, new Exam(), 52), Array(2).fill('4 Speeding in a work zone, 52 in a 45 zone'));
+  assert.deepEqual(hold({ ...rural(1.85), work: true }, 2.05, new Exam(), 52), Array(2).fill('2 Speeding in a work zone, 52 in a 45 zone'));
 });
 
 test('a run of cones is one mistake', () => {

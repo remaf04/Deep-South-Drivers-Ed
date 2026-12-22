@@ -176,3 +176,9 @@
 - Swiping right pans the camera right (checking the right blind spot); swiping left pans the camera left (checking the left blind spot).
 - Desktop `Z` / `X` keys now hold the 45-degree glance angle for as long as the key is pressed and spring back on key release, matching the touch behavior.
 - All point deductions continue to be itemized individually on the final scorecard so the player sees every mistake even when passing with a high score.
+- Dragging a third of the screen's width reaches the full 75 degrees. A look counts from 35 degrees until 3 seconds after the view is centered again.
+- A quick tap of `Z` or `X` still completes one look. The on-screen eye buttons remain for mouse users only, and are held like the keys.
+- Points the table did not list: ignoring a stop sign without slowing costs 8. Hitting the curb or gently bumping a parked car while parking costs 5.
+- Missing both the signal and the look is logged as two separate lines of 2 points.
+- Deductions of 8 or more show in red as major violations. Only collisions fail the test on their own.
+- These values replace the point values given in earlier milestones.

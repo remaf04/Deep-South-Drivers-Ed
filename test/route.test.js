@@ -196,26 +196,26 @@ for (const scenario of scenarios) {
   });
 }
 
-test('Tennessee without a blinker: the merge and both lane changes cost 5 each', () => {
+test('Tennessee without a blinker: the merge and both lane changes cost 2 each', () => {
   const r = drive(scenarios.find((s) => s.id === 'TN'), { blink: false });
   assert.deepEqual(r.exam.log.map((e) => e.message), Array(3).fill('Failed to signal lane change'));
 });
 
-test('no looks over the shoulder: the same three lane changes cost 5 each', () => {
+test('no looks over the shoulder: the same three lane changes cost 2 each', () => {
   const r = drive(state('TN'), { look: false });
-  assert.deepEqual(messages(r), Array(3).fill('5 Failed to check blind spot'));
+  assert.deepEqual(messages(r), Array(3).fill('2 Failed to check blind spot'));
   assert.deepEqual(r.exam.tally.looks, { done: 3, right: 0 });
 });
 
-test('taking the foothill bends at the posted 45 costs 5 for each', () => {
+test('taking the foothill bends at the posted 45 costs 2 for each', () => {
   const r = drive(state('TN'), { curves: false });
   assert.ok(messages(r).length >= 2, messages(r).join());
-  for (const m of messages(r)) assert.match(m, /^5 Unsafe curve speed, 4\d on a 35 mph bend$/);
+  for (const m of messages(r)) assert.match(m, /^2 Unsafe curve speed, 4\d on a 35 mph bend$/);
 });
 
-test('railroad crossing: driving on costs 25, and stopping on the track means a train', () => {
+test('railroad crossing: driving on costs 10, and stopping on the track means a train', () => {
   const past = drive(state('MS'), { rail: false, until: ({ trip }) => trip.leg === 1 && trip.s > 660 });
-  assert.deepEqual(messages(past), ['25 Failed to stop at the railroad crossing']);
+  assert.deepEqual(messages(past), ['10 Failed to stop at the railroad crossing']);
   assert.deepEqual(past.exam.tally.trains, { done: 1, right: 0 });
   const { rail } = net;
   const traffic = new Traffic(net, random(1));
@@ -242,10 +242,10 @@ test('railroad crossing: driving on costs 25, and stopping on the track means a 
   assert.ok(t < 30 && hazards.gate === 0 && !hazards.trainCars.length, 'then the arms go up and the road opens');
 });
 
-test('turning left across oncoming cars on the flashing arrow costs 15, or a crash', () => {
+test('turning left across oncoming cars on the flashing arrow costs 8, or a crash', () => {
   const charged = ['AL', 'GA', 'ALL'].flatMap((id) => {
     const r = drive(state(id), { yields: false, watchDeer: true, crash: true, until: ({ hit, trip }) => hit || (id === 'AL' && trip.leg === 4) });
-    return messages(r).filter((m) => m === '15 Failed to yield on flashing yellow arrow');
+    return messages(r).filter((m) => m === '8 Failed to yield on flashing yellow arrow');
   });
   assert.ok(charged.length >= 1, `${charged.length}`);
 });
@@ -315,15 +315,15 @@ test('every hazard turns up in its own states', () => {
   assert.deepEqual([met.ALL.flaggers, met.ALL.deer, met.ALL.storms].map((c) => c.right), [4, 2, 2]);
 });
 
-test('log truck: following at one second costs 10, once', () => {
+test('log truck: following at one second costs 5, once', () => {
   const r = drive(state('MS'), { gap: 1, until: ({ trip }) => trip.leg === 1 });
-  assert.deepEqual(messages(r), ['10 Tailgating commercial vehicle']);
+  assert.deepEqual(messages(r), ['5 Tailgating commercial vehicle']);
 });
 
 for (const [name, option, cost, tally] of [
   ['in the passing zone with a signal is free', { from: 1660, blink: true }, [], { done: 1, right: 1 }],
-  ['without a signal costs 5', { from: 1660, blink: false }, ['5 Passed without signaling'], { done: 1, right: 0 }],
-  ['on a double yellow costs 15 and nothing more', { from: 1480, blink: true }, ['15 Passed on a double yellow line'], { done: 1, right: 0 }],
+  ['without a signal costs 2', { from: 1660, blink: false }, ['2 Passed without signaling'], { done: 1, right: 0 }],
+  ['on a double yellow costs 8 and nothing more', { from: 1480, blink: true }, ['8 Passed on a double yellow line'], { done: 1, right: 0 }],
 ]) {
   test(`passing a log truck ${name}`, () => {
     const r = drive(state('MS'), { pass: option, until: ({ trip }) => trip.s > 2350 });
@@ -344,15 +344,15 @@ test('ignoring the deer means hitting it', () => {
   }
 });
 
-test('rain: no lights costs 10, too fast costs 10', () => {
+test('rain: no lights costs 5, too fast costs 5', () => {
   const dark = drive(state('AL'), { lights: false, until: ({ trip }) => trip.leg === 4 && trip.s > 120 });
-  assert.deepEqual(messages(dark), ['10 Rain: headlights and wipers not on']);
+  assert.deepEqual(messages(dark), ['5 Rain: headlights and wipers not on']);
   const fast = drive(state('AL'), { wetCare: false, until: ({ trip }) => trip.leg === 3 && trip.s > 600 });
   assert.equal(messages(fast).length, 1);
-  assert.match(messages(fast)[0], /^10 Driving too fast for wet conditions/);
+  assert.match(messages(fast)[0], /^5 Driving too fast for wet conditions/);
 });
 
-test('driving past the STOP paddle costs 25', () => {
+test('driving past the STOP paddle costs 10', () => {
   const r = drive(state('TN'), { flaggers: false, until: ({ trip }) => trip.road.id === 'interstate' && trip.s > 1700 });
-  assert.deepEqual(messages(r), ["25 Ran the flagger's STOP paddle"]);
+  assert.deepEqual(messages(r), ["10 Ran the flagger's STOP paddle"]);
 });

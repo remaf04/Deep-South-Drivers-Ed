@@ -292,29 +292,79 @@ export class Vehicle {
   get braking() { return this.brake > 0.05; }
 }
 
-const GLANCE_TIME = 0.8; // s from looking away to eyes front again
-const GLANCE_TURN = Math.PI / 4;
+const DEG = Math.PI / 180;
+const LOOK_WIDEST = 75 * DEG; // as far as a finger can turn the view
+const LOOK_SWIPE = 3 * LOOK_WIDEST; // for a drag across the whole screen: a third of it is enough
+const LOOK_KEY = 45 * DEG;
+const LOOK_SEEN = 35 * DEG; // the blind spot is in view
+const LOOK_CENTERED = 1 * DEG;
+const LOOK_SPRING = 14; // 1/s: back to center in about 0.4 s
 
-/** A look over the shoulder: the view swings 45 degrees to one side and back. */
+/**
+ * Looking over a shoulder. A finger turns the view directly, a key holds it at 45 degrees,
+ * and it springs back to the road when let go.
+ * angle: radians to turn the view, positive to the left.
+ * side: the shoulder checked, from 35 degrees out until the view is centered again.
+ */
 export class Glance {
   constructor() { this.reset(); }
 
-  reset() { this.side = null; this.time = 0; }
-
-  start(side) { Object.assign(this, { side, time: 0 }); }
-
-  update(dt) {
-    if (!this.side) return;
-    this.time += dt;
-    if (this.time >= GLANCE_TIME) this.reset();
+  /** Eyes on the road at once. A finger still down carries on from here. */
+  reset() {
+    this.angle = this.speed = 0;
+    this.side = null;
+    this.held = []; // sides of the keys that are down, latest last
+    this.tapped = null; // a key let go early still gets its look
+    this.regrip();
   }
 
-  /** Radians to turn the view, positive to the left. */
-  get angle() {
-    if (!this.side) return 0;
-    const edge = Math.min(this.time, GLANCE_TIME - this.time) / 0.22; // out and back in 0.22 s each
-    const t = Math.min(1, Math.max(0, edge));
-    return (this.side === 'left' ? 1 : -1) * GLANCE_TURN * t * t * (3 - 2 * t);
+  press(side) {
+    this.release(side);
+    this.held.push(side);
+    this.tapped = side;
+  }
+
+  release(side) { this.held = this.held.filter((s) => s !== side); }
+
+  /** x: where the finger is, in screen widths. */
+  drag(x) {
+    if (this.locked) return;
+    this.finger ??= { x, from: this.angle };
+    this.angle = Math.min(LOOK_WIDEST, Math.max(-LOOK_WIDEST, this.finger.from - (x - this.finger.x) * LOOK_SWIPE));
+    this.speed = 0;
+    this.touched = true;
+    this.tapped = null;
+    this.see();
+  }
+
+  /** The screen changed under the finger: its next position is a new start. */
+  regrip() { this.finger = null; }
+
+  letGo() {
+    this.touched = false;
+    this.regrip();
+  }
+
+  see() {
+    if (Math.abs(this.angle) >= LOOK_SEEN) this.side = this.angle > 0 ? 'left' : 'right';
+    else if (Math.abs(this.angle) < LOOK_CENTERED || (this.angle > 0) !== (this.side === 'left')) this.side = null;
+  }
+
+  /** locked: the view returns to the road whatever is held. */
+  update(dt, locked = false) {
+    this.locked = locked;
+    if (this.touched && !locked) return;
+    const side = locked ? null : this.held.at(-1) ?? this.tapped;
+    const goal = side ? (side === 'left' ? LOOK_KEY : -LOOK_KEY) : 0;
+    // A critically damped spring, solved exactly so that slow frames cannot make it swing.
+    const off = this.angle - goal;
+    const push = (this.speed + LOOK_SPRING * off) * dt;
+    const fade = Math.exp(-LOOK_SPRING * dt);
+    this.angle = goal + (off + push) * fade;
+    this.speed = (this.speed - LOOK_SPRING * push) * fade;
+    if (Math.abs(this.angle - goal) < 0.001 && Math.abs(this.speed) < 0.01) { this.angle = goal; this.speed = 0; }
+    this.see();
+    if (this.side === this.tapped) this.tapped = null;
   }
 }
 

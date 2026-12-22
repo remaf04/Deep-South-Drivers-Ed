@@ -168,8 +168,8 @@ function fourWay({ from = 'S', playerFirst = 0, wait = false }) {
   return exam.log.map((e) => `${e.points} ${e.message}`);
 }
 
-test('4-way stop: taking another car\'s turn costs 10, taking your own is free', () => {
-  const out = ['10 Failed to yield right-of-way at 4-way stop'];
+test('4-way stop: taking another car\'s turn costs 5, taking your own is free', () => {
+  const out = ['5 Failed to yield right-of-way at 4-way stop'];
   assert.deepEqual(fourWay({ from: 'S' }), out, 'it was there first');
   assert.deepEqual(fourWay({ from: 'N' }), out);
   assert.deepEqual(fourWay({ from: 'S', wait: true }), []);

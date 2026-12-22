@@ -11,6 +11,7 @@ const FPS_KEY = 'show-frame-rate';
 const remember = (key) => { try { localStorage.setItem(key, '1'); } catch { /* it will show again */ } };
 const forget = (key) => { try { localStorage.removeItem(key); } catch { /* nothing was kept */ } };
 const remembered = (key) => { try { return localStorage.getItem(key) !== null; } catch { return false; } };
+const MAJOR = 8; // points: from here on a deduction is shown in red
 const PER_SECOND = ['speeding', 'school']; // charged every second, shown as one entry
 
 const ICONS = {
@@ -23,7 +24,7 @@ const ICONS = {
 };
 const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
 const CONTROLS = [
-  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'check blind spots'], ['H', 'lights and wipers'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
+  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights and wipers'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
 function distance(feet) {
@@ -82,15 +83,16 @@ export class ThrottleLever {
  * landed on until it lifts, so no finger can disturb another one's control.
  */
 class TouchControls {
-  constructor(pad, onCommand) {
+  constructor(pad, onCommand, view, glance) {
     this.pad = pad;
+    this.glance = glance;
     const part = (name) => pad.querySelector(`[data-control="${name}"]`);
     this.parts = { wheel: part('wheel'), gas: part('gas'), brake: part('brake') };
     this.rim = this.parts.wheel.querySelector('g');
     this.wheel = new SteeringWheel();
     this.lever = new ThrottleLever();
     this.boxes = {}; // where each control was at the last touch
-    this.fingers = new Map(); // pointerId -> 'wheel' | 'gas' | 'brake'
+    this.fingers = new Map(); // pointerId -> 'wheel' | 'gas' | 'brake' | 'look'
     this.shifter = pad.querySelector('[data-command="gear"]');
     this.setGear('D');
 
@@ -105,6 +107,14 @@ class TouchControls {
       this.drag(control, e);
       this.draw();
     });
+    // Open road and sky: a finger there turns the view. The panels over it let touches through.
+    view.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || [...this.fingers.values()].includes('look')) return;
+      this.fingers.set(e.pointerId, 'look');
+      this.drag('look', e);
+    });
+    view.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    addEventListener('resize', () => glance.regrip());
     addEventListener('pointermove', (e) => {
       const control = this.fingers.get(e.pointerId);
       if (!control) return;
@@ -119,6 +129,7 @@ class TouchControls {
       this.fingers.delete(e.pointerId);
       if (control === 'wheel') this.wheel.release();
       if (control === 'gas') this.lever.release();
+      if (control === 'look') glance.letGo();
       this.draw();
     };
     for (const type of ['pointerup', 'pointercancel']) addEventListener(type, lift);
@@ -140,6 +151,7 @@ class TouchControls {
 
   drag(control, { clientX, clientY }) {
     if (control === 'brake') return;
+    if (control === 'look') { this.glance.drag(clientX / innerWidth); return; }
     const box = this.parts[control].getBoundingClientRect();
     const was = this.boxes[control];
     if (was && ['left', 'top', 'width', 'height'].some((k) => was[k] !== box[k])) this.regrip(control);
@@ -172,6 +184,7 @@ class TouchControls {
     this.wheel.release();
     this.wheel.angle = 0;
     this.lever.release();
+    this.glance.letGo();
     this.draw();
   }
 
@@ -201,7 +214,7 @@ class TouchControls {
 }
 
 export class UI {
-  constructor({ net, scenarios, onStart, onMenu, onCommand }) {
+  constructor({ net, scenarios, onStart, onMenu, onCommand, glance, view }) {
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'again', 'to-menu'].map((id) => [id, $(id)]));
@@ -210,12 +223,15 @@ export class UI {
     this.el.again.addEventListener('click', () => onStart(this.current));
     this.el['to-menu'].addEventListener('click', onMenu);
     this.el.lights.addEventListener('click', () => { onCommand('lights'); this.el.lights.blur(); }); // keep the keyboard for driving
-    this.touch = new TouchControls(this.el.touch, onCommand);
+    this.touch = new TouchControls(this.el.touch, onCommand, view, glance);
     this.el.glances.addEventListener('pointerdown', (e) => {
       const button = e.target.closest('button');
       if (!button) return;
       e.preventDefault(); // keep the keyboard for driving
-      onCommand(button.dataset.look);
+      const side = button.dataset.look;
+      glance.press(side);
+      const done = () => { for (const type of ['pointerup', 'pointercancel', 'blur']) removeEventListener(type, done); glance.release(side); };
+      for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, done);
     });
     this.frames = { count: 0, since: 0 };
     this.el['show-fps'].addEventListener('change', () => this.toggleFps(this.el['show-fps'].checked));
@@ -231,7 +247,7 @@ export class UI {
   }
 
   /** Width in px left for a mirror between the toasts and the same space on the other side. */
-  get mirrorRoom() { return Math.max(70, 2 * this.el.feedback.getBoundingClientRect().left - innerWidth - 132); }
+  get mirrorRoom() { return Math.max(70, 2 * this.el.feedback.getBoundingClientRect().left - innerWidth - 16); }
 
   /** The mirror's width and the height of its middle, in px; the glance buttons stand on either side. */
   placeGlances(width, middle) {
@@ -337,7 +353,7 @@ export class UI {
     document.activeElement?.blur();
     this.el.toasts.replaceChildren();
     this.toasts.clear();
-    this.critical = false;
+    this.major = false;
     this.setScore(100, false);
   }
 
@@ -381,17 +397,17 @@ export class UI {
     this.el.fill.style.width = `${score}%`;
     this.el.exam.classList.toggle('failed', failed);
     this.el.status.textContent = failed ? 'Failed.'
-      : this.critical ? `Critical error. ${PASS_SCORE} needed.` : `Passing. ${PASS_SCORE} needed.`;
+      : this.major ? `Major violation. ${PASS_SCORE} needed.` : `Passing. ${PASS_SCORE} needed.`;
   }
 
   deduction({ kind, points, message, score, failed }) {
-    const critical = ['red', 'paddle', 'wrongway', 'rail'].includes(kind);
-    if (critical) this.critical = true;
+    const major = points >= MAJOR;
+    if (major) this.major = true;
     this.setScore(score, failed);
     let toast = this.toasts.get(kind);
     if (!toast || !PER_SECOND.includes(kind)) { // continuous speeding adds up in one toast
       const li = document.createElement('li');
-      li.classList.toggle('critical', critical);
+      li.classList.toggle('major', major);
       li.append(document.createElement('b'), document.createTextNode(''));
       this.el.toasts.prepend(li);
       toast = { li, total: 0 };

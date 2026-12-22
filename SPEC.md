@@ -235,3 +235,13 @@
 - The gas keeps pulling until the brake lever is actually pushed down. A thumb resting on it at zero changes nothing.
 - The curve applies to the keyboard too, so a key press starts at about 11% of full braking.
 - Brake and gas levers are the same height, side by side. The D / R button stands beside them, and in portrait the blinkers sit above the wheel.
+
+## Milestone 14 (direct-position tap & slide for gas and brake levers)
+- **Absolute Track Mapping:** Update both the vertical throttle slider and vertical brake slider so touching anywhere along a slider's track immediately jumps the handle and input value (`0.0` at the bottom edge to `1.0` at the top edge) to that exact tap point, superseding the Milestone 7 and Milestone 13 "start at zero wherever the thumb lands" rule.
+- **Continuous Slide Adjustment:** Dragging up or down while holding continuously adjusts the throttle or brake percentage to follow the thumb's vertical position along the track; lifting the finger snaps the lever back to `0.0`.
+- **Visual Reference Ticks:** Add subtle horizontal tick marks at `25%`, `50%`, and `75%` along both slider tracks so the player can consistently tap target cruising speeds or gentle braking pressures by muscle memory.
+
+### Milestone 14 decisions
+- Both levers map `0.0` at the bottom of the track and `1.0` at the top of the track (dragging upward increases pressure on both gas and brake).
+- Brake still overrides throttle when both levers are held simultaneously, and `D / R` gear switching still requires the car to be stopped (`0 mph`).
+- Independent `pointerId` multi-touch tracking and the Milestone 13 progressive brake curve (`Math.pow(brakeInput, 1.6)`) remain unchanged.

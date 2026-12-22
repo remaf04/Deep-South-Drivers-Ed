@@ -5,6 +5,7 @@ import { STEP } from '../src/physics.js';
 import { RoadNetwork } from '../src/network.js';
 import { Hazards } from '../src/hazards.js';
 import { Traffic } from '../src/traffic.js';
+import { Exam } from '../src/rules.js';
 
 const net = new RoadNetwork();
 function random(seed) {
@@ -81,7 +82,7 @@ function watch(x, z, seconds, seed) {
 const at = (road, s) => { const p = net.sample(net.road[road], s); return [p.x + p.dz * -60, p.z + p.dx * 60]; };
 const POSTS = [
   ['Mississippi stops', at('pine-rd', 300), (r) => r.stops > 8],
-  ['Alabama town', at('red-clay-rd', 800), (r) => r.stops > 8],
+  ['Alabama town', at('red-clay-rd', 800), (r) => r.lights > 8],
   ['Tennessee merge', at('interstate', 700), (r) => r.merges > 2 && r.yields > 2],
   ['Georgia lights', at('mall-blvd', 250), (r) => r.lights > 40 && r.arrows > 3],
   ['Mississippi flagger', at('pine-rd', 360), (r) => r.paddles > 8],
@@ -134,4 +135,55 @@ test('at a 4-way stop the first to arrive goes first, but nobody waits forever',
     if (car.path.link) left = t;
   }
   assert.ok(node && left > 8 && left < 25, `went after ${left}`);
+});
+
+/** The player and one other car stop at the stateline 4-way; the player then drives straight on. */
+function fourWay({ from = 'S', playerFirst = 0, wait = false }) {
+  const node = net.node.stateline;
+  const traffic = new Traffic(net, random(9));
+  const exam = new Exam();
+  traffic.recycle = () => {};
+  traffic.spawn = () => null;
+  const { road, end } = node.arms[from];
+  const lane = traffic.lane(road, end ? 1 : -1, 0);
+  const car = traffic.add(lane, lane.length - 3.95, 0);
+  car.plan = lane.links.find((l) => l.move === 'straight');
+  const mine = net.road['pine-rd'];
+  let s = mine.length - 12, v = 6, x = 0;
+  const other = { d: car.d, held: playerFirst };
+  for (let t = 0; t < 20; t += STEP) {
+    const p = net.lanePose(mine, Math.min(s, mine.length));
+    const stopped = mine.length - s < 4.3 && x === 0;
+    const go = t > 1.6 + Math.max(0, playerFirst) && (!wait || !traffic.ahead(node)) && !traffic.cars.some((c) => wait && c.path.link);
+    v = stopped && !go && x === 0 ? 0 : Math.min(6, v + 2.5 * STEP);
+    s += v * STEP;
+    if (s > mine.length) x = s - mine.length;
+    const px = p.x + x * p.dx, pz = p.z + x * p.dz;
+    const place = net.locate(px, pz, { x: p.dx, z: p.dz });
+    if (t < other.held) { car.v = 0; car.d = other.d; car.arrived = null; traffic.stops.get(node).queue = []; }
+    traffic.update(STEP, { x: px, z: pz, dx: p.dx, dz: p.dz, speed: v, place });
+    exam.update(STEP, { mph: v * 2.24, limit: 35, place, cutOff: traffic.cutOff, waiting: false });
+    if (x > 40) break;
+  }
+  return exam.log.map((e) => `${e.points} ${e.message}`);
+}
+
+test('4-way stop: taking another car\'s turn costs 10, taking your own is free', () => {
+  const out = ['10 Failed to yield right-of-way at 4-way stop'];
+  assert.deepEqual(fourWay({ from: 'S' }), out, 'it was there first');
+  assert.deepEqual(fourWay({ from: 'N' }), out);
+  assert.deepEqual(fourWay({ from: 'S', wait: true }), []);
+  assert.deepEqual(fourWay({ from: 'S', playerFirst: 3 }), [], 'the player was first');
+});
+
+test('4-way stop: cars that stop together let the one on the right go first', () => {
+  const traffic = new Traffic(net, random(1));
+  const node = net.node.stateline;
+  const stop = traffic.stops.get(node);
+  const at = (arm, arrived) => ({ arrived, path: { end: { arm } } });
+  stop.player = { arm: 'W', arrived: 10, eta: 99 };
+  for (const [arm, arrived, first] of [['S', 10.3, true], ['N', 9.8, false], ['N', 9.2, true], ['S', 10.9, false]]) {
+    stop.queue = [at(arm, arrived)];
+    assert.equal(!!traffic.ahead(node), first, `${arm} at ${arrived}`);
+  }
 });

@@ -6,8 +6,10 @@ const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
 const TIP_MS = 8000;
 const TIP_KEY = 'rotate-tip-dismissed';
+const FPS_KEY = 'show-frame-rate';
 // Storage can be switched off, in private windows for instance
 const remember = (key) => { try { localStorage.setItem(key, '1'); } catch { /* it will show again */ } };
+const forget = (key) => { try { localStorage.removeItem(key); } catch { /* nothing was kept */ } };
 const remembered = (key) => { try { return localStorage.getItem(key) !== null; } catch { return false; } };
 const PER_SECOND = ['speeding', 'school']; // charged every second, shown as one entry
 
@@ -21,7 +23,7 @@ const ICONS = {
 };
 const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
 const CONTROLS = [
-  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['H', 'lights and wipers'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['Esc', 'menu'],
+  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'check blind spots'], ['H', 'lights and wipers'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
 function distance(feet) {
@@ -89,6 +91,8 @@ class TouchControls {
     this.lever = new ThrottleLever();
     this.boxes = {}; // where each control was at the last touch
     this.fingers = new Map(); // pointerId -> 'wheel' | 'gas' | 'brake'
+    this.shifter = pad.querySelector('[data-command="gear"]');
+    this.setGear('D');
 
     pad.addEventListener('pointerdown', (e) => {
       const target = e.target.closest('[data-control], [data-command]');
@@ -147,6 +151,21 @@ class TouchControls {
   /** The control moved under the finger, as when the phone is turned: carry on from here without a jump. */
   regrip(control) { (control === 'wheel' ? this.wheel : this.lever).last = null; }
 
+  /** 'D' or 'R': which way the throttle lever drives. */
+  setGear(gear) {
+    if (gear !== this.gear) this.lever.value = 0; // a thumb still on the lever must push again
+    this.gear = gear;
+    this.shifter.dataset.gear = gear;
+    this.shifter.setAttribute('aria-label', gear === 'D' ? 'Gear: Drive. Tap for Reverse' : 'Gear: Reverse. Tap for Drive');
+    this.draw();
+  }
+
+  /** Change over, or shake the button when the car is still rolling. */
+  shift(allowed) {
+    if (allowed) this.setGear(this.gear === 'D' ? 'R' : 'D');
+    else this.shifter.animate?.([0, -4, 4, -3, 0].map((x) => ({ transform: `translateX(${x}px)` })), 220);
+  }
+
   /** Everything let go and centered at once: the drive is over or the page lost focus. */
   release() {
     this.fingers.clear();
@@ -160,8 +179,12 @@ class TouchControls {
   apply(input, dt) {
     if (this.wheel.angle && !this.wheel.held) { this.wheel.step(dt); this.draw(); }
     if (!input.steer && (this.wheel.angle || this.wheel.held)) { input.steer = this.wheel.steer; input.wheel = true; }
+    const keyed = input.gas || input.brake;
+    const braking = [...this.fingers.values()].includes('brake');
     if (!input.gas && this.lever.value) { input.gas = this.lever.value; input.lever = true; }
-    if ([...this.fingers.values()].includes('brake')) input.brake = 1;
+    if (braking) input.brake = 1;
+    // The lever goes the way the gear says, and the brake never backs the car up.
+    if (!keyed && (this.gear === 'R' || this.lever.value || braking)) input.gear = this.gear;
   }
 
   draw() {
@@ -180,7 +203,7 @@ class TouchControls {
 export class UI {
   constructor({ net, scenarios, onStart, onMenu, onCommand }) {
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'lights', 'touch', 'tip', 'tip-close', 'cluster',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'again', 'to-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -188,6 +211,15 @@ export class UI {
     this.el['to-menu'].addEventListener('click', onMenu);
     this.el.lights.addEventListener('click', () => { onCommand('lights'); this.el.lights.blur(); }); // keep the keyboard for driving
     this.touch = new TouchControls(this.el.touch, onCommand);
+    this.el.glances.addEventListener('pointerdown', (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      e.preventDefault(); // keep the keyboard for driving
+      onCommand(button.dataset.look);
+    });
+    this.frames = { count: 0, since: 0 };
+    this.el['show-fps'].addEventListener('change', () => this.toggleFps(this.el['show-fps'].checked));
+    if (remembered(FPS_KEY)) this.toggleFps(true);
     this.el['tip-close'].addEventListener('click', () => { this.el.tip.hidden = true; remember(TIP_KEY); });
     this.buildMenu(net, scenarios, onStart);
   }
@@ -196,6 +228,30 @@ export class UI {
   get strip() {
     if (!document.body.classList.contains('touch') || !matchMedia('(orientation: landscape)').matches) return 0;
     return this.el.cluster.getBoundingClientRect().bottom + 6;
+  }
+
+  /** Width in px left for a mirror between the toasts and the same space on the other side. */
+  get mirrorRoom() { return Math.max(70, 2 * this.el.feedback.getBoundingClientRect().left - innerWidth - 132); }
+
+  /** The mirror's width and the height of its middle, in px; the glance buttons stand on either side. */
+  placeGlances(width, middle) {
+    this.el.glances.style.setProperty('--mirror', `${Math.round(width)}px`);
+    this.el.glances.style.setProperty('--middle', `${Math.round(middle)}px`);
+  }
+
+  toggleFps(on = this.el.fps.hidden) {
+    this.el.fps.hidden = !on;
+    this.el['show-fps'].checked = on;
+    if (on) remember(FPS_KEY); else forget(FPS_KEY);
+  }
+
+  /** Average over half a second. */
+  countFrame(now) {
+    const f = this.frames;
+    f.count++;
+    if (now - f.since < 500) return;
+    if (!this.el.fps.hidden) this.el.fps.textContent = `${Math.round((f.count * 1000) / (now - f.since))} FPS`;
+    this.frames = { count: 0, since: now };
   }
 
   /** Suggest turning the phone; the stylesheet shows it only on a phone held upright. */
@@ -329,7 +385,7 @@ export class UI {
   }
 
   deduction({ kind, points, message, score, failed }) {
-    const critical = ['red', 'paddle', 'wrongway'].includes(kind);
+    const critical = ['red', 'paddle', 'wrongway', 'rail'].includes(kind);
     if (critical) this.critical = true;
     this.setScore(score, failed);
     let toast = this.toasts.get(kind);
@@ -376,7 +432,7 @@ export class UI {
     ].map(([k, v]) => [['dt', k], ['dd', v]]), 'div');
 
     const lost = (kind) => exam.log.filter((e) => e.kind === kind).reduce((sum, e) => sum + e.points, 0);
-    const { stops, lights, turns, lanes, trucks, deer, storms, flaggers, walkers, redTurns, schools, vans, parking } = exam.tally;
+    const { stops, lights, turns, lanes, trucks, deer, storms, flaggers, walkers, redTurns, schools, vans, parking, looks, fourWays, trains, arrows, curves } = exam.tally;
     const count = (kind) => exam.log.filter((e) => e.kind === kind).length;
     const over = exam.log.filter((e) => e.kind === 'speeding').length; // one entry per second
     const of = ({ done, right }, what) => (done ? `${right} of ${done} ${what}` : 'Not tested on this drive');
@@ -386,9 +442,14 @@ export class UI {
       ['Stop signs', of(stops, 'full stops'), lost('stop')],
       ['Traffic lights', of(lights, 'obeyed'), lost('red')],
       ['Turn signals', of(signals, 'signaled'), lost('signal')],
+      ['Blind spots', of(looks, 'checked'), lost('look')],
       ['Lane position', lost('lane') ? `Left the lane ${lost('lane') === POINTS.lane ? 'once' : `${lost('lane') / POINTS.lane} times`}` : 'Stayed in lane', lost('lane')],
       // Hazards are listed only where the drive had them.
       ...[
+        ['4-way stops', of(fourWays, 'turns waited for'), lost('turn'), fourWays.done],
+        ['Flashing arrows', of(arrows, 'yields made'), lost('arrow'), arrows.done],
+        ['Railroad crossing', of(trains, 'stops for a train'), lost('rail'), trains.done],
+        ['Sharp curves', of(curves, 'at a safe speed'), lost('curve'), curves.done],
         ['Log trucks', trucks.done ? of(trucks, 'passed properly') : 'Unsafe passing or following', lost('tailgate') + lost('pass'), trucks.done],
         ['Deer crossings', of(deer, 'handled in lane'), 0, deer.done],
         ['Rain', lost('weather') ? 'Lights late or speed too high' : 'Lights on, speed down', lost('weather'), storms.done],

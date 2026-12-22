@@ -28,7 +28,7 @@ const NODES = {
   delta: { at: [0, 0], control: 'stop' },
   pines: { at: [0, 750], control: 'stop' },
   stateline: { at: [650, 750], control: 'stop' },
-  town: { at: [1500, 900], control: 'stop' },
+  town: { at: [1500, 900], control: 'signal', leftOnFlash: true },
   interchange: { at: [1500, 1650], control: 'stop' },
   parkway: { at: [3000, 1200], control: 'signal' },
   mall: { at: [3000, 750], control: 'signal' },
@@ -65,6 +65,12 @@ const PASSING = [['us82', 1640, 2200], ['county-12', 200, 575]];
  * flagger's line. Two-lane roads share the other lane by turns; divided ones merge.
  */
 const WORK = [['pine-rd', 290], ['red-clay-rd', 250], ['interstate', 1500], ['us82', 430]];
+
+/** The railroad crosses the Delta highway on a straight east-west line. */
+const RAIL = { road: 'delta-hwy', s: 640, setback: 7.5, west: -470, east: 590 };
+
+/** Sharp bends with a yellow advisory sign: [road, radius below which a bend needs one, mph]. */
+const CURVES = ['interstate', 200, 35];
 
 const COUNTRY = { nodes: NODES, half: HALF, route: ROUTE };
 
@@ -154,12 +160,26 @@ function sampleCurve(v) {
   return { length, points };
 }
 
+/** Stretches of a road that curve more tightly than a radius: [{ from, to }]. */
+function bends({ points }, radius) {
+  const found = [];
+  let last = 0;
+  for (const { s, k } of points) {
+    if (Math.abs(k) > 1 / radius) {
+      if (k !== last) found.push({ from: s });
+      found.at(-1).to = s;
+    }
+    last = k;
+  }
+  return found;
+}
+
 export class RoadNetwork {
   /** map: { nodes, half, route, others, level }. A map with a level is flat (see city.js). */
   constructor(map = COUNTRY) {
     this.map = map;
-    this.nodes = Object.entries(map.nodes).map(([id, { at: [x, n], control }]) => ({
-      id, x, z: -n, control, half: map.half[control], h: map.level ?? naturalHeight(x, -n), arms: {},
+    this.nodes = Object.entries(map.nodes).map(([id, { at: [x, n], control, leftOnFlash = false }]) => ({
+      id, x, z: -n, control, leftOnFlash, half: map.half[control], h: map.level ?? naturalHeight(x, -n), arms: {},
     }));
     this.node = Object.fromEntries(this.nodes.map((n) => [n.id, n]));
     this.roads = [];
@@ -170,6 +190,7 @@ export class RoadNetwork {
     if (map === COUNTRY) this.finishCountry();
 
     this.gradeRoads();
+    if (this.rail) this.rail.h = this.sample(this.rail.road, this.rail.s).h;
     this.buildIndex();
     this.buildTerrain();
     this.lights = new TrafficLights(this);
@@ -212,6 +233,15 @@ export class RoadNetwork {
         go: 1, // direction whose paddle shows SLOW; 0 while the lane clears
       });
     });
+
+    const crossed = this.road[RAIL.road];
+    this.rail = crossed.rail = {
+      ...RAIL, id: 'rail', road: crossed, z: this.sample(crossed, RAIL.s).z,
+      line: RAIL.s - RAIL.setback, back: RAIL.s + RAIL.setback, // stop lines for each direction
+      active: false, // warning lights on: nobody may cross
+    };
+    const [winding, gentle, mph] = CURVES;
+    this.road[winding].curves = bends(this.road[winding], gentle).map((bend) => ({ ...bend, mph }));
   }
 
   addRoad({ id, type, from, to, start, end, via = [], limits, stub = false, ...extra }) {
@@ -364,6 +394,14 @@ export class RoadNetwork {
         { d: Math.max(Math.abs(x - node.x), Math.abs(z - node.z)) - node.half, h: node.h }));
     }
 
+    if (this.rail) { // a level bed for the track
+      for (let i = 0; i < nx; i++) {
+        const x = minX + i * GRID;
+        if (x < this.rail.west - GRID || x > this.rail.east + GRID) continue;
+        for (let j = 0; j < nz; j++) if (Math.abs(minZ + j * GRID - this.rail.z) < 12) ceiling[j * nx + i] = Math.min(ceiling[j * nx + i], this.rail.h - 0.5);
+      }
+    }
+
     const height = new Float32Array(nx * nz);
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
@@ -504,7 +542,7 @@ export class RoadNetwork {
     const toEnd = dir > 0 ? road.length - s : s;
     const end = road.ends[dir > 0 ? 1 : 0];
     const lane = this.laneAt(road, s, lat, dir);
-    const { work, school } = road;
+    const { work, school, rail, curves } = road;
     const wrongWay = !!road.oneWay && dir < 0;
     const control = wrongWay ? null : end?.node.control ?? null;
     const line = work && (dir > 0 ? work.line : work.back);
@@ -521,6 +559,8 @@ export class RoadNetwork {
       limit: this.limitAt(road, s),
       work: !!work && s > work.from && s < work.to,
       flagger: line ? { id: work.id, toLine: (line - s) * dir, paddle: work.go === dir ? 'slow' : 'stop' } : null,
+      rail: rail ? { id: rail.id, toLine: dir > 0 ? rail.line - s : s - rail.back, active: rail.active } : null,
+      curve: (dir > 0 && curves?.find((c) => s > c.from && s < c.to)) || null, // a bend with an advisory speed
       inbound: !!end && toEnd < road.length / 2, // heading towards the intersection ahead
       arm: `${road.id}:${dir > 0 ? 'end' : 'start'}`,
       control,
@@ -554,9 +594,12 @@ export class RoadNetwork {
 const TIMES = { left: { green: 8, yellow: 3 }, through: { green: 14, yellow: 4 } };
 const ALL_RED = 1.5;
 const WALK = 4; // s of WALK; the rest of the green flashes DON'T WALK
-const PHASES = [['NS', 'left'], ['NS', 'through'], ['EW', 'left'], ['EW', 'through']];
+const PHASES = [['NS', 'through'], ['NS', 'left'], ['EW', 'through'], ['EW', 'left']];
 
-/** Multi-phase signals. Protected left arrows are skipped when nobody waits in the bay. */
+/**
+ * Multi-phase signals. While a street has its green, its left arrow flashes yellow: turn when
+ * nobody is coming. The protected green arrow follows, if somebody is still waiting in the bay.
+ */
 export class TrafficLights {
   constructor(net) {
     this.nodes = net.nodes.filter((n) => n.control === 'signal');
@@ -564,7 +607,7 @@ export class TrafficLights {
   }
 
   reset() {
-    this.state = new Map(this.nodes.map((n, i) => [n, { phase: i % 2 ? 1 : 3, time: i * 3 }]));
+    this.state = new Map(this.nodes.map((n, i) => [n, { phase: i % 2 ? 0 : 2, time: i * 3 }]));
   }
 
   static axis(arm) { return arm === 'N' || arm === 'S' ? 'NS' : 'EW'; }
@@ -595,13 +638,20 @@ export class TrafficLights {
     return time < WALK ? 'walk' : time < TIMES.through.green ? 'clear' : 'stop';
   }
 
+  /** Does this approach have a left arrow? Roads with a turn bay do, and the lights in the Alabama town. */
+  static hasArrow(node, arm) { return node.leftOnFlash || !!node.arms[arm].road.bays; }
+
+  /** 'red', 'yellow' or 'green', and for a left arrow also 'flash'. */
   color(node, arm, move) {
-    // Only roads with a left-turn bay have a separate arrow.
-    if (move === 'left' && !node.arms[arm].road.bays) move = 'through';
+    const arrow = move === 'left' && TrafficLights.hasArrow(node, arm);
     const { phase, time } = this.state.get(node);
     const [axis, active] = PHASES[phase];
-    if (axis !== TrafficLights.axis(arm) || active !== move) return 'red';
-    if (time < TIMES[move].green) return 'green';
-    return time < TIMES[move].green + TIMES[move].yellow ? 'yellow' : 'red';
+    if (axis !== TrafficLights.axis(arm) || (active === 'left' && !arrow)) return 'red';
+    const { green, yellow } = TIMES[active];
+    if (time < green) return arrow && active === 'through' ? 'flash' : 'green';
+    return time < green + yellow ? 'yellow' : 'red';
   }
+
+  /** The dark or the lit half of a flash. */
+  blink(node) { return this.state.get(node).time % 1 < 0.5; }
 }

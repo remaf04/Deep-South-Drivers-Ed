@@ -17,6 +17,21 @@ const HEADWAY = 1.4; // s behind the car in front
 const STANDSTILL = 2.2; // m left between stopped cars
 const LANE_CHANGE_TIME = 2.8; // s
 const PLAYER_PATIENCE = 7; // s that a car waits for a hesitant player at a 4-way
+const TIE = 0.5; // s: two cars that stop this close together arrived at the same time
+const TURN_GAP = 8.5; // s of clear road an AI driver wants before a left turn across it
+const APPROACH = 260; // m from an intersection at which an oncoming car starts to matter
+const CUT_OFF = 2; // s: an oncoming car this close has to brake for whoever is in its way
+const CUT_OFF_GAP = 8; // m, the same for a car already inside a 4-way
+export const OPPOSITE = { N: 'S', S: 'N', E: 'W', W: 'E' };
+const RIGHT = { S: 'E', E: 'N', N: 'W', W: 'S' }; // arm on the right of a driver who comes in from the key
+
+/** 4-way stop: does a go before b? Each is { arrived, arm }. */
+function precedes(a, b) {
+  if (Math.abs(a.arrived - b.arrived) > TIE) return a.arrived < b.arrived;
+  if (RIGHT[b.arm] === a.arm) return true;
+  if (RIGHT[a.arm] === b.arm) return false;
+  return a.arrived < b.arrived;
+}
 
 export const KINDS = [
   { kind: 'sedan', length: 4.5, width: 1.8 },
@@ -50,6 +65,8 @@ export class Traffic {
     this.deer = []; // animals on or near the road
     this.peds = []; // people on foot (see city.js)
     this.closed = null; // a lane nobody may turn into for now
+    this.cutOff = null; // 'oncoming' or 'fourWay' in the step the player takes someone's turn
+    this.entry = null; // how the player came into the intersection they are in
     this.buildPaths();
     this.stops = new Map(net.nodes.filter((n) => n.control === 'stop').map((n) => [n, { queue: [], granted: null, player: null }]));
   }
@@ -94,7 +111,7 @@ export class Traffic {
         let target = null;
         if (move === 'right' && rightmost) target = out.lanes - 1;
         // Without a turn bay, AI drivers only turn left where nobody can come the other way.
-        const opposite = end.node.arms[{ N: 'S', S: 'N', E: 'W', W: 'E' }[end.arm]].road;
+        const opposite = end.node.arms[OPPOSITE[end.arm]].road;
         const freeLeft = lane === 0 && !road.bays && net.map.sealed && (road.oneWay || opposite.stub);
         if (move === 'left' && (signal ? lane === -1 || freeLeft : lane === 0)) target = 0;
         if (move === 'straight' && lane >= 0) {
@@ -177,6 +194,7 @@ export class Traffic {
   /** Fill the area round the player at the start of an exam. */
   populate(player) {
     this.cars = [];
+    this.entry = null;
     for (const stop of this.stops.values()) Object.assign(stop, { queue: [], granted: null, player: null });
     for (let i = 0; i < 80 && this.cars.length < this.target(player); i++) this.spawn(player, 60, SPAWN_MAX);
   }
@@ -269,6 +287,7 @@ export class Traffic {
     this.time += dt;
     this.indexCars();
     this.trackPlayerAtStops(player);
+    this.judgePlayer(player);
     for (const car of [...this.cars]) {
       car.prev = { x: car.x, y: car.y, z: car.z, heading: car.heading, pitch: car.pitch };
       const a = car.crashed ? -HARDEST : this.think(car, player);
@@ -338,6 +357,7 @@ export class Traffic {
     }
     if (path.road.vans) a = Math.min(a, this.passVan(car, player));
     if (path.road.work) a = Math.min(a, this.obeyFlagger(car), this.leaveClosedLane(car, player));
+    if (path.road.rail) a = Math.min(a, this.obeyCrossing(car));
     if (path.road.accel && path.dir > 0) a = Math.min(a, this.merge(car, player));
     if (path.end) a = Math.min(a, this.obeyIntersection(car, player));
     return a;
@@ -354,6 +374,8 @@ export class Traffic {
       if (d <= path.length) {
         const { k } = this.pose(path, d);
         v = Math.min(this.limit(path, d) * car.factor, k ? Math.sqrt(2.6 / Math.abs(k)) : 99);
+        const bend = path.dir > 0 && path.road.curves?.find((c) => d > c.from && d < c.to);
+        if (bend) v = Math.min(v, (bend.mph * car.factor) / MPH);
       } else if (car.plan?.link) v = car.plan.cap;
       else continue;
       const dist = Math.min(ahead, Math.max(0, path.length - car.d));
@@ -404,11 +426,23 @@ export class Traffic {
     const { path } = car;
     const { work } = path.road;
     const at = path.dir > 0 ? work.line : work.back === null ? null : path.length - work.back;
-    if (at === null || work.go === path.dir) { car.held = null; return Infinity; }
+    return this.holdAt(car, at, work, at !== null && work.go !== path.dir);
+  }
+
+  /** Wait behind the white line while the railroad lights flash. */
+  obeyCrossing(car) {
+    const { path } = car;
+    const { rail } = path.road;
+    return this.holdAt(car, path.dir > 0 ? rail.line : path.length - rail.back, rail, rail.active);
+  }
+
+  /** Stop at distance at along the lane while something is closed. */
+  holdAt(car, at, what, closed) {
+    if (!closed) { if (car.held === what) car.held = null; return Infinity; }
     const line = at - car.d - car.length / 2;
     // Decide once: anyone who has started to stop must not change their mind.
-    if (line < -0.5 || line > 130 || (car.held !== work && line < (car.v * car.v) / 6.4 - 0.5)) return Infinity;
-    car.held = work;
+    if (line < -0.5 || line > 130 || (car.held !== what && line < (car.v * car.v) / 6.4 - 0.5)) return Infinity;
+    car.held = what;
     if (car.v < 0.5 && line < 2.5) return -HARDEST;
     return this.follow(car, line + STANDSTILL - 0.9, 0);
   }
@@ -514,6 +548,8 @@ export class Traffic {
       const color = this.net.lights.color(node, arm, path.lane === -1 ? 'left' : 'through');
       if (color === 'red') return halt();
       if (color === 'yellow' && line > (car.v * car.v) / (2 * 3.2)) return halt();
+      const mustYield = path.lane === -1 && (color === 'flash' || color === 'yellow');
+      if (mustYield && line > -0.5 && (this.oncoming(node, arm, player) < TURN_GAP || this.crossTraffic(path, player))) return halt();
       if (color === 'green' && line < 12 && this.crossTraffic(path, player)) return halt();
       if (color === 'green' && line > -0.5 && ((this.closed && car.plan?.to === this.closed)
         || this.peds.some((p) => p.node === node && p.arm === arm && p.inRoad))) return halt();
@@ -526,7 +562,7 @@ export class Traffic {
       stop.queue.push(car);
     }
     if (car.arrived !== null && this.mayGo(car, node, stop, player)) {
-      stop.queue.shift();
+      stop.queue = stop.queue.filter((c) => c !== car);
       stop.granted = car;
       car.released = node;
       car.arrived = null;
@@ -555,7 +591,7 @@ export class Traffic {
   }
 
   mayGo(car, node, stop, player) {
-    if (stop.queue[0] !== car || this.time - car.arrived < 1) return false;
+    if (this.firstInLine(stop) !== car || this.time - car.arrived < 1) return false;
     if (stop.granted || this.cars.some((c) => c.path.link && c.path.node === node)) return false;
     if (!player) return true;
     if (player.place?.type === 'node' && player.place.node === node.id) return false;
@@ -563,8 +599,87 @@ export class Traffic {
     if (!p) return true;
     if (p.arrived === null) return p.eta > 2.2; // the player is not stopping
     if (player.speed > 0.4) return false; // already pulling out
-    // First to stop goes first, unless the player keeps everyone waiting.
-    return p.arrived > car.arrived || this.time - Math.max(p.arrived, stop.clearSince ?? 0) > PLAYER_PATIENCE;
+    // The player's turn comes in order too, unless they keep everyone waiting.
+    return !precedes(p, { arrived: car.arrived, arm: car.path.end.arm }) || this.time - Math.max(p.arrived, stop.clearSince ?? 0) > PLAYER_PATIENCE;
+  }
+
+  /** Whose turn it is among the AI cars that have stopped. */
+  firstInLine(stop) {
+    const turn = (c) => ({ arrived: c.arrived, arm: c.path.end.arm });
+    return stop.queue.reduce((best, c) => (best && !precedes(turn(c), turn(best)) ? best : c), null);
+  }
+
+  /** The car that goes before the player at a 4-way stop, or null when it is the player's turn. */
+  ahead(node) {
+    const stop = this.stops.get(node);
+    if (!stop) return null;
+    if (stop.granted) return stop.granted;
+    const first = this.firstInLine(stop);
+    const p = stop.player;
+    return first && (!p || p.arrived === null || precedes({ arrived: first.arrived, arm: first.path.end.arm }, p)) ? first : null;
+  }
+
+  /**
+   * Seconds until somebody with the right of way comes through from the arm opposite, where a
+   * left turn from arm would cross them. Infinity when nobody is coming.
+   */
+  oncoming(node, arm, player = null) {
+    const from = OPPOSITE[arm];
+    const color = this.net.lights.color(node, from, 'through');
+    const near = node.half - 10; // m from the edge of the box to where the paths meet
+    const eta = (dist, v) => (dist <= 0 ? 0 : v > 12 ? dist / v : (Math.sqrt(v * v + 2 * ACCEL * dist) - v) / ACCEL);
+    const held = (line, v) => color === 'red' || (color === 'yellow' && line > (v * v) / (2 * 3.2));
+    let soonest = Infinity;
+    for (const c of this.cars) {
+      const { path } = c;
+      if (path.link) {
+        if (path.node !== node || path.from.end?.arm !== from || path.move === 'left' || c.d - c.length / 2 > node.half + 6) continue;
+        soonest = Math.min(soonest, eta(near - c.d - c.length / 2, c.v));
+        continue;
+      }
+      if (path.end?.node !== node || path.end.arm !== from || path.lane < 0) continue;
+      const toEdge = path.length - c.d - c.length / 2;
+      if (toEdge > APPROACH || held(toEdge - this.net.stopSetback(node), c.v)) continue;
+      soonest = Math.min(soonest, eta(toEdge + near, c.v));
+    }
+    const p = player?.place;
+    if (p?.type === 'node' && p.node === node.id && this.entry?.arm === from) return 0;
+    if (p?.type === 'road' && p.inbound && p.lane !== -1) {
+      const end = this.net.road[p.road].ends[p.dir > 0 ? 1 : 0];
+      const toEdge = p.toStopLine + this.net.stopSetback(node) - CAR.front;
+      if (end.node === node && end.arm === from && toEdge < APPROACH && !held(p.toStopLine - CAR.front, player.speed)) soonest = Math.min(soonest, eta(toEdge + near, player.speed));
+    }
+    return soonest;
+  }
+
+  /** Has the player just taken the turn of someone who had to give way? Sets cutOff for one step. */
+  judgePlayer(player) {
+    this.cutOff = null;
+    const place = player?.place;
+    if (place?.type === 'road') {
+      this.entry = null;
+      if (!place.inbound || !place.control) return;
+      const { node, arm } = this.net.road[place.road].ends[place.dir > 0 ? 1 : 0];
+      const over = place.toStopLine - CAR.front < -0.4;
+      this.entry = { node, arm, heading: place.heading, road: this.net.road[place.road], first: over ? this.entryFirst ?? null : this.ahead(node), charged: false };
+      if (!over) this.entryFirst = this.entry.first;
+      return;
+    }
+    const e = this.entry;
+    if (place?.type !== 'node' || !e || e.charged || place.node !== e.node.id || player.speed < 0.5) return;
+    const lateral = (reach) => (place.dz + player.dz * reach) * e.heading.x - (place.dx + player.dx * reach) * e.heading.z;
+    if (e.node.control === 'signal') {
+      const { med, paved } = e.road;
+      const across = lateral(CAR.front) < -med - 0.4 && lateral(0) > -paved - 1;
+      if (across && this.oncoming(e.node, e.arm) < CUT_OFF) this.cutOff = 'oncoming';
+    } else if (e.first && this.cars.includes(e.first)) {
+      const { path } = e.first;
+      const waiting = !path.link && path.end?.node === e.node; // lost its turn altogether
+      const sideways = path.end?.arm !== OPPOSITE[e.arm];
+      const gap = path.link && path.node === e.node ? this.playerGap(e.first, player) : null;
+      if ((waiting && sideways) || (gap && gap.gap < CUT_OFF_GAP)) this.cutOff = 'fourWay';
+    }
+    if (this.cutOff) e.charged = true;
   }
 
   trackPlayerAtStops(player) {
@@ -577,9 +692,10 @@ export class Traffic {
       if (end?.node !== node) { stop.player = null; continue; }
       const bumper = place.toStopLine - CAR.front;
       const before = stop.player?.arrived ?? null;
-      const stopped = player.speed < 0.25 && bumper < 12;
+      const second = this.cars.some((c) => c.path.end === end && c.path.length - c.d < place.toStopLine);
+      const stopped = player.speed < 0.25 && bumper < 12 && !second; // not while queuing behind someone
       const speed = Math.max(player.speed, 0.1);
-      stop.player = { arrived: before ?? (stopped ? this.time : null), eta: speed > 4 ? Math.max(0, bumper) / speed : 99 };
+      stop.player = { arm: end.arm, arrived: before ?? (stopped ? this.time : null), eta: speed > 4 ? Math.max(0, bumper) / speed : 99 };
     }
   }
 

@@ -4,11 +4,15 @@ import { CAR } from './physics.js';
 export const START_SCORE = 100;
 export const PASS_SCORE = 70;
 
-export const POINTS = { speeding: 2, stop: 15, red: 25, signal: 5, lane: 5, collision: 50, workSpeeding: 4, tailgate: 10, pass: 15, weather: 10, paddle: 25, cone: 5, yield: 20, block: 10, rollRed: 15, signRed: 20, wrongWay: 25, school: 4, curb: 10, bumper: 10, park: 20 };
+export const POINTS = { speeding: 2, stop: 15, red: 25, signal: 5, lane: 5, collision: 50, workSpeeding: 4, tailgate: 10, pass: 15, weather: 10, paddle: 25, cone: 5, yield: 20, block: 10, rollRed: 15, signRed: 20, wrongWay: 25, school: 4, curb: 10, bumper: 10, park: 20, look: 5, turn: 10, rail: 25, arrow: 15, curve: 5 };
 const SPEED_TOLERANCE = 5; // mph over the limit before points are lost
 const STOP_ZONE = 12; // m: a full stop counts within this distance of the line
 const LINE_TOLERANCE = 0.4; // m of bumper overhang forgiven
 const FULL_STOP = 0.5; // mph, reads as 0 on the speedometer
+const PASS_GRACE = 5; // s per log truck passed when faster than the limit is allowed
+const PASS_EXTRA = 10; // mph over it for that long
+const CURVE_TOLERANCE = 5; // mph over the yellow sign
+const LOOK_MEMORY = 3; // s: how long a look over the shoulder counts
 const SIGNAL_MEMORY = 2; // s: a blinker that ended just before the line still counts
 const LANE_SETTLE = 0.3; // s in the new lane before it counts as a change
 const TURN_GRACE = 1.5; // s after an intersection to settle into a lane
@@ -46,7 +50,7 @@ export class Exam {
     this.topSpeed = 0;
     this.distance = 0; // m
     // What the driver was tested on, right or wrong
-    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers', 'walkers', 'redTurns', 'schools', 'vans', 'parking'].map((k) => [k, { done: 0, right: 0 }]));
+    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers', 'walkers', 'redTurns', 'schools', 'vans', 'parking', 'looks', 'fourWays', 'trains', 'arrows', 'curves'].map((k) => [k, { done: 0, right: 0 }]));
     this.speedingFor = 0;
     this.storm = null;
     this.deer = null;
@@ -54,6 +58,8 @@ export class Exam {
     this.school = null;
     this.van = null;
     this.lastSignal = { left: -Infinity, right: -Infinity };
+    this.lastLook = { left: -Infinity, right: -Infinity };
+    this.grace = { truck: null, left: 0 };
     this.clearApproach();
   }
 
@@ -64,6 +70,8 @@ export class Exam {
     this.lane = null;
     this.laneGrace = 0;
     this.flagger = null;
+    this.rail = null;
+    this.curve = null;
     this.wrongWay = { time: 0, charged: false };
     this.pass = null; // a log truck being overtaken
     this.following = { close: 0, clear: 0, charged: false };
@@ -72,6 +80,14 @@ export class Exam {
 
   recentlySignaled(side) {
     return this.time - this.lastSignal[side] <= SIGNAL_MEMORY;
+  }
+
+  /** A lane change needs a look over that shoulder first. */
+  checkLook(side) {
+    const looked = this.time - this.lastLook[side] <= LOOK_MEMORY;
+    this.count('looks', looked);
+    if (!looked) this.deduct('look', POINTS.look, 'Failed to check blind spot');
+    return looked;
   }
 
   count(item, right) {
@@ -100,10 +116,12 @@ export class Exam {
   }
 
   /**
-   * state: { mph, limit, signal: 'left'|'right'|null, place, where, headlights, rain, truck, deer, cone }
+   * state: { mph, limit, signal: 'left'|'right'|null, look: 'left'|'right'|null, place, where, headlights, rain, truck, deer, cone }
    * and, downtown, crosswalk, van and parking from CityHazards.report().
    * rain, truck, deer and cone come from Hazards.report(): rain and cone are booleans, deer an id while
    * animals are crossing, truck { id, gap, length, between } the nearest log truck ahead or alongside.
+   * cutOff names whose turn the driver has just taken, 'oncoming' or 'fourWay'; waiting is true at
+   * a 4-way stop while another car goes first.
    * place comes from RoadNetwork.locate():
    *   { type: 'road', arm, inbound, toStopLine, control, light, leftLight, lane, ... }
    *   | { type: 'node' } | null
@@ -114,10 +132,14 @@ export class Exam {
     this.topSpeed = Math.max(this.topSpeed, state.mph);
     this.distance += (state.mph / 2.236936) * dt;
     if (state.signal) this.lastSignal[state.signal] = this.time;
+    if (state.look) this.lastLook[state.look] = this.time;
     this.checkSpeed(dt, state);
     this.checkIntersection(state);
     this.checkLane(dt, state);
+    this.checkRightOfWay(state);
     this.checkFlagger(state);
+    this.checkRail(state);
+    this.checkCurve(state);
     this.checkTruck(dt, state);
     this.checkWeather(dt, state);
     this.checkDeer(state);
@@ -127,8 +149,8 @@ export class Exam {
     this.checkDeparture(dt, state);
   }
 
-  checkSpeed(dt, { mph, limit, place }) {
-    if (mph <= limit + SPEED_TOLERANCE) {
+  checkSpeed(dt, { mph, limit, place, truck, signal }) {
+    if (mph <= limit + SPEED_TOLERANCE || this.passingGrace(dt, { mph, limit, place, truck, signal })) {
       this.speedingFor = 0;
       return;
     }
@@ -142,6 +164,31 @@ export class Exam {
       const work = !!place?.work;
       this.deduct('speeding', work ? POINTS.workSpeeding : POINTS.speeding,
         `Speeding${work ? ' in a work zone' : ''}, ${Math.round(mph)} in a ${limit} zone`);
+    }
+  }
+
+  /** Getting past a log truck in a passing zone, blinker on: a few seconds a little over the limit. */
+  passingGrace(dt, { mph, limit, place, truck, signal }) {
+    const passing = truck && place?.roadway?.line === 'passing' && signal === 'left' && !place.work
+      && truck.gap < PASS_RANGE && truck.gap > -(truck.length + 2 * CAR.front);
+    if (!passing) return false;
+    if (this.grace.truck !== truck.id) this.grace = { truck: truck.id, left: PASS_GRACE };
+    if (mph > limit + PASS_EXTRA || this.grace.left <= 0) return false;
+    this.grace.left -= dt;
+    return true;
+  }
+
+  /** Taking somebody else's turn at a 4-way stop, or turning left across them on a flashing arrow. */
+  checkRightOfWay({ cutOff = null, waiting = false }) {
+    const c = this.crossing;
+    if (waiting && this.approach) this.approach.waited = true;
+    if (!cutOff || !c || c.cut) return;
+    if (cutOff === 'fourWay') {
+      c.cut = true;
+      this.deduct('turn', POINTS.turn, 'Failed to yield right-of-way at 4-way stop');
+    } else if (c.arrow === 'flash' || c.arrow === 'yellow') { // the steady yellow after it protects nobody either
+      c.cut = true;
+      this.deduct('arrow', POINTS.arrow, 'Failed to yield on flashing yellow arrow');
     }
   }
 
@@ -164,6 +211,8 @@ export class Exam {
         if (noTurn) this.deduct('redturn', POINTS.signRed, 'Turned right at a NO TURN ON RED sign');
         else if (red === 'rolled') this.deduct('redturn', POINTS.rollRed, 'Rolled a right turn on red without stopping');
       }
+      if (turn === 'left' && (arrow === 'flash' || this.crossing.cut)) this.count('arrows', !this.crossing.cut);
+      if (this.crossing.waited || (this.crossing.cut && !arrow)) this.count('fourWays', !this.crossing.cut);
       if (turn === 'left' || turn === 'right') this.count('turns', signalled[turn]);
       if ((turn === 'left' || turn === 'right') && !signalled[turn]) {
         this.deduct('signal', POINTS.signal, `Turned ${turn} without signaling`);
@@ -204,6 +253,8 @@ export class Exam {
       red: null,
       noTurn: !!place.noTurnOnRed,
       rightmost: !!place.rightmost,
+      waited: !!a.waited, // for another car's turn at a 4-way stop
+      cut: false,
     };
     if (place.control === 'signal') {
       if (place.light !== 'red') return;
@@ -257,6 +308,30 @@ export class Exam {
     if (sign.paddle === 'stop') this.deduct('paddle', POINTS.paddle, 'Ran the flagger\'s STOP paddle');
   }
 
+  /** Over the white line with the railroad lights flashing, whether or not the car stopped first. */
+  checkRail({ place }) {
+    const sign = place?.type === 'road' ? place.rail : null;
+    if (!sign) { this.rail = null; return; }
+    const bumper = sign.toLine - CAR.front;
+    if (bumper > -LINE_TOLERANCE) { this.rail = { flashed: sign.active || !!this.rail?.flashed }; return; }
+    if (!this.rail) return;
+    const { flashed } = this.rail;
+    this.rail = null;
+    if (flashed) this.count('trains', !sign.active);
+    if (sign.active) this.deduct('rail', POINTS.rail, 'Failed to stop at the railroad crossing');
+  }
+
+  /** The yellow sign's speed, once per bend. */
+  checkCurve({ mph, place }) {
+    const bend = place?.type === 'road' ? place.curve : null;
+    if (bend !== this.curve?.bend && this.curve) this.count('curves', !this.curve.fast);
+    if (!bend) { this.curve = null; return; }
+    if (bend !== this.curve?.bend) this.curve = { bend, fast: false };
+    if (this.curve.fast || mph <= bend.mph + CURVE_TOLERANCE) return;
+    this.curve.fast = true;
+    this.deduct('curve', POINTS.curve, `Unsafe curve speed, ${Math.round(mph)} on a ${bend.mph} mph bend`);
+  }
+
   /** Log trucks: keep a 3-second gap, and overtake only over a broken line with a signal. */
   checkTruck(dt, { mph, place, truck }) {
     if (place?.type !== 'road' || !truck) { this.pass = null; return; }
@@ -280,6 +355,7 @@ export class Exam {
       if (!this.pass) {
         const signaled = this.recentlySignaled('left');
         this.pass = { clean: signaled, illegal: false };
+        if (!this.checkLook('left')) this.pass.clean = false;
         this.count('lanes', signaled);
         if (!signaled) this.deduct('signal', POINTS.signal, 'Passed without signaling');
         this.onLaneChange('left', place);
@@ -410,6 +486,7 @@ export class Exam {
     this.lane = { key, index: place.lane, settling: 0 };
     this.count('lanes', this.recentlySignaled(side));
     if (!this.recentlySignaled(side)) this.deduct('signal', POINTS.signal, 'Failed to signal lane change');
+    this.checkLook(side);
     this.onLaneChange(side, place);
   }
 }

@@ -1,6 +1,7 @@
-// Draws the moving parts of the hazards: rain, storm clouds, deer, flaggers and cones.
+// Draws the moving parts of the hazards: rain, storm clouds, deer, flaggers, cones and the railroad.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CrossingView } from './railroad.js';
 
 const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -183,6 +184,7 @@ class WorkView {
       paddle.add(new THREE.Mesh(pole, lambert('#d8d8d8')), a, b);
       paddle.position.set(0.42, 0, 0.3);
       group.add(body, paddle);
+      group.userData.still = { x: at.x, z: at.z, r: 2 };
       scene.add(group);
       return [{ zone, dir, paddle, angle: Math.PI }];
     }));
@@ -193,11 +195,20 @@ class WorkView {
       [new THREE.CylinderGeometry(0.085, 0.12, 0.2, 12).translate(0, 0.38, 0), '#f6f6f2'],
       [new THREE.CylinderGeometry(0.035, 0.085, 0.24, 12).translate(0, 0.6, 0), '#ff6a13'],
     ]);
+    // One instanced mesh for each work zone, so that far ones are not drawn
+    const orange = lambert('#ffffff', { vertexColors: true, emissive: '#3a1400' });
+    this.rows = net.workZones.map((zone) => {
+      const own = cones.filter((c) => c.zone === zone.id);
+      const mesh = new THREE.InstancedMesh(cone, orange, own.length);
+      const middle = net.sample(zone.road, (zone.taper + zone.end) / 2);
+      const r = (zone.end - zone.taper) / 2 + 12;
+      mesh.castShadow = true;
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(middle.x, middle.h, middle.z), r); // with room for flying cones
+      mesh.userData.still = { x: middle.x, z: middle.z, r };
+      scene.add(mesh);
+      return { mesh, cones: own };
+    });
     this.cones = cones;
-    this.coneMesh = new THREE.InstancedMesh(cone, lambert('#ffffff', { vertexColors: true, emissive: '#3a1400' }), cones.length);
-    this.coneMesh.castShadow = true;
-    this.coneMesh.frustumCulled = false; // spread over the whole route, and cheap
-    scene.add(this.coneMesh);
     this.matrix = new THREE.Matrix4();
     this.turn = new THREE.Euler();
     this.moving = true;
@@ -212,11 +223,13 @@ class WorkView {
     const moving = this.cones.some((c) => c.hit);
     if (!moving && !this.moving) return;
     this.moving = moving; // one last pass after a reset stands them all up again
-    this.cones.forEach((c, i) => {
-      this.matrix.makeRotationFromEuler(this.turn.set(c.tilt, 0, 0)).setPosition(c.x, c.y, c.z);
-      this.coneMesh.setMatrixAt(i, this.matrix);
-    });
-    this.coneMesh.instanceMatrix.needsUpdate = true;
+    for (const { mesh, cones } of this.rows) {
+      cones.forEach((c, i) => {
+        this.matrix.makeRotationFromEuler(this.turn.set(c.tilt, 0, 0)).setPosition(c.x, c.y, c.z);
+        mesh.setMatrixAt(i, this.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 }
 
@@ -233,6 +246,7 @@ export class Effects {
     this.rain = buildRain(scene);
     this.deer = new DeerView(scene);
     this.work = new WorkView(scene, net, hazards.cones);
+    this.crossing = new CrossingView(scene, net);
   }
 
   /** velocity: the car's, as a THREE.Vector3; dt is 0 while paused. */
@@ -240,5 +254,6 @@ export class Effects {
     this.rain(this.hazards.weather.rain, dt, velocity);
     this.deer.update(this.hazards, alpha, dt);
     this.work.update(dt || 1);
+    this.crossing.update(this.hazards, alpha, dt);
   }
 }

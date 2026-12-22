@@ -27,6 +27,23 @@ test('the wheel turns with the finger, up to a full turn each way', () => {
   assert.equal(w.steer, -1);
 });
 
+test('in R the lever backs up smoothly and the brake only brakes', () => {
+  const car = new Vehicle();
+  const run = (input, s) => { for (let i = 0; i < s * 60; i++) car.step({ gas: 0, brake: 0, steer: 0, ...input }); };
+  run({}, 0.5);
+  run({ gas: 0.3, lever: true, gear: 'R' }, 8);
+  assert.ok(car.speed < -0.8 && car.speed > -1.6, `a little lever creeps: ${car.speed}`);
+  run({ gas: 1, lever: true, gear: 'R' }, 6);
+  assert.ok(car.speed < -4 && car.speed > -5.3, `full lever: ${car.speed}`);
+  run({ brake: 1, gear: 'R' }, 3);
+  assert.ok(Math.abs(car.speed) < 0.05);
+  run({ gear: 'D' }, 0.2);
+  run({ brake: 1, gear: 'D' }, 3);
+  assert.ok(Math.abs(car.speed) < 0.05, 'the brake does not select reverse');
+  run({ gas: 0.5, lever: true, gear: 'D' }, 3);
+  assert.ok(car.speed > 2);
+});
+
 test('crossing the hub does not spin the wheel, and letting go centers it', () => {
   const w = new SteeringWheel();
   for (let x = -0.4; x <= 0.4; x += 0.02) w.drag(x, 0.01);

@@ -172,6 +172,8 @@ export class CityHazards {
   }
 
   /** What the examiner needs to know this step. */
+  noise() { return {}; } // no railroad downtown
+
   report() {
     return { crosswalk: this.event, van: this.van?.id ?? null, parking: this.parking };
   }

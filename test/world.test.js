@@ -19,7 +19,7 @@ const { solids } = buildWorld(new THREE.Scene(), net);
 
 test('every kind of obstacle is solid', () => {
   const kinds = new Set(solids.map((s) => s.what));
-  for (const what of ['a tree', 'a sign', 'a traffic light pole', 'a barricade', 'a building', 'the water tower', 'construction equipment', 'the flagger']) assert.ok(kinds.has(what), what);
+  for (const what of ['a tree', 'a sign', 'a traffic light pole', 'a barricade', 'a building', 'the water tower', 'construction equipment', 'the flagger', 'a utility pole', 'a crossing signal']) assert.ok(kinds.has(what), what);
 });
 
 test('nothing solid stands on the pavement', () => {

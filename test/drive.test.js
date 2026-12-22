@@ -1,7 +1,7 @@
 // Drives the real car physics around the real road network, with no browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vehicle, TurnSignals, STEP } from '../src/physics.js';
+import { Vehicle, TurnSignals, Glance, STEP } from '../src/physics.js';
 import { Exam, turnDirection } from '../src/rules.js';
 
 function straightLine(targetMph) {
@@ -111,10 +111,11 @@ test('traffic lights', () => {
 });
 
 test('lane changes need the matching blinker, and brushing the line is not a change', () => {
-  const change = (signal, seconds = 1) => {
+  const change = (signal, seconds = 1, { look = 'left', ago = 0 } = {}) => {
     const exam = new Exam();
-    const run = (lane, s, sig) => { for (let i = 0; i < s * 60; i++) exam.update(STEP, { mph: 45, limit: 45, signal: sig, place: { type: 'road', road: 'a', dir: 1, arm: 'a', inbound: false, lane } }); };
-    run(1, 1, signal);
+    const run = (lane, s, sig, side = null) => { for (let i = 0; i < s * 60; i++) exam.update(STEP, { mph: 45, limit: 45, signal: sig, look: side, place: { type: 'road', road: 'a', dir: 1, arm: 'a', inbound: false, lane } }); };
+    run(1, 1, signal, look);
+    run(1, ago, signal);
     run(0, seconds, signal);
     return exam.log.map((e) => e.message);
   };
@@ -122,6 +123,37 @@ test('lane changes need the matching blinker, and brushing the line is not a cha
   assert.deepEqual(change('right'), ['Failed to signal lane change']);
   assert.deepEqual(change(null), ['Failed to signal lane change']);
   assert.deepEqual(change(null, 0.2), []);
+  const blind = ['Failed to check blind spot'];
+  assert.deepEqual(change('left', 1, { look: null }), blind);
+  assert.deepEqual(change('left', 1, { look: 'right' }), blind, 'the wrong shoulder');
+  assert.deepEqual(change('left', 1, { ago: 2.5 }), []);
+  assert.deepEqual(change('left', 1, { ago: 3.5 }), blind, 'too long ago');
+});
+
+test('a glance swings the view 45 degrees and is over in 0.8 seconds', () => {
+  const g = new Glance();
+  g.start('left');
+  let widest = 0, t = 0;
+  while (g.side) { g.update(STEP); t += STEP; widest = Math.max(widest, g.angle); }
+  assert.ok(Math.abs(widest - Math.PI / 4) < 1e-6 && Math.abs(t - 0.8) < 0.03, `${widest} for ${t} s`);
+  g.start('right');
+  for (let i = 0; i < 24; i++) g.update(STEP);
+  assert.ok(g.angle < -0.7);
+});
+
+test('passing a log truck allows 10 over for 5 seconds, with the left blinker on', () => {
+  const lost = (mph, seconds, { signal = 'left', line = 'passing', truck = { id: 1, gap: 20, length: 12 } } = {}) => {
+    const exam = new Exam();
+    const place = { type: 'road', road: 'a', dir: 1, arm: 'a', inbound: false, lane: null, lateral: 1.85, roadway: { left: -4.8, right: 4.8, line } };
+    for (let i = 0; i < seconds * 60; i++) exam.update(STEP, { mph, limit: 55, signal, place, truck });
+    return exam.log.filter((e) => e.kind === 'speeding').length;
+  };
+  assert.equal(lost(64.9, 5.5), 0);
+  assert.equal(lost(64.9, 8.1), 3, 'then every second counts');
+  assert.equal(lost(66, 2.1), 2, 'more than 10 over');
+  assert.equal(lost(64.9, 2.1, { signal: null }), 2);
+  assert.equal(lost(64.9, 2.1, { line: 'yellow' }), 2);
+  assert.equal(lost(64.9, 2.1, { truck: null }), 2);
 });
 
 test('the stalk cancels after a turn and after a lane change', () => {

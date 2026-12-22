@@ -22,6 +22,7 @@ const LEVER_TOP = 40; // m/s (90 mph) where the engine runs out at full lever; l
 const LEVER_FADE = 4; // m/s over which the pull fades as it gets there
 const REVERSE_FORCE = 3000;
 const REVERSE_MAX = 5; // m/s
+const REVERSE_FADE = 0.8; // m/s over which the pull fades near the lever's speed
 const BRAKE_G = 0.75; // firm stop on dry asphalt: about 90 ft from 45 mph
 const MAX_STEER = 0.52; // rad at the front wheels
 const TIRE_GRIP = 1.25; // friction coefficient of a tire on dry asphalt
@@ -211,7 +212,8 @@ export class Vehicle {
   /**
    * Advance one fixed step. input: { gas, brake: 0..1, steer: -1 (left)..1 (right) }
    * The touch controls add two flags: lever (gas comes from the throttle lever, so each
-   * position settles at its own speed) and wheel (the front wheels follow the wheel at once).
+   * position settles at its own speed) and wheel (the front wheels follow the wheel at once),
+   * and gear, 'D' or 'R': the lever then drives that way and the brake only ever brakes.
    */
   step(input) {
     this.prevPosition.copy(this.body.position);
@@ -223,15 +225,17 @@ export class Vehicle {
     // The S key brakes; from a full stop, a fresh press selects reverse. Holding
     // the brake at a stop sign therefore never rolls the car backwards.
     const brakeDown = input.brake > 0;
-    if (brakeDown && !this.brakeWasDown && speed < STOPPED && !input.gas) this.reversing = true;
-    if (input.gas || !brakeDown) {
+    const backwards = input.gear === 'R';
+    if (input.gear) this.reversing = backwards;
+    else if (brakeDown && !this.brakeWasDown && speed < STOPPED && !input.gas) this.reversing = true;
+    if (!backwards && (input.gas || !brakeDown)) {
       if (input.gas || speed < STOPPED) this.reversing = false;
     }
     this.brakeWasDown = brakeDown;
 
-    // Gas while rolling backwards is treated as braking until the car stops.
-    const gasBrakes = input.gas > 0 && v < -0.5;
-    const wantBrake = this.reversing ? 0 : Math.max(input.brake, gasBrakes ? 1 : 0);
+    // Gas while rolling the other way is treated as braking until the car stops.
+    const gasBrakes = input.gas > 0 && (backwards ? v > 0.5 : v < -0.5);
+    const wantBrake = this.reversing && !backwards ? 0 : Math.max(input.brake, gasBrakes ? 1 : 0);
     const wantGas = gasBrakes || wantBrake ? 0 : input.gas;
     this.throttle = approach(this.throttle, wantGas, STEP * (wantGas > this.throttle ? 2.5 : 6));
     this.brake = approach(this.brake, wantBrake, STEP * (wantBrake > this.brake ? 3.5 : 8));
@@ -239,7 +243,8 @@ export class Vehicle {
     if (wantGas) this.partThrottle = !!input.lever;
 
     let force = 0;
-    if (this.reversing) force = brakeDown && v > -REVERSE_MAX ? -REVERSE_FORCE : 0;
+    if (backwards) force = -REVERSE_FORCE * this.throttle * clamp((this.throttle * REVERSE_MAX + v) / REVERSE_FADE, 0, 1);
+    else if (this.reversing) force = brakeDown && v > -REVERSE_MAX ? -REVERSE_FORCE : 0;
     else force = this.throttle * Math.min(MAX_ENGINE_FORCE * this.grip, ENGINE_POWER / Math.max(speed, 1));
     if (this.partThrottle && !this.reversing) force *= clamp((this.throttle * LEVER_TOP - v) / LEVER_FADE, 0, 1);
     // Front-wheel drive
@@ -285,6 +290,32 @@ export class Vehicle {
   }
 
   get braking() { return this.brake > 0.05; }
+}
+
+const GLANCE_TIME = 0.8; // s from looking away to eyes front again
+const GLANCE_TURN = Math.PI / 4;
+
+/** A look over the shoulder: the view swings 45 degrees to one side and back. */
+export class Glance {
+  constructor() { this.reset(); }
+
+  reset() { this.side = null; this.time = 0; }
+
+  start(side) { Object.assign(this, { side, time: 0 }); }
+
+  update(dt) {
+    if (!this.side) return;
+    this.time += dt;
+    if (this.time >= GLANCE_TIME) this.reset();
+  }
+
+  /** Radians to turn the view, positive to the left. */
+  get angle() {
+    if (!this.side) return 0;
+    const edge = Math.min(this.time, GLANCE_TIME - this.time) / 0.22; // out and back in 0.22 s each
+    const t = Math.min(1, Math.max(0, edge));
+    return (this.side === 'left' ? 1 : -1) * GLANCE_TURN * t * t * (3 - 2 * t);
+  }
 }
 
 /** Turn-signal stalk with a relay clock and automatic cancelling. */

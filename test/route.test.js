@@ -68,7 +68,7 @@ function random(seed) {
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-function drive(scenario, { obeyLights = true, blink = true, seed = null, lights = true, wetCare = true, flaggers = true, watchDeer = true, gap = 3.5, pass = null, until = null } = {}) {
+function drive(scenario, { obeyLights = true, blink = true, seed = null, lights = true, wetCare = true, flaggers = true, look = true, rail = true, yields = true, curves = true, turns = true, watchDeer = true, crash = false, gap = 4, pass = null, until = null } = {}) {
   const line = buildLine(scenario);
   const trip = new Trip(net, scenario);
   const car = new Vehicle(net.height);
@@ -105,7 +105,7 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
     const brakeTo = (mph, dist) => Math.sqrt((mph / MPH) ** 2 + 2 * 2.2 * Math.max(0, dist)) * MPH;
     for (let j = i, d = 0; j < line.length && d < 160; j++) {
       const p = line[j];
-      const cap = p.road ? Math.min(net.limitAt(p.road, p.s) - (raining && wetCare ? 11.5 : 1), p.k ? Math.sqrt(3 / Math.abs(p.k)) * MPH : 99) : p.turn === 'straight' ? 40 : 12;
+      const cap = p.road ? Math.min(net.limitAt(p.road, p.s) - (raining && wetCare ? 11.5 : 1), p.k ? Math.sqrt(3 / Math.abs(p.k)) * MPH : 99, curves && p.road.curves?.some((c) => p.s > c.from - 5 && p.s < c.to) ? 36 : 99) : p.turn === 'straight' ? 40 : 12;
       want = Math.min(want, brakeTo(cap, d));
       if (j + 1 < line.length) d += Math.hypot(line[j + 1].x - p.x, line[j + 1].z - p.z);
     }
@@ -116,8 +116,11 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
         if (gap < 0.3) want = 0;
         const node = net.road[place.road].ends[1].node;
         const busy = traffic?.cars.some((c) => Math.max(Math.abs(c.x - node.x), Math.abs(c.z - node.z)) < node.half + 1 && (c.path.link || c.released));
-        if (car.mph < 0.3 && gap < 2 && !busy) released = place.arm;
-      } else if (obeyLights && gap > -1 && (place.light === 'red' || (place.light === 'yellow' && gap > car.speed ** 2 / 8))) {
+        if (car.mph < 0.3 && gap < 2 && (!turns || (!busy && !traffic.ahead(node)))) released = place.arm;
+      } else if (yields && here.blink === 'left' && ['flash', 'yellow'].includes(place.leftLight) && gap > -1 && gap < 30
+        && traffic.oncoming(net.road[place.road].ends[1].node, net.road[place.road].ends[1].arm) < 11) {
+        want = gap < 0.3 ? 0 : Math.min(want, brakeTo(0, gap));
+      } else if (obeyLights && gap > -1 && (place.light === 'red' || (place.light === 'yellow' && (gap > car.speed ** 2 / (here.blink ? 12 : 8) || car.mph < 1)))) {
         want = Math.min(want, brakeTo(0, gap));
         if (gap < 0.3) want = 0;
       }
@@ -130,6 +133,10 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
       want = Math.min(want, brakeTo(0, line));
       if (line < 0.3) want = 0;
     }
+    if (rail && place?.rail?.active && place.rail.toLine > 0) {
+      const line = place.rail.toLine - CAR.front - 1;
+      want = line < 0.3 ? 0 : Math.min(want, brakeTo(0, line));
+    }
     if (hazards.crossing && watchDeer) {
       const ahead = hazards.crossing.s - trip.s - CAR.front - 6;
       if (ahead > -4) want = Math.min(want, ahead < 1 ? 0 : brakeTo(0, ahead));
@@ -141,7 +148,7 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
     out = clamp(out + (passing ? STEP / 2.2 : -STEP / 2.2), 0, 1);
     if (truck && truck.gap > 0 && !passing) want = Math.min(want, Math.max(0, 37 + (truck.gap - Math.max(8, car.speed * gap)) * 0.5));
     if (passing) want = 59;
-    if (passing) here.blink = pass.blink ? 'left' : null;
+    if (passing) Object.assign(here, { blink: pass.blink ? 'left' : null, look: 'left' });
 
     // Keep a safe distance from anyone on the line ahead
     if (!passing) {
@@ -163,12 +170,12 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
     const err = want - car.mph;
     car.step({ gas: err > 0 ? clamp(err / 3, 0, 1) : 0, brake: want === 0 ? 0.6 : err < -0.5 ? clamp(-err / 5, 0, 1) : 0, steer: clamp(angle / lock, -1, 1) });
     traffic.update(STEP, { x, z, dx: f.x, dz: f.z, speed: car.speed, place });
-    car.syncTraffic([...traffic.cars, ...hazards.deer]);
-    if (watchDeer) assert.equal(hit, null, 'collision');
+    car.syncTraffic([...traffic.cars, ...hazards.movers]);
+    if (watchDeer && !crash) assert.equal(hit, null, 'collision');
     const b = car.body.position;
     const now = net.locate(b.x, b.z, car.forward);
     trip.update(now);
-    exam.update(STEP, { mph: car.mph, limit: now?.limit ?? 45, signal: blink ? here.blink : null, place: now, headlights: lights && raining, ...hazards.report() });
+    exam.update(STEP, { mph: car.mph, limit: now?.limit ?? 45, signal: blink ? here.blink : null, look: look ? here.look ?? here.blink : null, place: now, headlights: lights && raining, ...hazards.report() });
     if (now?.road) states.add(now.road);
     if (trip.offRoute) throw new Error(`left the route on ${now.road}`);
   }
@@ -176,6 +183,9 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
   assert.ok(trip.finished, `${scenario.id} did not finish; stuck on ${trip.road.id} at ${trip.s.toFixed(0)} m`);
   return { exam, tally: exam.tally, worst, t, top, met, roads: states.size };
 }
+
+const state = (id) => scenarios.find((s) => s.id === id);
+const messages = (r) => r.exam.log.map((e) => `${e.points} ${e.message}`);
 
 for (const scenario of scenarios) {
   test(`${scenario.name}: a careful driver finishes with 100 points`, (ctx) => {
@@ -189,6 +199,55 @@ for (const scenario of scenarios) {
 test('Tennessee without a blinker: the merge and both lane changes cost 5 each', () => {
   const r = drive(scenarios.find((s) => s.id === 'TN'), { blink: false });
   assert.deepEqual(r.exam.log.map((e) => e.message), Array(3).fill('Failed to signal lane change'));
+});
+
+test('no looks over the shoulder: the same three lane changes cost 5 each', () => {
+  const r = drive(state('TN'), { look: false });
+  assert.deepEqual(messages(r), Array(3).fill('5 Failed to check blind spot'));
+  assert.deepEqual(r.exam.tally.looks, { done: 3, right: 0 });
+});
+
+test('taking the foothill bends at the posted 45 costs 5 for each', () => {
+  const r = drive(state('TN'), { curves: false });
+  assert.ok(messages(r).length >= 2, messages(r).join());
+  for (const m of messages(r)) assert.match(m, /^5 Unsafe curve speed, 4\d on a 35 mph bend$/);
+});
+
+test('railroad crossing: driving on costs 25, and stopping on the track means a train', () => {
+  const past = drive(state('MS'), { rail: false, until: ({ trip }) => trip.leg === 1 && trip.s > 660 });
+  assert.deepEqual(messages(past), ['25 Failed to stop at the railroad crossing']);
+  assert.deepEqual(past.exam.tally.trains, { done: 1, right: 0 });
+  const { rail } = net;
+  const traffic = new Traffic(net, random(1));
+  traffic.target = () => 0;
+  const hazards = new Hazards(net, traffic, random(3));
+  const car = new Vehicle(net.height);
+  const at = (s) => { const p = net.lanePose(rail.road, s); return { ...p, speed: 0, place: net.locate(p.x, p.z, { x: p.dx, z: p.dz }) }; };
+  const here = at(rail.s);
+  car.reset(here.x, here.z, here.dx, here.dz);
+  let hit = null;
+  car.onCollision = ({ what }) => { hit ??= what; };
+  hazards.update(STEP, at(rail.line - 100));
+  assert.equal(rail.active, true);
+  let t = 0;
+  for (; t < 40 && !hit; t += STEP) {
+    hazards.update(STEP, here);
+    car.syncTraffic(hazards.movers);
+    car.step({ gas: 0, brake: 1, steer: 0 });
+  }
+  assert.equal(hit, 'a train');
+  assert.ok(t > 15 && t < 20 && hazards.gate === 1, `after ${t.toFixed(1)} s`);
+  while (rail.active && t < 60) { hazards.update(STEP, here); t += STEP; }
+  for (let i = 0; i < 60 * 25; i++) hazards.update(STEP, here);
+  assert.ok(t < 30 && hazards.gate === 0 && !hazards.trainCars.length, 'then the arms go up and the road opens');
+});
+
+test('turning left across oncoming cars on the flashing arrow costs 15, or a crash', () => {
+  const charged = ['AL', 'GA', 'ALL'].flatMap((id) => {
+    const r = drive(state(id), { yields: false, watchDeer: true, crash: true, until: ({ hit, trip }) => hit || (id === 'AL' && trip.leg === 4) });
+    return messages(r).filter((m) => m === '15 Failed to yield on flashing yellow arrow');
+  });
+  assert.ok(charged.length >= 1, `${charged.length}`);
 });
 
 test('the route is a closed loop through all four states', () => {
@@ -213,15 +272,16 @@ test('terrain stays below the pavement and grades stay drivable', () => {
 test('lights: crossing streets are never open together, and the bay gets its arrow', () => {
   const node = net.node.arrow;
   const waiting = { type: 'road', road: 'mall-blvd', dir: 1, lane: -1 };
-  let arrow = 0;
+  let arrow = 0, flash = 0;
   for (let t = 0; t < 120; t += STEP) {
     net.lights.update(STEP, net, waiting);
-    const c = (arm, move) => net.lights.color(node, arm, move) !== 'red';
+    const c = (arm, move) => !['red', 'flash'].includes(net.lights.color(node, arm, move));
     assert.ok(!((c('N', 'through') || c('N', 'left')) && (c('E', 'through') || c('E', 'left'))));
-    assert.ok(!(c('E', 'left') && c('W', 'through')), 'the arrow is protected');
+    assert.ok(!(net.lights.color(node, 'E', 'left') === 'green' && c('W', 'through')), 'the green arrow is protected');
+    if (net.lights.color(node, 'E', 'left') === 'flash') { flash += STEP; assert.equal(net.lights.color(node, 'E', 'through'), 'green'); }
     if (net.lights.color(node, 'E', 'left') === 'green') arrow += STEP;
   }
-  assert.ok(arrow > 12, 'the arrow keeps coming round');
+  assert.ok(arrow > 12 && flash > 24, 'both arrows keep coming round');
 });
 
 test('reset returns to the lane, or to the missed turn when off route', () => {
@@ -246,8 +306,6 @@ for (const scenario of scenarios) {
   });
 }
 
-const state = (id) => scenarios.find((s) => s.id === id);
-const messages = (r) => r.exam.log.map((e) => `${e.points} ${e.message}`);
 
 test('every hazard turns up in its own states', () => {
   const met = Object.fromEntries(scenarios.map((s) => [s.id, drive(s).tally]));

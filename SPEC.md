@@ -150,3 +150,13 @@
   - **Tennessee:** Add yellow curve advisory signs (`35 MPH`) on foothill bends (`-5 pts: Unsafe curve speed`).
 - **Passing Grace Window:** Allow up to +10 mph over the limit for 5 seconds while legally passing a slow logging truck in a dashed-yellow zone.
 - **Mobile Performance:** Use `THREE.InstancedMesh` for trees, cones, and poles, and cull scenery beyond 400m so mobile browsers hold a steady 60 FPS.
+
+### Milestone 9 decisions
+- **D / R** is for touch only. It changes over only when the car has stopped, and goes back to D with Back to lane and at the start of a test. In R the lever backs up at up to 11 mph, and the brake button no longer selects reverse. The keyboard is unchanged.
+- **Blind spots** are graded wherever a lane-change signal is: lane changes, turn bays, the interstate merge, downtown vans and pulling out to pass. A look counts for 3 seconds after the view swings back. Forgetting both the signal and the look costs 10.
+- **4-way stops:** cars that stop within half a second of each other arrived together. The 10 points are lost only when the other car has to give way.
+- **Railroad:** it crosses the Delta highway north of the first stop, and a train always comes, once per drive. Crossing the white line while the lights flash costs 25 even after a stop. The gate arms are not solid.
+- **Flashing arrows:** Alabama had no traffic lights, so the town's 4-way stop became a signal. The arrow flashes while oncoming traffic has its green, and in Georgia a protected green arrow follows if someone is still waiting. Two oncoming cars always set out as the student arrives. Turning in front of them on the steady yellow costs the same 15.
+- **Curves:** the three foothill bends of the interstate have a 35 mph advisory. More than 5 mph over it costs 5, once per bend.
+- **Passing grace:** 5 seconds for each truck, counted only while over the usual 5 mph tolerance. The left blinker now stays on during a pass. Above +10 mph, speeding points start at once.
+- **Performance:** there were no utility poles, so a power line now follows the two-lane roads. Trees, poles, signs, cones and buildings beyond 400 m are not drawn; trees and poles grow in over the last 80 m so they do not pop. Road, hills and cars stay visible. A phone below 52 FPS lowers its resolution in steps. `F` or the menu checkbox shows the frame rate.

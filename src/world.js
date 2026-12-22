@@ -4,12 +4,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
-import { LANE, BAY, VERGE, STATES, STATE_NAMES, rolling, stateWeights, smoothstep } from './network.js';
+import { LANE, BAY, VERGE, STATES, STATE_NAMES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
+import { buildTrack } from './railroad.js';
 
 export const YELLOW = '#f0b323';
 export const WHITE = '#eeeeea';
 const HAZE = '#cfe0e6';
 export const VIEW_DISTANCE = 950;
+const DETAIL_DISTANCE = 400; // m: trees, poles, signs and buildings farther away are not drawn
+const CHUNK = 160; // m, squares of forest that are drawn or skipped together
 
 /** Per-state ground colours: base, alternate, bare soil, road edge. */
 const GROUND = {
@@ -476,6 +479,26 @@ function buildDecals(scene, net) {
     put(paint, ribbon(net, road, { s0: line, s1: line + 0.6, left: road.med + 0.2, right: road.med + road.lanes * LANE - 0.1, lift: 0.03, uv: () => [0, 0] }));
     if (back) put(paint, ribbon(net, road, { s0: back - 0.6, s1: back, left: -LANE + 0.1, right: -0.2, lift: 0.03, uv: () => [0, 0] }));
   }
+  if (net.rail) {
+    const { road, line, back } = net.rail;
+    for (const [s0, side] of [[line, 1], [back - 0.6, -1]]) {
+      put(paint, ribbon(net, road, { s0, s1: s0 + 0.6, left: side > 0 ? 0.2 : -LANE + 0.1, right: side > 0 ? LANE - 0.1 : -0.2, lift: 0.03, uv: () => [0, 0] }));
+    }
+    const mark = legend((ctx, w, h) => {
+      ctx.strokeStyle = ctx.fillStyle = WHITE;
+      ctx.lineWidth = w * 0.09;
+      for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(w * 0.08, h * (0.5 - d * 0.42)); ctx.lineTo(w * 0.92, h * (0.5 + d * 0.42)); ctx.stroke(); }
+      signText(ctx, 'R', w * 0.18, h * 0.5, w * 0.34);
+      signText(ctx, 'R', w * 0.82, h * 0.5, w * 0.34);
+    });
+    for (const [s0, dir] of [[line - 62, 1], [back + 56, -1]]) {
+      if (s0 + 6 > road.length) continue;
+      put(mark, ribbon(net, road, {
+        s0, s1: s0 + 6, left: dir > 0 ? 0.6 : -LANE + 0.6, right: dir > 0 ? LANE - 0.6 : -0.6, lift: 0.03, step: 2,
+        uv: (lat, s) => [dir > 0 ? (lat - 0.6) / (LANE - 1.2) : (-lat - 0.6) / (LANE - 1.2), dir > 0 ? (s - s0) / 6 : 1 - (s - s0) / 6],
+      }));
+    }
+  }
   for (const { road, dir, node } of approaches(net)) {
     // near/far: metres back from the intersection; lateral range as the driver sees it
     const patch = (material, near, far, a, b, repeat = 1) => {
@@ -612,20 +635,6 @@ const SIGNS = {
     }),
   },
   laneEnds: { w: 1.25, h: 1.25, y: 2.5, outline: 4, draw: diamond((ctx, w, c) => ['LANE ENDS', 'MERGE', 'LEFT'].forEach((t, i) => signText(ctx, t, c, w * (0.36 + i * 0.15), w * 0.14, w * 0.62))) },
-  curve: {
-    w: 1.25, h: 1.25, y: 2.5, outline: 4,
-    draw: diamond((ctx, w, c) => {
-      ctx.lineWidth = w * 0.07;
-      ctx.beginPath();
-      ctx.moveTo(c - w * 0.08, w * 0.76);
-      ctx.bezierCurveTo(c - w * 0.08, w * 0.55, c + w * 0.14, w * 0.6, c + w * 0.08, w * 0.42);
-      ctx.bezierCurveTo(c + w * 0.02, w * 0.32, c - w * 0.04, w * 0.36, c - w * 0.04, w * 0.27);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(c - w * 0.04, w * 0.14); ctx.lineTo(c + w * 0.06, w * 0.29); ctx.lineTo(c - w * 0.14, w * 0.29);
-      ctx.fill();
-    }),
-  },
 };
 
 const ORANGE = '#ff7a14';
@@ -682,9 +691,31 @@ const HAZARD_SIGNS = {
   endWork: { w: 1.5, h: 0.75, y: 2.1, draw(ctx, w, h) { plate(ctx, w, h, ORANGE, '#111'); signText(ctx, 'END', w / 2, h * 0.3, h * 0.32, w * 0.8); signText(ctx, 'ROAD WORK', w / 2, h * 0.7, h * 0.32, w * 0.86); } },
   deer: { w: 1.25, h: 1.25, y: 2.7, outline: 4, draw: diamond(leapingDeer) },
   deerPlaque: { ...plaque('DEER CROSSING', '#ffc20e'), w: 1.4, y: 1.62 },
+  railroad: {
+    w: 1.1, h: 1.1, y: 2.4, outline: 24,
+    draw(ctx, w) {
+      const c = w / 2;
+      for (const [fill, r] of [['#111', 0.5], ['#ffc20e', 0.47]]) { ctx.fillStyle = fill; polygon(ctx, c, c, w * r, 40, 0); ctx.fill(); }
+      ctx.strokeStyle = ctx.fillStyle = '#111';
+      ctx.lineWidth = w * 0.09;
+      for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(c - w * 0.32, c - d * w * 0.32); ctx.lineTo(c + w * 0.32, c + d * w * 0.32); ctx.stroke(); }
+      signText(ctx, 'R', w * 0.23, c * 1.02, w * 0.24);
+      signText(ctx, 'R', w * 0.77, c * 1.02, w * 0.24);
+    },
+  },
+  yieldOnArrow: {
+    w: 1.1, h: 1.3, y: 2.4,
+    draw(ctx, w, h) { plate(ctx, w, h, '#fff', '#111'); ['LEFT TURN', 'YIELD ON', 'FLASHING', 'YELLOW', 'ARROW'].forEach((t, i) => signText(ctx, t, w / 2, h * (0.17 + i * 0.17), h * 0.14, w * 0.84)); },
+  },
   pass: notice(['PASS', 'WITH', 'CARE']),
   noPass: notice(['DO', 'NOT', 'PASS']),
 };
+
+/** Advisory speed for a sharp bend. */
+const curveSign = (mph) => ({
+  w: 1.25, h: 1.25, y: 2.5, outline: 4,
+  draw: diamond((ctx, w, c) => [['CURVE', 0.34, 0.15], [String(mph), 0.54, 0.3], ['MPH', 0.72, 0.12]].forEach(([t, y, size]) => signText(ctx, t, c, w * y, w * size, w * 0.6))),
+});
 
 export function limitSign(mph) {
   return {
@@ -827,6 +858,7 @@ export function signKit(scene, net, solids) {
       if (main !== ROAD_CLOSED) solids.push({ x: foot.x, z: foot.z, hx: t / 2, hz: t / 2, yaw: group.rotation.y, what: 'a sign' });
       posts.push(new THREE.BoxGeometry(t, top + 1, t * 0.7).translate(px, (top - 1) / 2, -0.06).applyMatrix4(group.matrixWorld));
     }
+    group.userData.still = { x, z, r: main.w };
     scene.add(group);
   };
   const beside = (road, s, dir, extra = 1.5) => {
@@ -911,7 +943,12 @@ function buildSigns(scene, net, solids) {
   add([limit(65)], beside(interstate, accel.from + 60, 1));
   add([SIGNS.merge], beside(net.road['on-ramp'], 330, 1));
   add([SIGNS.laneEnds], beside(interstate, accel.taper - 110, 1));
-  add([SIGNS.curve], beside(interstate, 1600, 1));
+  for (const { from, mph } of interstate.curves) add([curveSign(mph)], beside(interstate, from - 45, 1));
+  const { rail } = net;
+  for (const [line, dir] of [[rail.line, 1], [rail.back, -1]]) if (line - dir * 150 < rail.road.length) add([HAZARD_SIGNS.railroad], beside(rail.road, line - dir * 150, dir));
+  for (const { road, dir, node, arm } of approaches(net)) {
+    if (!road.stub && TrafficLights.hasArrow(node, arm)) add([HAZARD_SIGNS.yieldOnArrow], beside(road, fromEnd(road, dir, 32), dir));
+  }
   add([guideSign(['Foothills', 'Parkway'])], beside(interstate, 1225, 1, 3));
   add([guideSign(['Interstate East'])], beside(net.road['county-12'], 560, 1, 2.5));
 
@@ -926,7 +963,7 @@ function buildSigns(scene, net, solids) {
 // ---------------------------------------------------------------- traffic lights
 
 function buildSignals(scene, net, solids) {
-  const COLORS = { red: '#ff2a1c', yellow: '#ffc21a', green: '#22e06a' };
+  const COLORS = { red: '#ff2a1c', yellow: '#ffc21a', flash: '#ffc21a', green: '#22e06a' };
   const arrowMap = canvasTexture(64, 64, (ctx) => {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, 64, 64);
@@ -960,14 +997,18 @@ function buildSignals(scene, net, solids) {
     solids.push({ x: foot.x, z: foot.z, hx: 0.17, hz: 0.17, what: 'a traffic light pole' });
     const lanes = [];
     for (let i = 0; i < Math.max(2, road.lanes); i++) lanes.push(['through', road.lanes > 1 ? net.laneOffset(road, i) : 0.6 + i * 2.4]);
-    if (road.bays) lanes.push(['left', 0]);
+    if (TrafficLights.hasArrow(node, arm)) lanes.push(['left', road.bays ? -1.1 : -1.8]); // off center, clear of the oncoming side's
     const tip = Math.min(...lanes.map(([, x]) => x)) - 0.8;
     steel.push(place(new THREE.CylinderGeometry(0.11, 0.17, 7.6, 8).translate(poleX, 3.3, 0)));
     steel.push(place(new THREE.CylinderGeometry(0.07, 0.1, poleX - tip, 6).rotateZ(Math.PI / 2).translate((poleX + tip) / 2, 6.8, 0)));
     for (const [move, x] of lanes) {
-      housing.push(place(new THREE.BoxGeometry(0.72, 2, 0.24).translate(x, 6.1, 0.12)));
-      housing.push(place(new THREE.BoxGeometry(1.1, 2.4, 0.03).translate(x, 6.1, 0)));
-      const lamps = ['red', 'yellow', 'green'].map((color, i) => {
+      // A left arrow has a fourth lamp: the flashing one, under the steady yellow.
+      const colors = move === 'left' ? ['red', 'yellow', 'flash', 'green'] : ['red', 'yellow', 'green'];
+      const tall = 0.14 + 0.62 * colors.length;
+      const middle = 7.1 - tall / 2;
+      housing.push(place(new THREE.BoxGeometry(0.72, tall, 0.24).translate(x, middle, 0.12)));
+      housing.push(place(new THREE.BoxGeometry(1.1, tall + 0.4, 0.03).translate(x, middle, 0)));
+      const lamps = colors.map((color, i) => {
         const mesh = new THREE.Mesh(disc, dark);
         mesh.applyMatrix4(matrix.multiplyMatrices(frame.matrixWorld, new THREE.Matrix4().makeTranslation(x, 6.72 - i * 0.62, 0.25)));
         scene.add(mesh);
@@ -980,7 +1021,8 @@ function buildSignals(scene, net, solids) {
   addMesh(scene, mergeGeometries(steel), lambert('#8b9194')).castShadow = true;
   return () => {
     for (const { node, arm, move, lamps } of heads) {
-      const now = net.lights.color(node, arm, move);
+      let now = net.lights.color(node, arm, move);
+      if (now === 'flash' && !net.lights.blink(node)) now = null;
       for (const { color, mesh } of lamps) mesh.material = color === now ? lit[color][move] : dark;
     }
   };
@@ -1044,15 +1086,15 @@ function buildTrees(scene, net, blocked, solids) {
       if (roll > (wooded ? 0.42 : o < 45 ? forest.near : forest.far) || blocked(x, z)) continue;
       const species = rnd();
       const kind = forest.mix.find(([, share]) => species <= share)[0];
-      if (net.clearance(x, z) < 10) continue;
-      const key = `${kind}|${Math.floor(x / 320)}|${Math.floor(z / 320)}`;
+      if (net.clearance(x, z) < 10 || Math.abs(z - net.rail.z) < 8) continue; // the railroad keeps its line clear
+      const key = `${kind}|${Math.floor(x / CHUNK)}|${Math.floor(z / CHUNK)}`;
       if (!chunks.has(key)) chunks.set(key, []);
       const scale = 0.75 + rnd() * 0.55;
       if (TRUNKS[kind]) solids.push({ x, z, hx: TRUNKS[kind] * scale, hz: TRUNKS[kind] * scale, what: 'a tree' });
       chunks.get(key).push({ x, z, y: net.terrainHeight(x, z), scale, turn: rnd() * 6.3, tint: 0.82 + rnd() * 0.36 });
     }
   }
-  const material = lambert('#ffffff', { vertexColors: true, flatShading: true });
+  const material = growing(lambert('#ffffff', { vertexColors: true, flatShading: true }));
   const shapes = Object.fromEntries(Object.entries(TREES).map(([k, make]) => [k, make()]));
   const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();
@@ -1066,7 +1108,82 @@ function buildTrees(scene, net, blocked, solids) {
     });
     mesh.castShadow = true;
     mesh.computeBoundingSphere();
+    keepStill(mesh);
     scene.add(mesh);
+  }
+}
+
+/** Instances rise out of the ground over the last stretch before the cut-off, so nothing pops in. */
+function growing(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        transformed *= 1.0 - smoothstep(${(DETAIL_DISTANCE * 0.8).toFixed(1)}, ${DETAIL_DISTANCE.toFixed(1)}, distance((modelMatrix * instanceMatrix[3]).xyz, cameraPosition));
+      #endif`);
+  };
+  return material;
+}
+
+/** Mark something that never moves, so that it is skipped when far away. */
+function keepStill(object) {
+  const { center, radius } = object.boundingSphere ?? new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
+  object.userData.still = { x: center.x, z: center.z, r: radius };
+}
+
+// ---------------------------------------------------------------- utility poles
+
+const POLE_GAP = 45; // m
+const POLE_RUN = 5; // poles drawn or skipped together
+const WIRES = [[-1.05, 8.75], [0, 9.25], [1.05, 8.75]]; // [across the road, height]
+
+/** A power line along the left side of the two-lane roads: instanced poles and sagging wires. */
+function buildPoles(scene, net, solids) {
+  const shape = mergeGeometries([
+    tinted(new THREE.CylinderGeometry(0.11, 0.17, 10, 7).translate(0, 4.2, 0), '#6b5644'),
+    tinted(new THREE.BoxGeometry(0.12, 0.14, 2.4).translate(0, 8.55, 0), '#5d4a3a'),
+    ...WIRES.map(([z, y]) => tinted(new THREE.CylinderGeometry(0.05, 0.07, 0.2, 6).translate(0, y - 0.1, z), '#9fb0b4')),
+  ]);
+  const wood = growing(lambert('#ffffff', { vertexColors: true }));
+  const cable = new THREE.LineBasicMaterial({ color: '#2b2e30' });
+  const matrix = new THREE.Matrix4();
+  for (const road of net.route.filter((r) => r.type === 'rural')) {
+    const line = [];
+    for (let s = 40; s < road.length - 30; s += POLE_GAP) {
+      const p = net.sample(road, s);
+      const lat = -road.paved - 7.5;
+      const x = p.x - p.dz * lat;
+      const z = p.z + p.dx * lat;
+      const crowded = net.near(x, z).some((hit) => hit.road !== road && hit.out < 4) || Math.abs(z - net.rail.z) < 9
+        || solids.some((o) => Math.hypot(o.x - x, o.z - z) < Math.max(o.hx, o.hz) + 1.5);
+      line.push(crowded ? null : { x, z, y: net.height(x, z), yaw: -Math.atan2(p.dz, p.dx) });
+    }
+    const end = ({ x, y, z, yaw }, [across, up]) => [x + across * Math.sin(yaw), y + up, z + across * Math.cos(yaw)];
+    for (let i = 0; i < line.length; i += POLE_RUN) {
+      const run = line.slice(i, i + POLE_RUN).filter(Boolean);
+      if (!run.length) continue;
+      const mesh = new THREE.InstancedMesh(shape, wood, run.length);
+      run.forEach((p, k) => {
+        mesh.setMatrixAt(k, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z));
+        solids.push({ x: p.x, z: p.z, hx: 0.17, hz: 0.17, what: 'a utility pole' });
+      });
+      mesh.castShadow = true;
+      mesh.computeBoundingSphere();
+      keepStill(mesh);
+      const points = [];
+      for (let k = i; k < i + POLE_RUN; k++) { // to the next pole, the next run's first included
+        if (!line[k] || !line[k + 1]) continue;
+        for (const wire of WIRES) {
+          const [a, b] = [end(line[k], wire), end(line[k + 1], wire)];
+          const at = (t) => a.map((v, j) => v + (b[j] - v) * t - (j === 1 ? 3.2 * t * (1 - t) : 0));
+          for (let q = 0; q < 6; q++) points.push(...at(q / 6), ...at((q + 1) / 6));
+        }
+      }
+      scene.add(mesh);
+      if (!points.length) continue;
+      const wires = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), cable);
+      keepStill(wires);
+      scene.add(wires);
+    }
   }
 }
 
@@ -1181,6 +1298,7 @@ function buildBuildings(scene, net, solids) {
       group.add(new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: d + 0.8, bevelEnabled: false }).translate(0, h, -d / 2 - 0.4), roofMat));
     }
     for (const mesh of group.children) mesh.castShadow = mesh.receiveShadow = true;
+    keepStill(group);
     scene.add(group);
     solids.push({ x, z, hx: w / 2, hz: d / 2, yaw: group.rotation.y, height: h, what: 'a building' });
 
@@ -1399,8 +1517,11 @@ export function buildWorld(scene, net) {
   const refreshSignals = buildSignals(scene, net, solids);
   const blocked = buildBuildings(scene, net, solids);
   buildTrees(scene, net, blocked, solids);
+  buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
+  buildPoles(scene, net, solids);
   const moveMountains = buildMountains(scene);
+  let still = null; // filled at the first frame, once the hazards have added theirs
 
   freeze(scene);
 
@@ -1410,6 +1531,11 @@ export function buildWorld(scene, net) {
     update(position, weather) {
       updateSky(position, weather);
       refreshSignals();
+      still ??= scene.children.filter((o) => o.userData.still);
+      for (const o of still) {
+        const { x, z, r } = o.userData.still;
+        o.visible = Math.hypot(x - position.x, z - position.z) - r < DETAIL_DISTANCE;
+      }
       moveMountains(position, weather.cloud);
     },
   };

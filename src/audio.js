@@ -1,4 +1,4 @@
-// Procedural sound: turn-signal relay, engine and road noise, deduction chime.
+// Procedural sound: turn-signal relay, engine and road noise, deduction chime, railroad bell.
 export class Sound {
   constructor() {
     this.ctx = null;
@@ -42,6 +42,28 @@ export class Sound {
     this.rainGain = new GainNode(ctx, { gain: 0 });
     patter.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 1400 })).connect(this.rainGain).connect(this.master);
     patter.start();
+
+    // A passing train
+    const roll = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true, playbackRate: 0.35 });
+    this.trainGain = new GainNode(ctx, { gain: 0 });
+    roll.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 260 })).connect(this.trainGain).connect(this.master);
+    roll.start();
+    this.nextStrike = 0;
+  }
+
+  /** One stroke of the crossing bell: a few uneven partials that ring down. */
+  strike(level) {
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    for (const [frequency, share] of [[1180, 0.5], [1890, 0.35], [2960, 0.2]]) {
+      const osc = new OscillatorNode(ctx, { type: 'sine', frequency });
+      const gain = new GainNode(ctx, { gain: 0 });
+      gain.gain.setValueAtTime(Math.max(0.001, level * share * 0.5), t);
+      gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.3);
+      osc.connect(gain).connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.32);
+    }
   }
 
   setMuted(muted) {
@@ -93,7 +115,8 @@ export class Sound {
     });
   }
 
-  update(speed, throttle, running, rain = 0) {
+  /** crossing: { bell, rumble }, 0..1 by distance from the railroad crossing and the train. */
+  update(speed, throttle, running, rain = 0, { bell = 0, rumble = 0 } = {}) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const v = Math.abs(speed);
@@ -106,6 +129,11 @@ export class Sound {
     for (const { osc, ratio } of this.engine) osc.frequency.setTargetAtTime(frequency * ratio, t, 0.08);
     this.engineFilter.frequency.setTargetAtTime(180 + throttle * 500 + rev * 200, t, 0.08);
     this.engineGain.gain.setTargetAtTime(running ? 0.05 + throttle * 0.07 : 0, t, 0.1);
+    if (running && bell > 0.01 && t >= this.nextStrike) {
+      this.nextStrike = t + 0.34;
+      this.strike(bell);
+    }
+    this.trainGain.gain.setTargetAtTime(running ? rumble * 1.2 : 0, t, 0.15);
     this.rainGain.gain.setTargetAtTime(running ? rain * 0.09 : 0, t, 0.2);
     this.roadGain.gain.setTargetAtTime(running ? Math.min(0.16, v * v * 0.0003) : 0, t, 0.1);
   }

@@ -1,6 +1,6 @@
 // Wires the simulation together: input, fixed-step loop, cameras and rendering.
 import * as THREE from 'three';
-import { Vehicle, TurnSignals, STEP } from './physics.js';
+import { Vehicle, TurnSignals, Glance, STEP } from './physics.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
 import { CityNetwork, CityHazards } from './city.js';
 import { buildDowntown, DowntownEffects } from './downtown.js';
@@ -65,12 +65,18 @@ const exam = new Exam((event) => {
     if (crash === null) finish(); // a crash plays out for a moment first
   }
 }, (side, place) => {
+  // The blinker stays on beside a log truck, and goes off back in the lane.
+  if (net.road[place.road].lanes === 1) {
+    if (side === 'right') signals.laneChanged(signals.side);
+    return;
+  }
   // Keep the blinker on for a turn bay or a turn that is coming up.
   const turning = place.toStopLine <= 120 && trip.instruction.move === side;
   if (place.lane !== -1 && !turning) signals.laneChanged(side);
 });
 const scenarios = [...buildScenarios(country.net), cityScenario(cityNet)];
 const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onCommand: command });
+const glance = new Glance();
 let running = false;
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
 const CRASH_TIME = 1.6; // s of aftermath before the scorecard
@@ -88,6 +94,8 @@ function toggleLights() {
 function placeCar(pose) {
   car.reset(pose.x, pose.z, pose.dx, pose.dz);
   signals.cancel();
+  glance.reset();
+  ui.touch.setGear('D');
   exam.clearApproach();
   chaseYaw = null;
   traffic.clearAround(pose.x, pose.z); // never drop the student onto another car
@@ -135,17 +143,21 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.repeat) return;
+  if (e.code === 'KeyF') ui.toggleFps();
   if (e.code === 'KeyM') sound.setMuted(!sound.muted);
   command(COMMAND_KEYS[e.code]);
 });
 
-const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyC: 'camera', KeyR: 'reset', Escape: 'menu' };
+const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyC: 'camera', KeyR: 'reset', KeyZ: 'look-left', KeyX: 'look-right', Escape: 'menu' };
+const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
 
 /** One-shot controls, from a key or an on-screen button. */
 function command(name) {
   if (!running || crash !== null) return;
   if (name === 'left' || name === 'right') signals.toggle(name);
   if (name === 'lights') toggleLights();
+  if (name === 'look-left' || name === 'look-right') glance.start(name.slice(5));
+  if (name === 'gear') ui.touch.shift(Math.abs(car.speed) < GEAR_SPEED);
   if (name === 'camera') setCockpit(!cockpit);
   if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
   if (name === 'menu') openMenu();
@@ -165,6 +177,7 @@ function simulate() {
   };
   ui.touch.apply(input, STEP); // the keys win where both are used
   const { steer } = input;
+  glance.update(STEP);
   const wrecked = crash !== null;
   car.step(wrecked ? { gas: 0, brake: 1, steer: 0 } : input);
   const f = car.forward;
@@ -188,6 +201,7 @@ function simulate() {
     mph: car.mph,
     limit,
     signal: signals.side,
+    look: glance.side,
     place,
     where: STATE_NAMES[stateAt(x, z)],
     headlights: lightsOn,
@@ -234,8 +248,12 @@ function resize() {
   camera.updateProjectionMatrix();
   // Pin the mirror to the top centre of the screen at any window shape.
   const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.6;
-  const scale = Math.min(1, (halfHeight * camera.aspect * 2 * 0.34) / 0.428);
+  const px = innerHeight / (2 * halfHeight);
+  // Held sideways, the phone's glance buttons and side messages need room beside it.
+  const room = ui.strip ? ui.mirrorRoom : Infinity;
+  const scale = Math.min(1, (halfHeight * camera.aspect * 2 * 0.34) / 0.428, room / (0.428 * px));
   mirror.scale.setScalar(scale);
+  ui.placeGlances(0.428 * scale * px, ui.strip + 0.075 * scale * px); // either side of the mirror
   mirror.position.set(0, halfHeight * (1 - (2 * ui.strip) / innerHeight) - 0.075 * scale, -0.6); // below the touch strip
 }
 addEventListener('resize', resize);
@@ -258,6 +276,7 @@ function updateCamera(dt) {
     mirrorCamera.position.copy(MIRROR_EYE).applyQuaternion(quaternion).add(position);
     mirrorCamera.up.copy(camera.up);
     mirrorCamera.lookAt(target.copy(mirrorCamera.position).addScaledVector(forward, -10));
+    camera.rotateY(glance.angle);
     return;
   }
   // Chase view trails the car's heading slightly so turns read clearly.
@@ -276,15 +295,30 @@ function updateCamera(dt) {
   // Low aim keeps the car above the HUD; following the pitch keeps hills in view.
   const reach = 5 - parkView * 4;
   camera.lookAt(position.x + x * reach, position.y - 0.25 + forward.y * 5, position.z + z * reach);
+  camera.rotateY(glance.angle);
 }
 
 // ---------------------------------------------------------------- frame loop
+
+// A phone that cannot keep up draws fewer pixels rather than fewer frames.
+const load = { time: 0, frames: 0 };
+function easeLoad(dt) {
+  if (!phone || !running || dt > 0.25) return; // a pause is not a slow frame
+  load.time += dt;
+  load.frames++;
+  if (load.time < 3) return;
+  const ratio = renderer.getPixelRatio();
+  if (load.frames / load.time < 52 && ratio > 1) renderer.setPixelRatio(Math.max(1, ratio - 0.25));
+  Object.assign(load, { time: 0, frames: 0 });
+}
 
 let last = performance.now();
 let accumulator = 0;
 const velocity = new THREE.Vector3();
 
 function frame(now) {
+  ui.countFrame(now);
+  easeLoad((now - last) / 1000);
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); // a stalled tab does not fast-forward
   last = now;
   if (running) {
@@ -305,7 +339,7 @@ function frame(now) {
   updateCamera(dt);
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity));
-  sound.update(car.speed, car.throttle, running, weather.rain);
+  sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
   ui.update({ mph: car.mph, limit, signals, lightsOn, advice: running ? advice : null, instruction: running ? trip.instruction : null });
 
   if (cockpit) {

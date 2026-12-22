@@ -1,4 +1,5 @@
-// Regional hazards: log trucks, deer, rainstorms and flagger-controlled work zones.
+// Regional hazards: log trucks, deer, rainstorms, flagger-controlled work zones, the railroad
+// crossing and oncoming cars at flashing yellow arrows.
 // Decides what happens and when. No rendering, and no grading (see rules.js).
 import { LANE } from './network.js';
 import { CAR, MPH } from './physics.js';
@@ -24,8 +25,19 @@ const DEER_FREEZE = 5.4; // s after stepping out that it stops staring and runs
 /** Log trucks the student is sure to meet. */
 const TRUCKS = [
   { road: 'us82', s: 925, speed: 16, onStart: true },
-  { road: 'county-12', s: 42, speed: 3, after: 'red-clay-rd', node: 'town' }, // pulls away just out of sight
+  { road: 'county-12', s: 28, speed: 2, after: 'red-clay-rd', node: 'town' }, // pulls away just out of sight
 ];
+
+/** Left turns on the route with a flashing yellow arrow, and the arm that oncoming cars use. */
+const ARROWS = [{ road: 'red-clay-rd', from: 'town-E' }, { road: 'mall-blvd', from: 'arrow-W' }];
+const ARROW_LEAD = 130; // m from the line at which those cars set out
+
+export const TRAIN = { speed: 24, cars: 9, length: 15.5, gap: 1.2, width: 3 };
+const TRAIN_LEAD = 18; // s from the first flash to the train
+const TRAIN_NOTICE = 230; // m before the white line
+export const GATE_DOWN = [4, 9]; // s after the first flash: the arms start down, and are down
+const GATE_UP = 4; // s to rise again
+const BELL_RANGE = 260; // m
 
 const FLAG_GREEN = 14; // s each way when nobody special is waiting
 const FLAG_CLEAR = 1.5;
@@ -55,6 +67,12 @@ export class Hazards {
     this.progress = -Infinity;
     this.cone = false;
     this.truck = null;
+    this.train = null; // { x: front, dir, time }
+    this.trainCars = [];
+    this.trainDone = false;
+    this.gate = 0; // 0 up .. 1 down
+    if (this.net.rail) this.net.rail.active = false;
+    this.lines = new Set(); // left turns whose oncoming cars have been sent
     for (const cone of this.cones) Object.assign(cone, cone.home, { hit: false, vx: 0, vy: 0, vz: 0, tilt: 0 });
     for (const zone of this.net.workZones) Object.assign(zone, { go: 1, next: -1, time: 0, waited: 0, served: false });
     this.traffic.wet = false;
@@ -64,7 +82,7 @@ export class Hazards {
   }
 
   /** Moving things besides traffic that the car can hit. */
-  get movers() { return this.deer; }
+  get movers() { return this.trainCars.length ? [...this.deer, ...this.trainCars] : this.deer; }
 
   /** Something moving was hit. */
   strike(id) { if (this.deer.some((d) => d.id === id) && this.crossing) this.crossing.struck = true; }
@@ -74,10 +92,13 @@ export class Hazards {
   /** player: { x, z, dx, dz, speed, place }, as for Traffic. */
   update(dt, player) {
     const { place } = player;
+    this.place = place;
     this.updateWeather(dt, place);
     this.updateFlaggers(dt, player);
     this.updateDeer(dt, player);
     this.updateCones(dt, player);
+    this.updateTrain(dt, player);
+    this.sendOncoming(place);
     if (place?.type === 'node') {
       const next = TRUCKS.find((t) => t.node === place.node && t.after === this.lastRoad && !this.met.has(t));
       if (next) this.sendTruck(next);
@@ -88,7 +109,81 @@ export class Hazards {
 
   /** What the examiner needs to know this step. */
   report() {
-    return { rain: this.weather.raining, truck: this.truck, deer: this.crossing?.id ?? null, cone: this.cone };
+    return { rain: this.weather.raining, truck: this.truck, deer: this.crossing?.id ?? null, cone: this.cone, cutOff: this.traffic.cutOff, waiting: !!this.turnOf(this.place) };
+  }
+
+  /** At a 4-way stop where the driver has stopped: the car whose turn comes first, if any. */
+  turnOf(place) {
+    if (place?.type !== 'road' || !place.inbound || place.control !== 'stop') return null;
+    const { node } = this.net.road[place.road].ends[place.dir > 0 ? 1 : 0];
+    return this.traffic.stops.get(node).player?.arrived ? this.traffic.ahead(node) : null;
+  }
+
+  // ---------------------------------------------------------------- oncoming cars
+
+  /** Two cars come the other way, so that a flashing yellow arrow means something. */
+  sendOncoming(place) {
+    const turn = place?.type === 'road' && place.dir > 0 && place.toStopLine < ARROW_LEAD
+      && ARROWS.find((a) => a.road === place.road && !this.lines.has(a));
+    if (!turn) return;
+    this.lines.add(turn);
+    const { traffic, net } = this;
+    const road = net.road[turn.from];
+    [150, 185].forEach((toNode, i) => {
+      const path = traffic.lane(road, -1, Math.min(i, road.lanes - 1));
+      const d = path.length - toNode;
+      if (traffic.cars.some((c) => c.path === path && Math.abs(c.d - d) < 25)) return; // somebody is coming anyway
+      const car = traffic.add(path, d);
+      car.plan = path.links.find((l) => l.move === 'straight');
+    });
+  }
+
+  // ---------------------------------------------------------------- the railroad
+
+  updateTrain(dt, { place, speed }) {
+    const { rail } = this.net;
+    if (!rail) return;
+    const sign = place?.type === 'road' && place.dir > 0 ? place.rail : null;
+    // Once per drive, with room to stop and nothing else going on.
+    if (!this.trainDone && !this.crossing && sign && sign.toLine < TRAIN_NOTICE && sign.toLine > speed * 1.5 + (speed * speed) / 5 + CAR.front) {
+      this.trainDone = true;
+      const dir = this.rng() < 0.5 ? 1 : -1;
+      this.train = { dir, x: -dir * TRAIN.speed * TRAIN_LEAD, time: 0 };
+      rail.active = true;
+      for (let i = 0; i < TRAIN.cars; i++) {
+        this.trainCars.push({ id: `train-${i}`, what: 'a train', index: i, length: TRAIN.length, width: TRAIN.width, v: TRAIN.speed, heading: dir > 0 ? 0 : Math.PI, x: 0, y: rail.h, z: rail.z });
+      }
+      this.placeTrain();
+    }
+    const t = this.train;
+    if (t) {
+      t.time += dt;
+      t.x += t.dir * TRAIN.speed * dt;
+      this.placeTrain();
+      const tail = t.x * t.dir - TRAIN.cars * (TRAIN.length + TRAIN.gap);
+      if (tail > 10) rail.active = false;
+      if (tail > -rail.west) { this.train = null; this.trainCars = []; }
+    }
+    this.gate = rail.active ? Math.min(1, Math.max(0, (t.time - GATE_DOWN[0]) / (GATE_DOWN[1] - GATE_DOWN[0])))
+      : Math.max(0, this.gate - dt / GATE_UP);
+  }
+
+  placeTrain() {
+    const { dir, x } = this.train;
+    for (const c of this.trainCars) {
+      const at = x - dir * (c.index * (TRAIN.length + TRAIN.gap) + TRAIN.length / 2);
+      c.prev = { x: this.train.time ? c.x : at, y: c.y, z: c.z };
+      c.x = at;
+    }
+  }
+
+  /** How loud the crossing is where the driver sits: { bell, rumble }, each 0..1. */
+  noise(x, z) {
+    const { rail } = this.net;
+    if (!rail) return { bell: 0, rumble: 0 };
+    const near = (d) => Math.max(0, 1 - d / BELL_RANGE) ** 2;
+    const train = Math.min(...this.trainCars.map((c) => Math.hypot(c.x - x, c.z - z)), Infinity);
+    return { bell: rail.active ? near(Math.hypot(x, z - rail.z)) : 0, rumble: near(train) };
   }
 
   // ---------------------------------------------------------------- log trucks
@@ -283,10 +378,23 @@ export class Hazards {
     if (line && line.toLine > 0 && line.toLine < 130) {
       return line.paddle === 'stop' ? { kind: 'stop', text: 'Flagger: STOP at the line' } : { kind: 'work', text: 'Flagger: SLOW. Follow the cones' };
     }
+    const rail = road?.rail;
+    if (rail && rail.toLine > -1 && rail.toLine < TRAIN_NOTICE) {
+      return rail.active ? { kind: 'stop', text: 'Train! Stop before the white line' } : { kind: 'warn', text: 'Railroad crossing. Be ready to stop' };
+    }
     if (this.crossing) return { kind: 'warn', text: 'Deer! Brake, and stay in your lane' };
     if (this.truck && this.truck.gap > 0 && this.truck.gap < 90 && !this.truck.between && mph > 15) {
       if (road?.roadway?.line === 'passing') return { kind: 'warn', text: 'Passing zone. Signal and pass if clear' };
       return { kind: 'warn', text: `Log truck: ${Math.min(9.9, this.truck.gap / (mph / MPH)).toFixed(1)} s ahead. Keep 3 s` };
+    }
+    if (road?.leftLight === 'flash' && road.dir > 0 && road.toStopLine < 45 && ARROWS.some((a) => a.road === road.road)) {
+      return { kind: 'warn', text: 'Flashing yellow arrow. Let oncoming cars go first' };
+    }
+    const first = this.turnOf(place);
+    if (first) return { kind: 'warn', text: 'The other car goes first' };
+    if (road) {
+      const bend = this.net.road[road.road].curves?.find((c) => road.dir > 0 && road.s > c.from - 90 && road.s < c.to);
+      if (bend) return { kind: 'warn', text: `Sharp curve. ${bend.mph} mph is safe` };
     }
     if (this.weather.raining) return { kind: 'rain', text: `Wet road. Stay at or below ${limit - 10} mph` };
     if (road?.dir > 0) {

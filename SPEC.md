@@ -259,3 +259,15 @@
 - The wheel turns from wherever the thumb takes hold, so touching it never makes it jump. Past the lock, turning back answers at once.
 - At the lock, that side's mark and the rim's edge turn amber. "After a turn" means the car's heading has changed by about 60°.
 - The 15° rule is for the touch wheel. Keyboard steering and its blinker rule are unchanged.
+
+## Milestone 16 (realistic U.S. driver's-seat first-person view)
+- **True Rear-Facing Virtual Mirror:** Point the rearview mirror's secondary camera 180° backward (`rearCam` facing out the back window, mirrored horizontally like a real mirror) and tuck it cleanly into the top windshield header right beneath the top HUD strip so it doesn't float in the middle of the glass.
+- **Align 3D Cockpit Wheel to Driver's Seat (or Hide on Touch):** Move the 3D cockpit steering wheel and instrument binnacle to the left driver's side (`x = -0.38m`) directly in front of the driver camera—and hide the 3D wheel when touch controls are active so it never duplicates the on-screen touch steering wheel.
+- **Proper Hood & Lane Alignment:** Narrow and lower the visible front hood so it aligns with the left and right edges of the right-hand driving lane (`x = -0.38m` camera offset), making it intuitive to keep the left hood edge inside the double-yellow centerline and the right edge inside the white shoulder line.
+- **Slim, Translucent A-Pillars & Windshield Header:** Make the left and right A-pillars thin and semi-transparent (`opacity: 0.45`) with a slim dark windshield header at the top, keeping the left lane and blind-spot sightlines clear.
+- **Wide FOV & Head Stabilization:** Set first-person FOV to `68°` and add light spring smoothing to chassis pitch/roll so hills and bumps don't jitter the horizon, while keeping swipe-to-look yaw immediate.
+
+### Milestone 16 decisions
+- The rearview mirror camera renders a true rear-facing view (horizontally flipped so left-side traffic appears on the left of the mirror) and hides when swiping to check blind spots so it doesn't clutter the side view.
+- On touchscreen devices, the 3D cockpit steering wheel is hidden in first-person view to prevent visual overlap with the semi-transparent touch steering wheel; desktop keyboard players still see the turning 3D wheel aligned in front of the left driver's seat.
+- Keep the `28 FPS` / FPS counter tucked neatly into a corner above the iOS home bar so it never overlaps the bottom gesture indicator.

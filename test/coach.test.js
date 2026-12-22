@@ -150,3 +150,37 @@ test('Exam Mode gives no tips, and hard safety failures never wait', () => {
   assert.equal(exam.failed, true);
   assert.deepEqual(tips, []);
 });
+
+test('a lane change without a look can still be made up for, unless a tip already asked in vain', () => {
+  const lane = (n) => ({ place: { ...rural, lane: n }, signal: 'left' });
+  const change = (coaching = true) => { const s = student(coaching); s.go(2, lane(1)); s.go(1, lane(0)); return s; };
+  const saved = change();
+  assert.equal(saved.exam.coach.tip.text, 'Check your left blind spot now');
+  assert.deepEqual(saved.exam.coach.tip.keys, ['Z']);
+  saved.go(1, { ...lane(0), look: 'right' });
+  assert.ok(saved.exam.coach.tip, 'the wrong shoulder');
+  saved.go(0.1, { ...lane(0), look: 'left' });
+  saved.go(6, lane(0));
+  assert.deepEqual([saved.lost(), saved.exam.coach.followed, saved.exam.tally.looks], [[], 1, { done: 1, right: 1 }]);
+  const ignored = change();
+  ignored.go(3, lane(0));
+  assert.deepEqual(ignored.lost(), []);
+  ignored.go(2, lane(0));
+  assert.deepEqual([ignored.lost(), ignored.kinds()], [[2], ['look']]);
+  assert.deepEqual(change(false).lost(), [2], 'Exam Mode charges it at once');
+  const warned = student();
+  warned.go(6, { ...lane(1), plan: { id: 'a:merge', side: 'left', look: true, before: 'merging', dist: 30 } });
+  warned.go(1, lane(0));
+  assert.deepEqual(warned.lost(), [2]);
+});
+
+test('a look made when the tip appears still counts when the lane change comes', () => {
+  const s = student();
+  const plan = { id: 'a:merge', side: 'left', look: true, before: 'merging', dist: 30 };
+  const lane = (n) => ({ place: { ...rural, lane: n }, signal: 'left' });
+  s.go(2, { ...lane(1), plan });
+  s.go(0.2, { ...lane(1), plan, look: 'left' });
+  s.go(4.5, { ...lane(1), plan });
+  s.go(2, lane(0));
+  assert.deepEqual(s.lost(), []);
+});

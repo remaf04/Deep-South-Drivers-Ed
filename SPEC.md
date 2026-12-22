@@ -293,3 +293,8 @@
 - Held upright, the phone is too narrow for the real mirrors, so the center picture also hangs below the speed sign until the driver looks aside.
 - The windshield pillars are solid and slim. The speedometer, rev counter, blinker and headlight lamps, shifter and center screen are live.
 - Looking in a mirror does not count as a blind-spot check.
+
+## Blind-spot timing (after the first real drives)
+- A look over the shoulder counts for **6 seconds** instead of 3, longer than a coaching tip runs, so a driver who follows the tip has time to change lanes.
+- **Practice Mode:** a lane change without a look brings up "Check your left blind spot now" with a 4-second countdown. Points are lost only if the driver still does not look, or already ignored a tip for that lane change.
+- **Exam Mode** still charges a missing look at once. A missing blinker is charged at once in both modes, because signaling afterwards warns nobody.

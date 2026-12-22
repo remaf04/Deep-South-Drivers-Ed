@@ -127,7 +127,8 @@ test('lane changes need the matching blinker, and brushing the line is not a cha
   assert.deepEqual(change('left', 1, { look: null }), blind);
   assert.deepEqual(change('left', 1, { look: 'right' }), blind, 'the wrong shoulder');
   assert.deepEqual(change('left', 1, { ago: 2.5 }), []);
-  assert.deepEqual(change('left', 1, { ago: 3.5 }), blind, 'too long ago');
+  assert.deepEqual(change('left', 1, { ago: 5 }), [], 'longer than a coaching tip runs');
+  assert.deepEqual(change('left', 1, { ago: 6.5 }), blind, 'too long ago');
 });
 
 const deg = (g) => (-g.angle * 180) / Math.PI + 0; // positive to the right

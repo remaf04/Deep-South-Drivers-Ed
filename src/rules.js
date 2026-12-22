@@ -21,7 +21,7 @@ const FULL_STOP = 0.5; // mph, reads as 0 on the speedometer
 const PASS_GRACE = 5; // s per log truck passed when faster than the limit is allowed
 const PASS_EXTRA = 10; // mph over it for that long
 const CURVE_TOLERANCE = 5; // mph over the yellow sign
-const LOOK_MEMORY = 3; // s: how long a look over the shoulder counts
+const LOOK_MEMORY = 6; // s: how long a look over the shoulder counts; longer than a tip runs
 const SIGNAL_MEMORY = 2; // s: a blinker that ended just before the line still counts
 const LANE_SETTLE = 0.3; // s in the new lane before it counts as a change
 const TURN_GRACE = 1.5; // s after an intersection to settle into a lane
@@ -77,12 +77,15 @@ export class Exam {
     this.van = null;
     this.lastSignal = { left: -Infinity, right: -Infinity };
     this.lastLook = { left: -Infinity, right: -Infinity };
+    this.looksAsked = 0;
+    this.warnedAt = { left: -Infinity, right: -Infinity }; // still not looking after a tip ran out
     this.grace = { truck: null, left: 0 };
     this.clearApproach();
   }
 
   /** Forget the current intersection approach (after a restart or a lane reset). */
   clearApproach() {
+    this.looksDue = []; // lane changes still waiting for a look
     this.coach.clear();
     this.approach = null;
     this.crossing = null;
@@ -105,12 +108,28 @@ export class Exam {
     return this.time - this.lastLook[side] <= LOOK_MEMORY;
   }
 
-  /** A lane change needs a look over that shoulder first. */
-  checkLook(side) {
-    const looked = this.recentlyLooked(side);
-    this.count('looks', looked);
-    if (!looked) this.deduct('look', POINTS.look, 'Failed to check blind spot');
-    return looked;
+  /**
+   * A lane change needs a look over that shoulder. In Practice Mode a forgotten one can still be made
+   * up for, unless a tip has already asked for it in vain. onMiss runs if it is charged.
+   */
+  checkLook(side, onMiss = () => {}) {
+    this.looksDue.push({ id: `look:${++this.looksAsked}`, side, onMiss, warned: this.time - this.warnedAt[side] < 1 });
+    this.settleLooks();
+  }
+
+  settleLooks() {
+    this.looksDue = this.looksDue.filter(({ id, side, onMiss, warned }) => {
+      const looked = this.recentlyLooked(side);
+      const tip = { text: `Check your ${side} blind spot now`, keys: [side === 'left' ? 'Z' : 'X'], tone: 'do', seconds: TIP_LONG };
+      if (!looked && !warned && this.coach.need(id, tip)) return true;
+      if (looked) this.coach.met(id);
+      this.count('looks', looked);
+      if (!looked) {
+        this.deduct('look', POINTS.look, 'Failed to check blind spot');
+        onMiss();
+      }
+      return false;
+    });
   }
 
   count(item, right) {
@@ -160,6 +179,7 @@ export class Exam {
     this.zone = state.place?.zone ?? this.zone;
     this.road = state.place?.road ?? this.road;
     this.checkAhead(state);
+    this.settleLooks();
     this.checkSpeed(dt, state);
     this.checkIntersection(state);
     this.checkLane(dt, state);
@@ -193,6 +213,7 @@ export class Exam {
     const signal = !this.recentlySignaled(side);
     const check = look && !this.recentlyLooked(side);
     if (!signal && !check) { this.coach.met(`move:${id}`); return; }
+    if (check && this.coach.used.has(`move:${id}`)) this.warnedAt[side] = this.time;
     const act = signal && check ? 'Signal & check blind spot' : signal ? `Signal ${side}` : `Check ${side} blind spot`;
     this.coach.need(`move:${id}`, {
       text: before ? `${act} before ${before}` : `${act} for your turn`,
@@ -413,7 +434,8 @@ export class Exam {
       if (!this.pass) {
         const signaled = this.recentlySignaled('left');
         this.pass = { clean: signaled, illegal: false };
-        if (!this.checkLook('left')) this.pass.clean = false;
+        const { pass } = this;
+        this.checkLook('left', () => { pass.clean = false; });
         this.count('lanes', signaled);
         if (!signaled) this.deduct('signal', POINTS.signal, 'Passed without signaling');
         this.onLaneChange('left', place);

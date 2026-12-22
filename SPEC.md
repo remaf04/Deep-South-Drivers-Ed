@@ -221,3 +221,13 @@
 - The distance follows the car as it is drawn, between physics steps too, so it stays smooth on fast screens.
 - It holds at 0 ft through the intersection, and goes up again when the car backs up.
 - The number is right-aligned in a fixed width, so the unit never moves.
+
+## Milestone 13 (progressive brake slider & smooth braking curve)
+- **Vertical Brake Slider (Touch):** Replace the binary touch Brake button with a vertical spring-loaded brake slider next to the throttle slider. Dragging sets proportional brake force (`0.0` to `1.0`) so the player can feather the brakes smoothly into stop lines and curves, snapping back to `0.0` on release.
+- **Progressive Brake Pedal Curve:** Apply a non-linear response curve (`brakeForce = Math.pow(input, 1.6)`) so the first half of slider travel gives fine, gentle deceleration while full travel provides maximum emergency stopping power.
+- **Smooth Keyboard Brake Ramp:** When holding `S` or `Down Arrow` on desktop, ramp brake pressure smoothly from `0.25` to `1.0` over `0.45 seconds` instead of instant full lockup, allowing short taps to shed speed gently.
+
+### Milestone 13 decisions
+- Like the throttle lever, the brake lever starts at zero wherever the thumb lands and follows the thumb's vertical drag so touching it never causes a sudden jolt.
+- Dragging downward from the touch point increases brake pressure (mimicking pushing a brake pedal down); dragging upward does nothing.
+- Brake still overrides throttle when both levers are held simultaneously, and `D / R` gear switching still requires the car to be stopped (`0 mph`).

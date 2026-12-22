@@ -160,3 +160,19 @@
 - **Curves:** the three foothill bends of the interstate have a 35 mph advisory. More than 5 mph over it costs 5, once per bend.
 - **Passing grace:** 5 seconds for each truck, counted only while over the usual 5 mph tolerance. The left blinker now stays on during a pass. Above +10 mph, speeding points start at once.
 - **Performance:** there were no utility poles, so a power line now follows the two-lane roads. Trees, poles, signs, cones and buildings beyond 400 m are not drawn; trees and poles grow in over the last 80 m so they do not pop. Road, hills and cars stay visible. A phone below 52 FPS lowers its resolution in steps. `F` or the menu checkbox shows the frame rate.
+
+## Milestone 10 (fluid swipe shoulder look & rebalanced grading)
+- **Continuous Drag Shoulder Look:** Replace the tap-to-glance buttons on touchscreens with direct horizontal touch-dragging anywhere on the open windshield/sky area. Dragging horizontally rotates the camera yaw fluidly in real time with the finger (up to ±75 degrees), holds that viewing angle while the finger remains pressed, and smoothly springs back to center (0 degrees) when released.
+- **Shoulder Check Registration:** Reaching at least 35 degrees of yaw in either direction registers a valid blind-spot shoulder check for that side (remaining valid for 3 seconds after the view springs back to center). Keep `Z` and `X` keys on desktop as smooth-holding equivalents.
+- **Rebalanced Point Deductions:** Scale down non-collision point deductions across all milestones so single mistakes are forgiving while still tracked on the live log and final scorecard (passing threshold remains 70/100):
+  - **Minor Violations (`-2 pts`):** Missing turn signal, missing blind-spot check (or `-4 pts` if both are missed together), lane departure / double-yellow drift (plus `-2 pts` every 4 seconds), hitting a traffic cone, or unsafe curve speed.
+  - **Moderate Violations (`-5 pts`):** Rolling stop at a stop sign, rolling right on red, blocking a crosswalk, tailgating a logging truck, rain headlights/wipers violation, rain speed violation, or failing to yield at a 4-way stop.
+  - **Major Violations (`-8 pts` to `-10 pts`):** Passing on a double-yellow (`-8 pts`), turning at `NO TURN ON RED` (`-8 pts`), failing to yield on a flashing yellow arrow (`-8 pts`), failing to yield to a crosswalk pedestrian (`-8 pts`), running a red light (`-10 pts`), wrong way on a one-way street (`-10 pts`), failing to stop for a work-zone flagger or active railroad crossing (`-10 pts`), or failing parallel parking after 3 tries (`-10 pts`).
+  - **Speeding Rate:** Reduce continuous speeding penalty to `-1 pt` per second (`-2 pts/sec` in school zones and active work zones).
+  - **Collisions (`-50 pts`):** Keep vehicle, pedestrian, deer, train, and solid-object collisions at `-50 pts` (instant exam failure).
+
+### Milestone 10 decisions
+- Any touch starting on the open canvas outside the steering wheel, throttle slider, brake, and top HUD buttons controls the free-look camera yaw and ignores a second finger while active.
+- Swiping right pans the camera right (checking the right blind spot); swiping left pans the camera left (checking the left blind spot).
+- Desktop `Z` / `X` keys now hold the 45-degree glance angle for as long as the key is pressed and spring back on key release, matching the touch behavior.
+- All point deductions continue to be itemized individually on the final scorecard so the player sees every mistake even when passing with a high score.

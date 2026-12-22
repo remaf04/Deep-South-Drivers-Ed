@@ -1,0 +1,300 @@
+// Drives every exam scenario end to end on the real physics, hills and signal timing.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Vehicle, STEP, MPH, CAR } from '../src/physics.js';
+import { RoadNetwork, BAY, LANE } from '../src/network.js';
+import { Traffic } from '../src/traffic.js';
+import { Hazards } from '../src/hazards.js';
+import { buildScenarios, Trip } from '../src/route.js';
+import { Exam, turnDirection } from '../src/rules.js';
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const net = new RoadNetwork();
+const scenarios = buildScenarios(net);
+
+/** Lane plan: [lane at start, then { to, from, until } changes]. Everything else keeps right. */
+const accel = net.road.interstate.accel;
+const boulevard = net.road['mall-blvd'].length;
+const PLANS = {
+  interstate: [2, { to: 1, from: accel.from + 150, until: accel.from + 260 },
+    { to: 0, from: net.road.interstate.work.line - 190, until: net.road.interstate.work.line - 90 },
+    { to: 1, from: net.road.interstate.work.to + 10, until: net.road.interstate.work.to + 90 }],
+  'mall-blvd': [1, { to: 0, from: 90, until: 170 }, { to: -1, from: boulevard - BAY + 5, until: boulevard - 45 }],
+  'dogwood-dr': [0, { to: 1, from: 90, until: 170 }],
+};
+
+/** A followable line of { x, z, road, s, blink } points through the whole scenario. */
+function buildLine(scenario) {
+  const line = [];
+  const { start, end } = scenario;
+  for (let leg = start.road; leg <= end.road; leg++) {
+    const road = net.route[leg % net.route.length];
+    const [first, ...changes] = PLANS[road.id] ?? [road.lanes - 1];
+    const from = leg === start.road ? start.s : road.id === 'interstate' ? accel.from : 0;
+    const to = leg === end.road ? end.s + 40 : road.length;
+    const next = net.route[(leg + 1) % net.route.length];
+    const last = net.sample(road, road.length);
+    const out = net.sample(next, 0);
+    const turn = road.ends[1] ? turnDirection({ x: last.dx, z: last.dz }, { x: out.dx, z: out.dz }) : 'straight';
+    const offset = (s) => changes.reduce((o, c) => o + (net.laneOffset(road, c.to) - o) * smooth(c.from, c.until, s), net.laneOffset(road, first)) + net.workShift(road, s);
+    const at = (r, s, o) => { const p = net.sample(r, s); return { x: p.x - p.dz * o, z: p.z + p.dx * o, dx: p.dx, dz: p.dz, k: p.k }; };
+    for (let s = from; s <= to; s += 1) {
+      let blink = null;
+      let lane = first;
+      for (const c of changes) {
+        if (s > c.from - 40 && s < c.until) blink = c.to < lane ? 'left' : 'right';
+        lane = c.to;
+      }
+      if (turn !== 'straight' && road.length - s < 40) blink = turn;
+      line.push({ ...at(road, s, offset(s)), road, s, blink });
+    }
+    if (leg < end.road && road.ends[1]) {
+      const a = at(road, road.length, offset(road.length));
+      const b = at(next, 0, net.laneOffset(next, (PLANS[next.id] ?? [next.lanes - 1])[0]));
+      const reach = (Math.abs(b.x - a.x) + Math.abs(b.z - a.z)) * (turn === 'straight' ? 0.33 : 0.29);
+      for (let u = 0.03; u < 1; u += 0.03) {
+        const w = [(1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3];
+        const mix = (k) => w[0] * a[k] + w[1] * (a[k] + a[`d${k}`] * reach) + w[2] * (b[k] - b[`d${k}`] * reach) + w[3] * b[k];
+        line.push({ x: mix('x'), z: mix('z'), turn, blink: turn === 'straight' ? null : turn });
+      }
+    }
+  }
+  return line;
+}
+
+function random(seed) {
+  let a = seed;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+function drive(scenario, { obeyLights = true, blink = true, seed = null, lights = true, wetCare = true, flaggers = true, watchDeer = true, gap = 3.5, pass = null, until = null } = {}) {
+  const line = buildLine(scenario);
+  const trip = new Trip(net, scenario);
+  const car = new Vehicle(net.height);
+  const exam = new Exam();
+  const p0 = trip.startPose;
+  car.reset(p0.x, p0.z, p0.dx, p0.dz);
+  let i = 0, t = 0, worst = 0, released = null, top = 0;
+  const states = new Set();
+  const traffic = new Traffic(net, random(seed ?? 1));
+  if (seed === null) traffic.target = () => 0; // hazards only
+  traffic.populate(p0);
+  traffic.clearAround(p0.x, p0.z);
+  const hazards = new Hazards(net, traffic, random((seed ?? 1) + 100));
+  hazards.reset({ road: trip.road.id, s: trip.s });
+  net.lights.reset();
+  let out = 0; // 0 in lane .. 1 in the oncoming lane
+  let hit = null, met = 0;
+  car.onCollision = ({ id, what }) => { hit ??= `${what} ${id} on ${trip.road.id} at ${trip.s.toFixed(0)} m, player ${car.mph.toFixed(0)} mph, other ${JSON.stringify(traffic.cars.filter((c) => c.id === id).map((c) => [c.path.road?.id ?? c.path.move, c.d | 0, c.v]))}`; };
+  while (!trip.finished && t < 1200 && !(until?.({ trip, exam, hazards, car, hit }))) {
+    t += STEP;
+    const { x, z } = car.body.position;
+    const f = car.forward;
+    const place = net.locate(x, z, f);
+    net.lights.update(STEP, net, place, traffic.occupiedBays);
+    hazards.update(STEP, { x, z, dx: f.x, dz: f.z, speed: car.speed, place });
+    car.setGrip(hazards.grip);
+    const raining = hazards.weather.raining || hazards.weather.wet > 0.5;
+    while (i < line.length - 2 && Math.hypot(line[i + 1].x - x, line[i + 1].z - z) <= Math.hypot(line[i].x - x, line[i].z - z)) i++;
+    const here = line[i];
+    worst = Math.max(worst, Math.hypot(here.x - x, here.z - z));
+    top = Math.max(top, car.mph);
+
+    let want = 70;
+    const brakeTo = (mph, dist) => Math.sqrt((mph / MPH) ** 2 + 2 * 2.2 * Math.max(0, dist)) * MPH;
+    for (let j = i, d = 0; j < line.length && d < 160; j++) {
+      const p = line[j];
+      const cap = p.road ? Math.min(net.limitAt(p.road, p.s) - (raining && wetCare ? 11.5 : 1), p.k ? Math.sqrt(3 / Math.abs(p.k)) * MPH : 99) : p.turn === 'straight' ? 40 : 12;
+      want = Math.min(want, brakeTo(cap, d));
+      if (j + 1 < line.length) d += Math.hypot(line[j + 1].x - p.x, line[j + 1].z - p.z);
+    }
+    if (place?.type === 'road' && place.inbound && released !== place.arm) {
+      const gap = place.toStopLine - CAR.front - 1;
+      if (place.control === 'stop') {
+        want = Math.min(want, brakeTo(0, gap));
+        if (gap < 0.3) want = 0;
+        const node = net.road[place.road].ends[1].node;
+        const busy = traffic?.cars.some((c) => Math.max(Math.abs(c.x - node.x), Math.abs(c.z - node.z)) < node.half + 1 && (c.path.link || c.released));
+        if (car.mph < 0.3 && gap < 2 && !busy) released = place.arm;
+      } else if (obeyLights && gap > -1 && (place.light === 'red' || (place.light === 'yellow' && gap > car.speed ** 2 / 8))) {
+        want = Math.min(want, brakeTo(0, gap));
+        if (gap < 0.3) want = 0;
+      }
+    }
+    if (place?.type === 'road' && !place.inbound) released = null;
+
+    // Hazards: the paddle, deer in the road, and log trucks
+    if (flaggers && place?.flagger?.paddle === 'stop' && place.flagger.toLine > 0) {
+      const line = place.flagger.toLine - CAR.front - 1;
+      want = Math.min(want, brakeTo(0, line));
+      if (line < 0.3) want = 0;
+    }
+    if (hazards.crossing && watchDeer) {
+      const ahead = hazards.crossing.s - trip.s - CAR.front - 6;
+      if (ahead > -4) want = Math.min(want, ahead < 1 ? 0 : brakeTo(0, ahead));
+    }
+    const { truck } = hazards;
+    const clearAhead = !traffic.cars.some((c) => c.path.road === trip.road && c.path.dir < 0 && trip.road.length - c.d > trip.s - 10 && trip.road.length - c.d < trip.s + 420);
+    const passing = pass && truck && truck.gap > -(truck.length + 16)
+      && (out > 0.05 || (truck.gap < 78 && clearAhead && pass.from < trip.s && trip.s < pass.from + 60));
+    out = clamp(out + (passing ? STEP / 2.2 : -STEP / 2.2), 0, 1);
+    if (truck && truck.gap > 0 && !passing) want = Math.min(want, Math.max(0, 37 + (truck.gap - Math.max(8, car.speed * gap)) * 0.5));
+    if (passing) want = 59;
+    if (passing) here.blink = pass.blink ? 'left' : null;
+
+    // Keep a safe distance from anyone on the line ahead
+    if (!passing) {
+      for (let j = i, d = 0; j < line.length - 1 && d < 80; j++) {
+        const lead = traffic.cars.find((c) => Math.hypot(c.x - line[j].x, c.z - line[j].z) < 2.4 && (c.x - x) * f.x + (c.z - z) * f.z > 0);
+        if (lead) { met++; want = Math.min(want, brakeTo(lead.v * MPH, d - 9 - car.speed * 0.9)); if (d < 9) want = 0; break; }
+        d += Math.hypot(line[j + 1].x - line[j].x, line[j + 1].z - line[j].z);
+      }
+    }
+
+    const ahead = 5 + car.speed * 0.45;
+    let j = i;
+    for (let d = 0; j < line.length - 1 && d < ahead; j++) d += Math.hypot(line[j + 1].x - line[j].x, line[j + 1].z - line[j].z);
+    const s = smooth(0, 1, out) * LANE; // step left to overtake
+    const dx = line[j].x + (line[j].dz ?? 0) * s - x, dz = line[j].z - (line[j].dx ?? 0) * s - z;
+    const alpha = Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz);
+    const angle = Math.atan2(2 * CAR.wheelbase * Math.sin(alpha), Math.hypot(dx, dz));
+    const lock = Math.min(0.52, Math.atan(CAR.wheelbase * 5.5 / Math.max(car.speed ** 2, 1)));
+    const err = want - car.mph;
+    car.step({ gas: err > 0 ? clamp(err / 3, 0, 1) : 0, brake: want === 0 ? 0.6 : err < -0.5 ? clamp(-err / 5, 0, 1) : 0, steer: clamp(angle / lock, -1, 1) });
+    traffic.update(STEP, { x, z, dx: f.x, dz: f.z, speed: car.speed, place });
+    car.syncTraffic([...traffic.cars, ...hazards.deer]);
+    if (watchDeer) assert.equal(hit, null, 'collision');
+    const b = car.body.position;
+    const now = net.locate(b.x, b.z, car.forward);
+    trip.update(now);
+    exam.update(STEP, { mph: car.mph, limit: now?.limit ?? 45, signal: blink ? here.blink : null, place: now, headlights: lights && raining, ...hazards.report() });
+    if (now?.road) states.add(now.road);
+    if (trip.offRoute) throw new Error(`left the route on ${now.road}`);
+  }
+  if (until) return { exam, hit, trip, hazards };
+  assert.ok(trip.finished, `${scenario.id} did not finish; stuck on ${trip.road.id} at ${trip.s.toFixed(0)} m`);
+  return { exam, tally: exam.tally, worst, t, top, met, roads: states.size };
+}
+
+for (const scenario of scenarios) {
+  test(`${scenario.name}: a careful driver finishes with 100 points`, (ctx) => {
+    const r = drive(scenario);
+    ctx.diagnostic(`${scenario.id} ${(r.t / 60).toFixed(1)} min, top ${r.top.toFixed(0)} mph, off line by ${r.worst.toFixed(2)} m, ${JSON.stringify(r.tally)}`);
+    assert.deepEqual(r.exam.log.map((e) => e.message), []);
+    assert.ok(r.worst < 1.3, `strayed ${r.worst.toFixed(2)} m from the line`);
+  });
+}
+
+test('Tennessee without a blinker: the merge and both lane changes cost 5 each', () => {
+  const r = drive(scenarios.find((s) => s.id === 'TN'), { blink: false });
+  assert.deepEqual(r.exam.log.map((e) => e.message), Array(3).fill('Failed to signal lane change'));
+});
+
+test('the route is a closed loop through all four states', () => {
+  assert.deepEqual(net.borders.map((b) => b.state), ['MS', 'AL', 'TN', 'GA']);
+  net.route.forEach((road, i) => {
+    const next = net.route[(i + 1) % net.route.length];
+    if (road.ends[1]) assert.equal(road.ends[1].node, next.ends[0].node);
+  });
+});
+
+test('terrain stays below the pavement and grades stay drivable', () => {
+  for (const road of net.roads) {
+    road.points.forEach((p, i) => {
+      for (const lat of [-road.paved, 0, road.paved]) {
+        assert.ok(net.terrainHeight(p.x - p.dz * lat, p.z + p.dx * lat) < p.h - 0.05, `${road.id} buried at ${p.s}`);
+      }
+      if (i) assert.ok(Math.abs(p.h - road.points[i - 1].h) / 2 < 0.1, `${road.id} too steep at ${p.s}`);
+    });
+  }
+});
+
+test('lights: crossing streets are never open together, and the bay gets its arrow', () => {
+  const node = net.node.arrow;
+  const waiting = { type: 'road', road: 'mall-blvd', dir: 1, lane: -1 };
+  let arrow = 0;
+  for (let t = 0; t < 120; t += STEP) {
+    net.lights.update(STEP, net, waiting);
+    const c = (arm, move) => net.lights.color(node, arm, move) !== 'red';
+    assert.ok(!((c('N', 'through') || c('N', 'left')) && (c('E', 'through') || c('E', 'left'))));
+    assert.ok(!(c('E', 'left') && c('W', 'through')), 'the arrow is protected');
+    if (net.lights.color(node, 'E', 'left') === 'green') arrow += STEP;
+  }
+  assert.ok(arrow > 12, 'the arrow keeps coming round');
+});
+
+test('reset returns to the lane, or to the missed turn when off route', () => {
+  const trip = new Trip(net, scenarios.find((s) => s.id === 'MS'));
+  const stub = net.lanePose(net.road['delta-W'], 60);
+  trip.update(net.locate(stub.x, stub.z, { x: stub.dx, z: stub.dz }));
+  assert.equal(trip.offRoute, true);
+  const pose = trip.resetPose(stub.x, stub.z);
+  const back = net.locate(pose.x, pose.z, { x: pose.dx, z: pose.dz });
+  assert.equal(back.road, 'us82');
+  assert.ok(Math.abs(back.lateral - LANE / 2) < 0.05);
+  assert.ok(back.toStopLine > 40);
+});
+
+for (const scenario of scenarios) {
+  test(`${scenario.name} in traffic: no collisions, no points lost`, (ctx) => {
+    for (const seed of scenario.id === 'ALL' ? [1] : [2, 3, 4]) {
+      const r = drive(scenario, { seed });
+      ctx.diagnostic(`${scenario.id} seed ${seed}: ${(r.t / 60).toFixed(1)} min, following someone ${(r.met / 60).toFixed(0)} s`);
+      assert.deepEqual(r.exam.log.map((e) => e.message), []);
+    }
+  });
+}
+
+const state = (id) => scenarios.find((s) => s.id === id);
+const messages = (r) => r.exam.log.map((e) => `${e.points} ${e.message}`);
+
+test('every hazard turns up in its own states', () => {
+  const met = Object.fromEntries(scenarios.map((s) => [s.id, drive(s).tally]));
+  assert.deepEqual(['MS', 'AL', 'TN', 'GA'].map((id) => met[id].flaggers), Array(4).fill({ done: 1, right: 1 }), 'a flagger in all four');
+  assert.deepEqual(['MS', 'AL', 'TN', 'GA'].map((id) => met[id].deer.done), [1, 0, 1, 0]);
+  assert.deepEqual(['MS', 'AL', 'TN', 'GA'].map((id) => met[id].storms.done), [0, 1, 0, 1]);
+  assert.deepEqual([met.ALL.flaggers, met.ALL.deer, met.ALL.storms].map((c) => c.right), [4, 2, 2]);
+});
+
+test('log truck: following at one second costs 10, once', () => {
+  const r = drive(state('MS'), { gap: 1, until: ({ trip }) => trip.leg === 1 });
+  assert.deepEqual(messages(r), ['10 Tailgating commercial vehicle']);
+});
+
+for (const [name, option, cost, tally] of [
+  ['in the passing zone with a signal is free', { from: 1660, blink: true }, [], { done: 1, right: 1 }],
+  ['without a signal costs 5', { from: 1660, blink: false }, ['5 Passed without signaling'], { done: 1, right: 0 }],
+  ['on a double yellow costs 15 and nothing more', { from: 1480, blink: true }, ['15 Passed on a double yellow line'], { done: 1, right: 0 }],
+]) {
+  test(`passing a log truck ${name}`, () => {
+    const r = drive(state('MS'), { pass: option, until: ({ trip }) => trip.s > 2350 });
+    assert.deepEqual(messages(r), cost);
+    assert.deepEqual(r.exam.tally.trucks, tally);
+  });
+}
+test('Alabama also has room to pass its log truck', () => {
+  const r = drive(state('AL'), { gap: 3.1, pass: { from: 205, blink: true }, until: ({ trip }) => trip.leg === 4 && trip.s > 640 });
+  assert.deepEqual(r.exam.tally.trucks, { done: 1, right: 1 });
+  assert.deepEqual(messages(r), []);
+});
+
+test('ignoring the deer means hitting it', () => {
+  for (const id of ['MS', 'TN']) {
+    const r = drive(state(id), { watchDeer: false, until: ({ hit, hazards }) => hit || hazards.deerDone.size && !hazards.crossing });
+    assert.match(r.hit ?? 'missed', /^a deer/, id);
+  }
+});
+
+test('rain: no lights costs 10, too fast costs 10', () => {
+  const dark = drive(state('AL'), { lights: false, until: ({ trip }) => trip.leg === 4 && trip.s > 120 });
+  assert.deepEqual(messages(dark), ['10 Rain: headlights and wipers not on']);
+  const fast = drive(state('AL'), { wetCare: false, until: ({ trip }) => trip.leg === 3 && trip.s > 600 });
+  assert.equal(messages(fast).length, 1);
+  assert.match(messages(fast)[0], /^10 Driving too fast for wet conditions/);
+});
+
+test('driving past the STOP paddle costs 25', () => {
+  const r = drive(state('TN'), { flaggers: false, until: ({ trip }) => trip.road.id === 'interstate' && trip.s > 1700 });
+  assert.deepEqual(messages(r), ["25 Ran the flagger's STOP paddle"]);
+});

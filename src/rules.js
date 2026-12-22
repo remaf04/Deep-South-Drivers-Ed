@@ -1,0 +1,353 @@
+// Exam grading. Pure logic: no rendering, DOM or physics imports.
+import { CAR } from './physics.js';
+
+export const START_SCORE = 100;
+export const PASS_SCORE = 70;
+
+export const POINTS = { speeding: 2, stop: 15, red: 25, signal: 5, lane: 5, collision: 50, workSpeeding: 4, tailgate: 10, pass: 15, weather: 10, paddle: 25, cone: 5 };
+const SPEED_TOLERANCE = 5; // mph over the limit before points are lost
+const STOP_ZONE = 12; // m: a full stop counts within this distance of the line
+const LINE_TOLERANCE = 0.4; // m of bumper overhang forgiven
+const FULL_STOP = 0.5; // mph, reads as 0 on the speedometer
+const SIGNAL_MEMORY = 2; // s: a blinker that ended just before the line still counts
+const LANE_SETTLE = 0.3; // s in the new lane before it counts as a change
+const TURN_GRACE = 1.5; // s after an intersection to settle into a lane
+const HALF_WIDTH = 0.9; // m from the middle of the car to its wheels
+const EDGE_TOLERANCE = 0.25; // m a wheel may stray past the paint
+const DEPARTURE_TIME = 0.15; // s over the line before it counts
+const DEPARTURE_REPEAT = 4; // s until staying there costs again
+const TRUCK_GAP = 3; // s to keep behind a log truck
+const TRUCK_GRACE = 3; // s allowed to open the gap again
+const FOLLOW_SPEED = 20; // mph; below this traffic is bunching up at a stop
+const PASS_RANGE = 80; // m: this close to a truck, using the oncoming lane is passing it
+const LIGHTS_TIME = 5; // s of rain before headlights and wipers must be on
+const WET_MARGIN = 10; // mph under the limit in the rain
+const WET_TIME = 4; // s allowed to slow down to that
+const CONE_REPEAT = 3; // s; a run of cones is one mistake
+const DEPARTURE_CLEAR = 1; // s back in place before a new departure can start
+
+export class Exam {
+  /** onDeduct({ kind, points, message, score, failed }) fires for every deduction. */
+  constructor(onDeduct = () => {}, onLaneChange = () => {}) {
+    this.onDeduct = onDeduct;
+    this.onLaneChange = onLaneChange; // ('left' | 'right', place)
+    this.restart();
+  }
+
+  restart() {
+    this.score = START_SCORE;
+    this.failed = false;
+    this.log = []; // every deduction: { kind, points, message, time, where }
+    this.time = 0;
+    this.where = '';
+    this.topSpeed = 0;
+    this.distance = 0; // m
+    // What the driver was tested on, right or wrong
+    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers'].map((k) => [k, { done: 0, right: 0 }]));
+    this.speedingFor = 0;
+    this.storm = null;
+    this.deer = null;
+    this.lastCone = -Infinity;
+    this.lastSignal = { left: -Infinity, right: -Infinity };
+    this.clearApproach();
+  }
+
+  /** Forget the current intersection approach (after a restart or a lane reset). */
+  clearApproach() {
+    this.approach = null;
+    this.crossing = null;
+    this.lane = null;
+    this.laneGrace = 0;
+    this.flagger = null;
+    this.pass = null; // a log truck being overtaken
+    this.following = { close: 0, clear: 0, charged: false };
+    this.departure = { over: 0, clear: DEPARTURE_CLEAR, next: DEPARTURE_TIME };
+  }
+
+  recentlySignaled(side) {
+    return this.time - this.lastSignal[side] <= SIGNAL_MEMORY;
+  }
+
+  count(item, right) {
+    this.tally[item].done++;
+    if (right) this.tally[item].right++;
+  }
+
+  /** Hitting anything ends the exam. */
+  collision(what = 'another vehicle') {
+    this.deduct('collision', POINTS.collision, `Collision with ${what}`, true);
+  }
+
+  deduct(kind, points, message, fatal = false) {
+    if (this.failed) return;
+    this.score = Math.max(0, this.score - points);
+    this.failed = fatal || this.score < PASS_SCORE;
+    const event = { kind, points, message, score: this.score, failed: this.failed, time: this.time, where: this.where };
+    this.log.push(event);
+    this.onDeduct(event);
+  }
+
+  /**
+   * state: { mph, limit, signal: 'left'|'right'|null, place, where, headlights, rain, truck, deer, cone }
+   * The last four come from Hazards.report(): rain and cone are booleans, deer an id while
+   * animals are crossing, truck { id, gap, length, between } the nearest log truck ahead or alongside.
+   * place comes from RoadNetwork.locate():
+   *   { type: 'road', arm, inbound, toStopLine, control, light, leftLight, lane, ... }
+   *   | { type: 'node' } | null
+   */
+  update(dt, state) {
+    this.time += dt;
+    this.where = state.where ?? '';
+    this.topSpeed = Math.max(this.topSpeed, state.mph);
+    this.distance += (state.mph / 2.236936) * dt;
+    if (state.signal) this.lastSignal[state.signal] = this.time;
+    this.checkSpeed(dt, state);
+    this.checkIntersection(state);
+    this.checkLane(dt, state);
+    this.checkFlagger(state);
+    this.checkTruck(dt, state);
+    this.checkWeather(dt, state);
+    this.checkDeer(state);
+    this.checkCones(state);
+    this.checkDeparture(dt, state);
+  }
+
+  checkSpeed(dt, { mph, limit, place }) {
+    if (mph <= limit + SPEED_TOLERANCE) {
+      this.speedingFor = 0;
+      return;
+    }
+    this.speedingFor += dt;
+    if (this.speedingFor >= 1) {
+      this.speedingFor -= 1;
+      const work = !!place?.work;
+      this.deduct('speeding', work ? POINTS.workSpeeding : POINTS.speeding,
+        `Speeding${work ? ' in a work zone' : ''}, ${Math.round(mph)} in a ${limit} zone`);
+    }
+  }
+
+  checkIntersection({ mph, place }) {
+    if (!place) return;
+
+    // Leaving the intersection: compare the arm we came in on with the one we left by.
+    if (place.type === 'road' && this.crossing && !place.inbound) {
+      const { heading, signalled, red, arrow } = this.crossing;
+      const turn = turnDirection(heading, place.heading);
+      // Right on red is legal after a full stop; any other way through is not.
+      const wrongArrow = !red && turn === 'left' && arrow === 'red';
+      if (arrow) this.count('lights', !(red === 'charged' || (red === 'turning' && turn !== 'right') || wrongArrow));
+      if (red === 'turning' && turn !== 'right') this.ranRed();
+      else if (wrongArrow) this.ranRed('Turned left on a red arrow');
+      if (turn === 'left' || turn === 'right') this.count('turns', signalled[turn]);
+      if ((turn === 'left' || turn === 'right') && !signalled[turn]) {
+        this.deduct('signal', POINTS.signal, `Turned ${turn} without signaling`);
+      }
+      this.crossing = null;
+    }
+
+    if (place.type !== 'road' || !place.inbound) {
+      if (place.type === 'road') this.approach = null;
+      return;
+    }
+
+    if (this.approach?.arm !== place.arm) {
+      this.approach = { arm: place.arm, stopped: false, slowest: Infinity, ahead: false };
+      this.crossing = null;
+    }
+    const a = this.approach;
+    const bumper = place.toStopLine - CAR.front; // m from front bumper to the line
+    if (bumper > STOP_ZONE) {
+      Object.assign(a, { stopped: false, slowest: Infinity, ahead: true });
+      return;
+    }
+    if (bumper > -LINE_TOLERANCE) {
+      a.ahead = true;
+      a.slowest = Math.min(a.slowest, mph);
+      if (mph < FULL_STOP) a.stopped = true;
+      return;
+    }
+    if (!a.ahead) return; // never saw the car behind the line, or already graded
+    a.ahead = false;
+
+    this.crossing = {
+      heading: place.heading,
+      signalled: { left: this.recentlySignaled('left'), right: this.recentlySignaled('right') },
+      arrow: place.leftLight,
+      red: null,
+    };
+    if (place.control === 'signal') {
+      if (place.light !== 'red') return;
+      const mayTurn = a.stopped && place.rightmost && this.crossing.signalled.right;
+      this.crossing.red = mayTurn ? 'turning' : 'charged';
+      if (!mayTurn) this.ranRed();
+      return;
+    }
+    this.count('stops', a.stopped);
+    if (!a.stopped) {
+      const message = a.slowest < 15
+        ? `Rolling stop, slowest speed ${Math.max(1, Math.round(a.slowest))} mph`
+        : 'Ran the stop sign';
+      this.deduct('stop', POINTS.stop, message);
+    }
+  }
+
+  ranRed(message = 'Ran a red light') {
+    this.deduct('red', POINTS.red, `${message}. Critical error`);
+  }
+
+  /** Past a flagger's line on STOP is the violation, however slowly. */
+  checkFlagger({ place }) {
+    const sign = place?.type === 'road' ? place.flagger : null;
+    if (!sign) { this.flagger = null; return; }
+    const bumper = sign.toLine - CAR.front;
+    if (bumper > -LINE_TOLERANCE) { this.flagger = sign.id; return; }
+    if (this.flagger !== sign.id) return;
+    this.flagger = null;
+    this.count('flaggers', sign.paddle === 'slow');
+    if (sign.paddle === 'stop') this.deduct('paddle', POINTS.paddle, 'Ran the flagger\'s STOP paddle');
+  }
+
+  /** Log trucks: keep a 3-second gap, and overtake only over a broken line with a signal. */
+  checkTruck(dt, { mph, place, truck }) {
+    if (place?.type !== 'road' || !truck) { this.pass = null; return; }
+    const dashed = place.roadway?.line === 'passing';
+    const pullingOut = dashed && this.recentlySignaled('left');
+    const f = this.following;
+    if (truck.gap > 0 && !truck.between && place.lateral > 0 && !pullingOut && mph >= FOLLOW_SPEED && truck.gap / (mph / 2.236936) < TRUCK_GAP) {
+      f.clear = 0;
+      f.close += dt;
+      if (f.close > TRUCK_GRACE && !f.charged) {
+        f.charged = true;
+        this.deduct('tailgate', POINTS.tailgate, 'Tailgating commercial vehicle');
+      }
+    } else {
+      f.clear += dt;
+      if (f.clear > 2) Object.assign(f, { close: 0, charged: false });
+    }
+
+    const beside = truck.gap < PASS_RANGE && truck.gap > -(truck.length + 2 * CAR.front);
+    if (place.lateral < 0 && place.roadway?.line !== 'work' && (this.pass || beside)) {
+      if (!this.pass) {
+        const signaled = this.recentlySignaled('left');
+        this.pass = { clean: signaled, illegal: false };
+        this.count('lanes', signaled);
+        if (!signaled) this.deduct('signal', POINTS.signal, 'Passed without signaling');
+        this.onLaneChange('left', place);
+      }
+      if (beside && !dashed && !this.pass.illegal) {
+        Object.assign(this.pass, { illegal: true, clean: false });
+        this.deduct('pass', POINTS.pass, 'Passed on a double yellow line');
+      }
+    } else if (this.pass && place.lateral > 1) {
+      if (truck.gap < 0) this.count('trucks', this.pass.clean); // got by, rather than giving up
+      this.pass = null;
+      this.onLaneChange('right', place);
+    }
+  }
+
+  checkWeather(dt, { mph, limit, rain, headlights }) {
+    if (!rain) {
+      if (this.storm) this.count('storms', this.storm.clean);
+      this.storm = null;
+      return;
+    }
+    const s = this.storm ??= { unlit: 0, fast: 0, slow: 0, tooFast: false, limit, clean: true };
+    s.unlit = headlights ? 0 : s.unlit + dt;
+    if (s.unlit >= LIGHTS_TIME && s.unlit - dt < LIGHTS_TIME) {
+      s.clean = false;
+      this.deduct('weather', POINTS.weather, 'Rain: headlights and wipers not on');
+    }
+    if (limit < s.limit) s.fast = Math.min(s.fast, 0); // time to slow for a lower limit
+    s.limit = limit;
+    if (mph >= limit - WET_MARGIN + 1) { // as the speedometer rounds it
+      s.slow = 0;
+      s.fast += dt;
+      if (s.fast > WET_TIME && !s.tooFast) {
+        Object.assign(s, { tooFast: true, clean: false });
+        this.deduct('weather', POINTS.weather, `Driving too fast for wet conditions, ${Math.round(mph)} in a ${limit} zone`);
+      }
+    } else {
+      s.slow += dt;
+      if (s.slow > 2) Object.assign(s, { fast: 0, tooFast: false });
+    }
+  }
+
+  checkDeer({ deer = null }) {
+    if (deer === this.deer?.id) return;
+    if (this.deer) this.count('deer', !this.log.some((e) => e.kind === 'lane' && e.time >= this.deer.since));
+    this.deer = deer === null ? null : { id: deer, since: this.time };
+  }
+
+  checkCones({ cone }) {
+    if (!cone) return;
+    if (this.time - this.lastCone > CONE_REPEAT) this.deduct('cone', POINTS.cone, 'Hit a traffic cone');
+    this.lastCone = this.time;
+  }
+
+  checkDeparture(dt, { mph, place, truck }) {
+    if (mph < 1) return; // standing still is not drifting
+    // Overtaking a truck is graded as a pass, not also as a drift.
+    if (this.pass && (this.pass.illegal || truck?.gap > -(truck?.length + 2 * CAR.front))) return;
+    const d = this.departure;
+    const problem = departureFrom(place, this.laneGrace > 0);
+    if (!problem) {
+      d.clear += dt;
+      if (d.clear >= DEPARTURE_CLEAR) Object.assign(d, { over: 0, next: DEPARTURE_TIME });
+      return;
+    }
+    d.clear = 0;
+    d.over += dt;
+    const startingPass = truck && truck.gap < PASS_RANGE && place?.lateral > 0;
+    if (d.over < d.next + (startingPass ? 1.2 : 0)) return;
+    d.next = d.over + DEPARTURE_REPEAT;
+    this.deduct('lane', POINTS.lane, problem);
+  }
+
+  checkLane(dt, { place }) {
+    if (place?.type !== 'road') {
+      this.lane = null;
+      this.laneGrace = TURN_GRACE;
+      return;
+    }
+    this.laneGrace -= dt;
+    const key = `${place.road}:${place.dir}`;
+    if (this.laneGrace > 0 || place.lane === null || place.lane === undefined) return;
+    if (this.lane?.key !== key) {
+      this.lane = { key, index: place.lane, settling: 0 };
+      return;
+    }
+    if (place.lane === this.lane.index) {
+      this.lane.settling = 0;
+      return;
+    }
+    this.lane.settling += dt;
+    if (this.lane.settling < LANE_SETTLE) return;
+    const side = place.lane > this.lane.index ? 'right' : 'left';
+    this.lane = { key, index: place.lane, settling: 0 };
+    this.count('lanes', this.recentlySignaled(side));
+    if (!this.recentlySignaled(side)) this.deduct('signal', POINTS.signal, 'Failed to signal lane change');
+    this.onLaneChange(side, place);
+  }
+}
+
+/** What the driver has strayed over, or null. settling: just out of an intersection. */
+function departureFrom(place, settling) {
+  if (!place) return 'Drove off the pavement';
+  if (place.type === 'node') return place.paved === false ? 'Drove off the pavement' : null;
+  if (!place.roadway || settling) return null;
+  const { left, right, line } = place.roadway;
+  const reach = HALF_WIDTH - EDGE_TOLERANCE;
+  if (place.lateral + reach > right) return 'Drifted off the paved shoulder';
+  if (place.lateral - reach >= left) return null;
+  if (line === 'edge' || line === 'passing' || line === 'work') return 'Drifted off the paved shoulder';
+  return line === 'median' ? 'Crossed the median line' : 'Crossed the double yellow line';
+}
+
+/** Headings are unit vectors { x, z } with x east and z south. */
+export function turnDirection(from, to) {
+  const dot = from.x * to.x + from.z * to.z;
+  const cross = from.x * to.z - from.z * to.x; // positive = clockwise = right
+  if (dot > 0.7) return 'straight';
+  if (dot < -0.7) return 'u-turn';
+  return cross > 0 ? 'right' : 'left';
+}

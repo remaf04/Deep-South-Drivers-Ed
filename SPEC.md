@@ -1,0 +1,93 @@
+# Project: Deep South Driver's Ed Simulator
+
+## Tech Stack
+- Vite + Vanilla JavaScript (ES Modules)
+- Three.js for 3D rendering
+- cannon-es for realistic vehicle physics (weight transfer, braking distance, steering)
+- Web Audio API for procedural engine hum and turn-signal relay clicks
+
+## Core Driving & Grading Mechanics
+- **Starting Score:** 100 points. Failing threshold: below 70 points.
+- **Controls:**
+  - `W` / `Up Arrow`: Accelerate
+  - `S` / `Down Arrow`: Brake / Reverse
+  - `A` / `D` or `Left` / `Right Arrow`: Steer
+  - `Q` / `E`: Left / Right turn signals (auto-cancels after turn completes)
+  - `C`: Toggle camera (Cockpit/Hood view with virtual rearview mirror vs. Chase view)
+  - `R`: Reset vehicle onto nearest lane
+- **Rule Enforcement & Point Deductions:**
+  - **Speeding (> 5 mph over posted limit):** -2 pts per second while speeding.
+  - **Rolling Stop / Running Stop Sign:** -15 pts if speed does not reach 0 mph before the white stop line.
+  - **Running Red Light:** -25 pts (instant fail warning).
+  - **Missing Turn Signal:** -5 pts when changing lanes or turning at an intersection without an active blinker.
+  - **Lane Departure / Double Yellow:** -5 pts for crossing solid double-yellow lines or drifting off the paved shoulder.
+  - **Collision:** -50 pts (instant exam failure).
+
+## HUD & UI
+- Clean, minimal driver's-ed overlay:
+  - Digital speedometer (MPH) + current posted speed limit sign icon.
+  - Live Exam Score (e.g., `Score: 95/100`) and active blinker indicators.
+  - **Examiner Feedback Log:** Toast notifications explaining deductions in real time (e.g., `"-5 pts: Failed to signal lane change"`).
+  - **Scenario Selector Menu:** Choose between a full 4-state road trip or individual state driving tests.
+
+## Deep South Regional Zones (Connected Loop)
+1. **Mississippi (Delta & Pine Corridor):**
+   - Flat terrain, tall loblolly pine trees, rural two-lane highway with double-yellow centerlines, narrow shoulders, 55 mph limit, and rural 4-way stop intersections.
+2. **Alabama (Red Clay & County Roads):**
+   - Rolling hills with red-clay embankments, speed-limit transition zones (55 mph dropping to 35 mph entering small towns), and county road intersections.
+3. **Tennessee (Foothills & Interstate Merge):**
+   - Green rolling hills, highway on-ramp acceleration lane requiring safe merging into 65 mph traffic, and curving multi-lane parkways.
+4. **Georgia (Suburban Multi-Lane Corridor):**
+   - Wide 4-lane divided highway with dedicated center turn lanes, multi-phase traffic lights (including protected green left-turn arrows), and heavier AI traffic.
+
+## Build Rules
+- Keep 3D geometry lightweight and procedural (clean low-poly primitives, crisp canvas-generated road signs and lane markings) so the game runs smoothly at 60 FPS in any browser.
+- Structure code cleanly into modules (`src/physics.js`, `src/world.js`, `src/rules.js`, `src/ui.js`, `src/main.js`).
+
+## Milestone 1 (playable prototype)
+1. A flat test loop with proper U.S. right-hand lanes, double-yellow centerlines, white shoulder lines, and a 4-way stop intersection.
+2. Realistic cannon-es car physics with smooth steering, realistic braking distance, working brake lights, and Q/E turn signals with Web Audio clicking sounds.
+3. The HUD showing MPH, posted speed limit (45 MPH), live score (100/100), camera toggle (C), and live Examiner Feedback alerts that deduct points for speeding, rolling through the stop sign, or turning without a blinker.
+- All geometry procedural (Three.js) with canvas textures for road markings and signs; zero external assets. `npm run dev` runs with no console errors.
+
+## Milestone 2 (four-state route)
+- Replace the test loop with one connected loop: Mississippi, Alabama, Tennessee, Georgia, with the road types listed under Regional Zones.
+- State welcome signs, regional terrain colors, hills and trees, and signed speed limit transitions.
+- Working multi-phase traffic lights and the red-light, lane-change and speed-zone rules those roads need.
+- Scenario selector: the full road trip or one state at a time.
+
+## Milestone 3 (traffic and scorecard)
+- AI cars that follow lanes, keep their distance, obey stop signs and the multi-phase lights, and yield at the Tennessee merge.
+- Hitting another vehicle costs 50 points and ends the exam.
+- Final scorecard: result, trip figures, each skill tested and every deduction.
+
+## Milestone 4 (solid obstacles and lane departure)
+- Trees, signs, traffic light poles, barricades and buildings are solid; hitting one costs 50 points and ends the exam. Bushes are not solid.
+- Crossing a double yellow or median line, or leaving the paved shoulder, costs 5 points, and 5 more for every 4 seconds spent there.
+
+## Milestone 5 (regional road hazards and weather)
+- **Controls & HUD:** Add `H` key (and an on-screen HUD button) to toggle headlights and windshield wipers together.
+- **Mississippi & Alabama — Logging Trucks:**
+  - Slow-moving timber trucks (35–40 mph) travel on 55 mph two-lane highways.
+  - Following closer than a 3-second gap deducts 10 points (`Tailgating commercial vehicle`).
+  - Passing is only legal in dashed-yellow passing zones using turn signals; passing on a double-yellow costs 15 points, and passing without signaling costs 5 points.
+- **Mississippi & Tennessee — Deer Crossings:**
+  - Yellow diamond `DEER CROSSING` signs warn of active wildlife zones in wooded corridors.
+  - Deer cross the road when the player enters the trigger zone; hitting a deer costs 50 points and ends the exam, while swerving over the centerline triggers the standard lane-departure penalty.
+- **Alabama & Georgia — Sudden Southern Rainstorms:**
+  - Dynamic weather shifts from clear skies to dark clouds, rain particles, and wet road glare.
+  - Tire grip drops by 35% during rain; failing to turn on headlights/wipers within 5 seconds of rain starting costs 10 points (`Wipers on, headlights off`), and driving faster than 10 mph below the posted limit costs 10 points (`Driving too fast for wet conditions`).
+- **All States — Construction & Flagger Zones:**
+  - Orange diamond work-zone signs, tapered traffic cones, and single-lane closures with a rotating `STOP / SLOW` flagger.
+  - Speeding in an active work zone doubles the standard speeding penalty (`-4 pts/sec`), and failing to come to a complete stop on a `STOP` paddle costs 25 points.
+
+### Milestone 5 decisions
+- Passing on a double yellow costs 15 in total, with no lane-departure charge on top. Crossing the line without passing a truck costs the usual 5.
+- The oncoming lane is free to use in a dashed passing zone, or when a flagger sends you around a closed lane.
+- Tailgating allows 3 seconds to open the gap again, and does not apply below 20 mph or while signaling left to pass in a passing zone.
+- Tailgating and rain charges apply once, and again only after the mistake is corrected and repeated.
+- Rain speed means at least 10 mph under the posted limit, with 4 seconds to slow down.
+- `H` controls lights and wipers together, so the message reads "Rain: headlights and wipers not on".
+- Hitting a cone costs 5 points; a run of cones counts once.
+- Each work zone always shows the student a STOP paddle first. Limits inside are 35 mph.
+- Tennessee's closure is on the interstate, so its right lane merges left instead of sharing the oncoming lane.

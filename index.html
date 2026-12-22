@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deep South Driver's Ed</title>
+<meta name="claude:search" content="A 3D driving test simulator in the browser. The player picks a road trip through Mississippi, Alabama, Tennessee and Georgia, or one state's test, and drives a student car with the keyboard sharing the road with AI traffic, while an examiner deducts points for speeding, rolling stops, red lights, tailgating log trucks, and speeding in rain or work zones, then fills in a scorecard. Deer crossings, rainstorms, flaggers, low-poly hills, pines and U.S. road signs. Also known as a driver's ed game or driving exam simulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 1h12l9 9v12l-9 9H10l-9-9V10z' fill='%23b5121b'/%3E%3Cpath d='M7 14h18v4H7z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Driving view"></canvas>
+
+<div id="hud">
+  <div id="side">
+  <section class="panel" id="exam">
+    <p>Score: <b id="score">100</b>/100</p>
+    <div id="meter"><i id="fill"></i></div>
+    <small id="status">Passing. 70 needed.</small>
+  </section>
+
+  <section class="panel" id="nav">
+    <svg id="nav-icon" viewBox="0 0 40 40" aria-hidden="true"><path/></svg>
+    <p><span id="nav-text"></span><b id="nav-feet"></b></p>
+  </section>
+
+  <p id="advice" hidden></p>
+  </div>
+
+  <section id="feedback">
+    <h2>Examiner feedback</h2>
+    <ol id="toasts" role="log" aria-live="polite"></ol>
+  </section>
+
+  <section id="cluster">
+    <svg class="arrow" id="left" viewBox="0 0 40 40" aria-label="Left signal"><path d="M4 20 20 5v9h16v12H20v9z"/></svg>
+    <div class="panel" id="speed"><b id="mph">0</b><span>MPH</span></div>
+    <svg class="arrow" id="right" viewBox="0 0 40 40" aria-label="Right signal"><path d="M36 20 20 5v9H4v12h16v9z"/></svg>
+    <div id="limit"><span>SPEED<br>LIMIT</span><b id="posted">45</b></div>
+    <button id="lights" type="button" aria-pressed="false" aria-label="Headlights and wipers (H)">
+      <svg viewBox="0 0 64 40" aria-hidden="true"><path d="M22 8c-9 0-13 6-13 12s4 12 13 12c3-7 3-17 0-24zM28 10l8-2M29 17l8-1M29 24l8 1M28 31l8 2"/><path id="wiper" d="M50 34 50 9"/><path d="M41 14a16 16 0 0 1 18 0"/></svg>
+      <kbd>H</kbd>
+    </button>
+  </section>
+</div>
+
+<main class="overlay" id="menu">
+  <div>
+    <header>
+      <h1>Deep South Driver's Ed</h1>
+      <p>Pick a test. You start with 100 points and need 70 to pass.</p>
+    </header>
+    <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
+    <ul id="scenarios"></ul>
+    <p id="controls"></p>
+  </div>
+</main>
+
+<main class="overlay" id="card" hidden>
+  <div>
+    <header>
+      <div>
+        <p>Exam scorecard</p>
+        <h1 id="card-title"></h1>
+        <p id="card-text"></p>
+      </div>
+      <p id="card-total"><b id="card-score"></b>/100</p>
+    </header>
+    <dl id="card-stats"></dl>
+    <ul id="card-skills"></ul>
+    <h2 id="card-log-title">Deductions</h2>
+    <ul id="card-log"></ul>
+    <footer>
+      <button id="again">Retake this test</button>
+      <button id="to-menu">Choose another test</button>
+    </footer>
+  </div>
+</main>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,330 @@
+// Vehicle dynamics: a cannon-es RaycastVehicle plus the driver-facing controls
+// (pedal ramping, speed-sensitive steering, turn signals).
+// Chassis axes: +x forward, +y up, +z right.
+import * as CANNON from 'cannon-es';
+
+export const STEP = 1 / 60;
+export const MPH = 2.236936; // m/s -> mph
+
+export const CAR = {
+  mass: 1500,
+  wheelbase: 2.76,
+  track: 1.56,
+  wheelRadius: 0.33,
+  front: 2.25, // chassis origin to front bumper
+  rideHeight: 0.548, // chassis origin above the road at rest
+};
+
+const G = 9.81;
+const MAX_ENGINE_FORCE = 5200; // N, traction-limited launch
+const ENGINE_POWER = 98000; // W at the wheels
+const REVERSE_FORCE = 3000;
+const REVERSE_MAX = 5; // m/s
+const BRAKE_G = 0.75; // firm stop on dry asphalt: about 90 ft from 45 mph
+const MAX_STEER = 0.52; // rad at the front wheels
+const TIRE_GRIP = 1.25; // friction coefficient of a tire on dry asphalt
+const MAX_LATERAL = 5.5; // m/s², lateral acceleration that full lock may request
+const STOPPED = 0.15; // m/s
+const SOLID_CELL = 48; // m, lookup grid for scenery; wider than the largest building's reach
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const approach = (v, target, step) => v + clamp(target - v, -step, step);
+
+export class Vehicle {
+  /** height(x, z) gives the ground surface; flat by default. */
+  constructor(height = () => 0) {
+    this.height = height;
+    this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -G, 0) });
+    this.ground = new CANNON.Body({ mass: 0 });
+    // Wheel rays meet the road surface directly instead of a huge collision mesh.
+    this.world.rayTest = (from, to, result) => this.castWheel(from, to, result);
+
+    this.body = new CANNON.Body({ mass: CAR.mass, angularDamping: 0.25, linearDamping: 0 });
+    // The box sits above the origin, which keeps the centre of mass low.
+    this.body.addShape(new CANNON.Box(new CANNON.Vec3(2.25, 0.4, 0.9)), new CANNON.Vec3(0, 0.2, 0));
+    this.body.allowSleep = false;
+
+    this.vehicle = new CANNON.RaycastVehicle({
+      chassisBody: this.body, indexForwardAxis: 0, indexUpAxis: 1, indexRightAxis: 2,
+    });
+    // Order: front-left, front-right, rear-left, rear-right
+    for (const x of [CAR.wheelbase / 2, -CAR.wheelbase / 2]) {
+      for (const z of [-CAR.track / 2, CAR.track / 2]) {
+        this.vehicle.addWheel({
+          radius: CAR.wheelRadius,
+          directionLocal: new CANNON.Vec3(0, -1, 0),
+          axleLocal: new CANNON.Vec3(0, 0, 1),
+          chassisConnectionPointLocal: new CANNON.Vec3(x, 0.05, z),
+          suspensionStiffness: 30,
+          suspensionRestLength: 0.35,
+          maxSuspensionTravel: 0.25,
+          maxSuspensionForce: 30000,
+          dampingRelaxation: 3.2,
+          dampingCompression: 2.8,
+          frictionSlip: TIRE_GRIP,
+          rollInfluence: 0.35,
+        });
+      }
+    }
+    this.vehicle.addToWorld(this.world);
+
+    this.obstacles = new Map(); // traffic car id -> kinematic body
+    this.solids = new Map(); // grid cell -> scenery; only what is close has a body
+    this.solidBodies = new Map();
+    this.onCollision = () => {}; // ({ what, id }): id only for traffic cars
+    this.body.addEventListener('collide', ({ body }) => {
+      if (body.hit) this.onCollision(body.hit);
+    });
+
+    this.grip = 1; // share of dry grip; rain lowers it
+    this.prevPosition = new CANNON.Vec3();
+    this.prevQuaternion = new CANNON.Quaternion();
+    this.reset(0, 0, 1, 0);
+  }
+
+  /** Scale tire friction, and with it what braking, launching and cornering can use. */
+  setGrip(share) {
+    if (share === this.grip) return;
+    this.grip = share;
+    for (const wheel of this.vehicle.wheelInfos) wheel.frictionSlip = TIRE_GRIP * share;
+  }
+
+  /** Mirror nearby traffic (and deer) into the physics world as solid moving boxes. */
+  syncTraffic(cars) {
+    const { x, z } = this.body.position;
+    const seen = new Set();
+    for (const car of cars) {
+      if (Math.hypot(car.x - x, car.z - z) > 40) continue;
+      seen.add(car.id);
+      let body = this.obstacles.get(car.id);
+      if (!body) {
+        body = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC });
+        body.addShape(new CANNON.Box(new CANNON.Vec3(car.length / 2, 0.6, car.width / 2)));
+        body.hit = { what: car.what ?? 'another vehicle', id: car.id };
+        this.obstacles.set(car.id, body);
+        this.world.addBody(body);
+      }
+      body.position.set(car.x, car.y + 0.8, car.z);
+      body.quaternion.setFromEuler(0, -car.heading, 0);
+      body.velocity.set(Math.cos(car.heading) * car.v, 0, Math.sin(car.heading) * car.v);
+      body.aabbNeedsUpdate = true;
+    }
+    for (const [id, body] of this.obstacles) {
+      if (seen.has(id)) continue;
+      this.world.removeBody(body);
+      this.obstacles.delete(id);
+    }
+  }
+
+  /** Scenery the car can hit: [{ x, z, hx, hz, yaw, height, what }], hx and hz half-sizes. */
+  setSolids(list) {
+    this.solids.clear();
+    for (const solid of list) {
+      const key = `${Math.floor(solid.x / SOLID_CELL)},${Math.floor(solid.z / SOLID_CELL)}`;
+      if (!this.solids.has(key)) this.solids.set(key, []);
+      this.solids.get(key).push(solid);
+    }
+  }
+
+  /** Give scenery around the car a body, and drop what is left behind. */
+  syncSolids() {
+    if (!this.solids.size) return;
+    const { x, z } = this.body.position;
+    const near = (s) => Math.hypot(s.x - x, s.z - z) - Math.hypot(s.hx, s.hz) < 12;
+    const cx = Math.floor(x / SOLID_CELL);
+    const cz = Math.floor(z / SOLID_CELL);
+    for (let i = cx - 1; i <= cx + 1; i++) {
+      for (let j = cz - 1; j <= cz + 1; j++) {
+        for (const solid of this.solids.get(`${i},${j}`) ?? []) {
+          if (this.solidBodies.has(solid) || !near(solid)) continue;
+          const body = new CANNON.Body({ mass: 0 });
+          const height = solid.height ?? 4;
+          body.addShape(new CANNON.Box(new CANNON.Vec3(solid.hx, height / 2 + 1, solid.hz)));
+          body.position.set(solid.x, this.height(solid.x, solid.z) + height / 2 - 1, solid.z);
+          body.quaternion.setFromEuler(0, solid.yaw ?? 0, 0);
+          body.updateAABB();
+          body.hit = { what: solid.what };
+          this.solidBodies.set(solid, body);
+          this.world.addBody(body);
+        }
+      }
+    }
+    for (const [solid, body] of this.solidBodies) {
+      if (near(solid)) continue;
+      this.world.removeBody(body);
+      this.solidBodies.delete(solid);
+    }
+  }
+
+  castWheel(from, to, result) {
+    const { height } = this;
+    // Fraction of the ray above ground at its start and end; the ray is near vertical.
+    const above = from.y - height(from.x, from.z);
+    const below = to.y - height(to.x, to.z);
+    if (below > 0) return;
+    const t = above <= 0 ? 0 : above / (above - below);
+    const x = from.x + (to.x - from.x) * t;
+    const z = from.z + (to.z - from.z) * t;
+    result.hasHit = true;
+    result.body = this.ground;
+    result.hitPointWorld.set(x, from.y + (to.y - from.y) * t, z);
+    result.hitNormalWorld.set(height(x - 0.4, z) - height(x + 0.4, z), 0.8, height(x, z - 0.4) - height(x, z + 0.4));
+    result.hitNormalWorld.normalize();
+    result.distance = from.distanceTo(to) * t;
+  }
+
+  /** Place the car at rest at (x, z), pointing along the unit vector (dx, dz). */
+  reset(x, z, dx, dz) {
+    const b = this.body;
+    b.position.set(x, this.height(x, z) + CAR.rideHeight, z);
+    const rise = this.height(x + dx, z + dz) - this.height(x - dx, z - dz);
+    const yaw = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 1, 0), Math.atan2(-dz, dx));
+    const pitch = new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(0, 0, 1), Math.atan2(rise, 2));
+    yaw.mult(pitch, b.quaternion);
+    b.velocity.setZero();
+    b.angularVelocity.setZero();
+    b.force.setZero();
+    b.torque.setZero();
+    this.prevPosition.copy(b.position);
+    this.prevQuaternion.copy(b.quaternion);
+    this.throttle = this.brake = this.steer = this.steerAngle = 0;
+    this.speed = 0; // signed forward speed, m/s
+    this.reversing = false;
+    this.brakeWasDown = true; // a held key must be re-pressed to select reverse
+    this.wheelSpin = 0;
+  }
+
+  get mph() { return Math.abs(this.speed) * MPH; }
+
+  /** Unit forward vector on the ground plane. */
+  get forward() {
+    const f = this.body.quaternion.vmult(new CANNON.Vec3(1, 0, 0));
+    const len = Math.hypot(f.x, f.z) || 1;
+    return { x: f.x / len, z: f.z / len };
+  }
+
+  /** Advance one fixed step. input: { gas, brake: 0..1, steer: -1 (left)..1 (right) } */
+  step(input) {
+    this.prevPosition.copy(this.body.position);
+    this.prevQuaternion.copy(this.body.quaternion);
+    const f = this.forward;
+    const v = this.speed = this.body.velocity.x * f.x + this.body.velocity.z * f.z;
+    const speed = Math.abs(v);
+
+    // The S key brakes; from a full stop, a fresh press selects reverse. Holding
+    // the brake at a stop sign therefore never rolls the car backwards.
+    const brakeDown = input.brake > 0;
+    if (brakeDown && !this.brakeWasDown && speed < STOPPED && !input.gas) this.reversing = true;
+    if (input.gas || !brakeDown) {
+      if (input.gas || speed < STOPPED) this.reversing = false;
+    }
+    this.brakeWasDown = brakeDown;
+
+    // Gas while rolling backwards is treated as braking until the car stops.
+    const gasBrakes = input.gas > 0 && v < -0.5;
+    const wantBrake = this.reversing ? 0 : Math.max(input.brake, gasBrakes ? 1 : 0);
+    const wantGas = gasBrakes || wantBrake ? 0 : input.gas;
+    this.throttle = approach(this.throttle, wantGas, STEP * (wantGas > this.throttle ? 2.5 : 6));
+    this.brake = approach(this.brake, wantBrake, STEP * (wantBrake > this.brake ? 3.5 : 8));
+
+    let force = 0;
+    if (this.reversing) force = brakeDown && v > -REVERSE_MAX ? -REVERSE_FORCE : 0;
+    else force = this.throttle * Math.min(MAX_ENGINE_FORCE * this.grip, ENGINE_POWER / Math.max(speed, 1));
+    // Front-wheel drive
+    for (let i = 0; i < 4; i++) this.vehicle.applyEngineForce(i < 2 ? force / 2 : 0, i);
+
+    // cannon-es takes a brake impulse per wheel per step. Capping it at the impulse
+    // that stops the car this step gives a clean, jitter-free zero.
+    let decel = this.brake * BRAKE_G * this.grip * G;
+    if (!force) decel += 0.25; // engine drag
+    if (!force && !brakeDown && speed < 0.3) decel = 2; // hold still once stopped
+    // Gravity adds a little speed every step on a hill, so the cap allows for it.
+    const grade = Math.abs(this.body.quaternion.vmult(new CANNON.Vec3(1, 0, 0)).y);
+    const impulse = Math.min(decel * STEP, speed + grade * G * STEP) * CAR.mass;
+    for (let i = 0; i < 4; i++) this.vehicle.setBrake(impulse * (i < 2 ? 0.3 : 0.2), i);
+
+    // Air drag and rolling resistance
+    const drag = speed > 0.05 ? 0.42 * v * speed + 160 * Math.sign(v) : 0;
+    this.body.applyForce(new CANNON.Vec3(-f.x * drag, 0, -f.z * drag));
+
+    // Steering eases in and self-centres faster; available lock shrinks with speed.
+    const returning = input.steer === 0 || input.steer * this.steer < 0;
+    this.steer = approach(this.steer, input.steer, STEP * (returning ? 3.6 : 1.9));
+    const lock = Math.min(MAX_STEER, Math.atan((CAR.wheelbase * MAX_LATERAL * this.grip) / Math.max(v * v, 1)));
+    this.steerAngle = this.steer * lock;
+    this.vehicle.setSteeringValue(-this.steerAngle, 0);
+    this.vehicle.setSteeringValue(-this.steerAngle, 1);
+
+    this.syncSolids();
+    this.world.step(STEP);
+    this.wheelSpin += (v * STEP) / CAR.wheelRadius;
+
+    // Never let the chassis sink into a bank it hit too hard.
+    const floor = this.height(this.body.position.x, this.body.position.z) + 0.3;
+    if (this.body.position.y < floor) {
+      this.body.position.y = floor;
+      this.body.velocity.y = Math.max(0, this.body.velocity.y);
+    }
+
+    // Recover from a rollover rather than leaving the driver stranded.
+    if (this.body.quaternion.vmult(new CANNON.Vec3(0, 1, 0)).y < 0.3) {
+      this.reset(this.body.position.x, this.body.position.z, f.x, f.z);
+    }
+  }
+
+  get braking() { return this.brake > 0.05; }
+}
+
+/** Turn-signal stalk with a relay clock and automatic cancelling. */
+export class TurnSignals {
+  constructor(onRelay = () => {}) {
+    this.onRelay = onRelay; // called with true (tick) / false (tock)
+    this.cancel();
+  }
+
+  cancel() {
+    this.side = null; // 'left' | 'right' | null
+    this.lit = false;
+    this.clock = 0;
+    this.turned = 0;
+    this.lastHeading = null;
+    this.cancelIn = Infinity;
+  }
+
+  /** A completed lane change springs the stalk back shortly afterwards. */
+  laneChanged(side) {
+    if (this.side === side) this.cancelIn = 0.8;
+  }
+
+  toggle(side) {
+    const same = this.side === side;
+    this.cancel();
+    if (same) return;
+    this.side = side;
+    this.lit = true;
+    this.onRelay(true);
+  }
+
+  /** heading: atan2(z, x) of travel, so it increases clockwise (to the right). */
+  update(dt, heading, steerInput) {
+    if (!this.side) return;
+    this.cancelIn -= dt;
+    if (this.cancelIn <= 0) {
+      this.cancel();
+      return;
+    }
+    this.clock += dt;
+    if (this.clock >= 0.35) { // about 86 flashes per minute
+      this.clock -= 0.35;
+      this.lit = !this.lit;
+      this.onRelay(this.lit);
+    }
+    if (this.lastHeading !== null) {
+      const d = heading - this.lastHeading;
+      this.turned += Math.atan2(Math.sin(d), Math.cos(d));
+    }
+    this.lastHeading = heading;
+    const progress = this.side === 'right' ? this.turned : -this.turned;
+    if (progress > 1.05 && steerInput === 0) this.cancel(); // 60° and wheel released
+  }
+}

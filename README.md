@@ -9,6 +9,15 @@ npm test         # drives every scenario on the real physics and checks the grad
 npm run build
 ```
 
+## Install it as an app
+
+Every push to `main` is tested, built and put online by GitHub Pages (`.github/workflows/pages.yml`), once **Settings > Pages > Source** is set to **GitHub Actions**. Open the page on a phone or computer and:
+
+- **iPhone or iPad:** tap Share, then Add to Home Screen.
+- **Android, Chrome or Edge:** use "Install as an app" in the game's menu.
+
+It then runs full screen and without a connection. New versions download by themselves and take over while the app is in the background, never during a test.
+
 | Module | Role |
 | --- | --- |
 | `src/physics.js` | cannon-es car, pedals, steering, turn-signal stalk |
@@ -24,5 +33,6 @@ npm run build
 | `src/world.js` | Terrain, pavement, signs, lights, trees, utility poles and buildings |
 | `src/rules.js` | Exam scoring (pure logic) |
 | `src/ui.js` | HUD, examiner feedback, scenario menu, scorecard, touch controls |
+| `src/install.js`, `src/sw.js` | Install button, offline copy, automatic updates |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |
 | `src/car.js`, `src/audio.js` | Car model and lamps; procedural sound |

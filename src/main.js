@@ -1,5 +1,6 @@
 // Wires the simulation together: input, fixed-step loop, cameras and rendering.
 import * as THREE from 'three';
+import { setUpInstall } from './install.js';
 import { Vehicle, TurnSignals, Glance, STEP } from './physics.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
 import { CityNetwork, CityHazards } from './city.js';
@@ -365,5 +366,6 @@ traffic.populate(new Trip(net, scenarios[0]).startPose);
 placeCar(new Trip(net, scenarios[0]).startPose);
 ui.showMenu();
 renderer.setAnimationLoop(frame);
+setUpInstall({ isDriving: () => running });
 
 if (import.meta.env.DEV) window.sim = { car, exam, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

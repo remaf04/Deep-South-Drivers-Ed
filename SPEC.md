@@ -182,3 +182,9 @@
 - Missing both the signal and the look is logged as two separate lines of 2 points.
 - Deductions of 8 or more show in red as major violations. Only collisions fail the test on their own.
 - These values replace the point values given in earlier milestones.
+
+## Installable web app
+- The game installs from the browser to the home screen or desktop, opens full screen and works offline.
+- GitHub Pages hosts it. Each push to `main` runs the tests first, and a failing test stops the update.
+- New versions change over only while the app is in the background and no test is under way.
+- The app icon is drawn in `public/icons/icon.svg`; the PNG sizes are made from it.

@@ -91,3 +91,10 @@
 - Hitting a cone costs 5 points; a run of cones counts once.
 - Each work zone always shows the student a STOP paddle first. Limits inside are 35 mph.
 - Tennessee's closure is on the interstate, so its right lane merges left instead of sharing the oncoming lane.
+
+## Milestone 6 (downtown city driving)
+- **Urban Downtown Zone:** Add a dense city grid section (with buildings, sidewalks, one-way streets, and 25–30 mph speed limits) selectable in the Scenario Menu.
+- **Crosswalks & Pedestrians:** Animated low-poly pedestrians crossing at signaled crosswalks; failing to yield costs 20 points, blocking the crosswalk at a red light costs 10 points, and hitting a pedestrian ends the exam.
+- **Right Turn on Red & One-Way Rules:** Allow right turns on red after a full 0 mph stop unless a `NO TURN ON RED` sign is posted (`-20 pts`); turning onto a `ONE WAY` street in the wrong direction costs 25 points.
+- **School Zones & Double-Parked Delivery Vans:** Flashing school-zone signs enforce a 20 mph limit with doubled speeding penalties; parked delivery trucks with hazard lights require a signaled pass.
+- **Parallel Parking Test:** Include a marked curbside parking spot between two parked cars to complete the city exam without hitting the curb or adjacent bumpers.

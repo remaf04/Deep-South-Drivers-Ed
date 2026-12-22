@@ -1,6 +1,6 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 6: a downtown test with crosswalks, pedestrians, one-way streets, a school zone, delivery vans and parallel parking, plus on-screen controls for phones: a steering wheel you turn and a throttle lever you slide. It joins the four-state route through Mississippi, Alabama, Tennessee and Georgia, with its log trucks, deer, rainstorms and work zones. See `SPEC.md` for the full plan.
+Milestone 6: a downtown test with crosswalks, pedestrians, one-way streets, a school zone, delivery vans and parallel parking, plus on-screen controls for phones: a steering wheel you turn and a throttle lever you slide, laid out for holding the phone sideways or upright. It joins the four-state route through Mississippi, Alabama, Tennessee and Georgia, with its log trucks, deer, rainstorms and work zones. See `SPEC.md` for the full plan.
 
 ```
 npm install

@@ -43,6 +43,9 @@
     </button>
   </section>
 
+  <p id="tip" role="status" hidden>Rotate phone horizontally for wider road view
+    <button type="button" id="tip-close" aria-label="Dismiss"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 11l18 18M29 11 11 29"/></svg></button></p>
+
   <section id="touch" aria-label="Touch controls">
     <div class="keys" id="touch-aux">
       <button type="button" data-command="lights" aria-label="Headlights and wipers"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 9c-7 0-11 5-11 11s4 11 11 11c2-6 2-16 0-22zM23 11l8-2M24 20h9M23 29l8 2"/></svg></button>
@@ -58,9 +61,11 @@
         <path class="mark" d="M0 -91V-75"/>
       </g></svg>
     </div>
-    <div class="keys" id="touch-right">
+    <div class="keys" id="touch-blink">
       <button type="button" data-command="left" aria-label="Left blinker"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M4 20 19 6v8h17v12H19v8z"/></svg></button>
       <button type="button" data-command="right" aria-label="Right blinker"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M36 20 21 6v8H4v12h17v8z"/></svg></button>
+    </div>
+    <div class="keys" id="touch-right">
       <button type="button" data-control="brake" aria-label="Brake, or reverse when stopped">Brake</button>
       <div id="touch-gas" data-control="gas" role="slider" aria-label="Gas" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><b>Gas</b></div>
     </div>

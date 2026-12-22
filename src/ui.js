@@ -4,6 +4,11 @@ import { STATE_NAMES, stateAt } from './network.js';
 
 const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
+const TIP_MS = 8000;
+const TIP_KEY = 'rotate-tip-dismissed';
+// Storage can be switched off, in private windows for instance
+const remember = (key) => { try { localStorage.setItem(key, '1'); } catch { /* it will show again */ } };
+const remembered = (key) => { try { return localStorage.getItem(key) !== null; } catch { return false; } };
 const PER_SECOND = ['speeding', 'school']; // charged every second, shown as one entry
 
 const ICONS = {
@@ -82,6 +87,7 @@ class TouchControls {
     this.rim = this.parts.wheel.querySelector('g');
     this.wheel = new SteeringWheel();
     this.lever = new ThrottleLever();
+    this.boxes = {}; // where each control was at the last touch
     this.fingers = new Map(); // pointerId -> 'wheel' | 'gas' | 'brake'
 
     pad.addEventListener('pointerdown', (e) => {
@@ -117,7 +123,11 @@ class TouchControls {
     for (const type of ['contextmenu', 'touchstart', 'dblclick']) pad.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
     // Shown on phones and tablets at once, elsewhere from the first touch until a key is pressed.
-    const show = (on) => document.body.classList.toggle('touch', on);
+    const show = (on) => {
+      if (document.body.classList.contains('touch') === on) return;
+      document.body.classList.toggle('touch', on);
+      dispatchEvent(new Event('resize')); // the layout changed
+    };
     show(matchMedia('(pointer: coarse)').matches);
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') show(true); }, true);
     addEventListener('keydown', () => { if (!matchMedia('(pointer: coarse)').matches) show(false); });
@@ -127,9 +137,15 @@ class TouchControls {
   drag(control, { clientX, clientY }) {
     if (control === 'brake') return;
     const box = this.parts[control].getBoundingClientRect();
+    const was = this.boxes[control];
+    if (was && ['left', 'top', 'width', 'height'].some((k) => was[k] !== box[k])) this.regrip(control);
+    this.boxes[control] = box;
     if (control === 'wheel') this.wheel.drag((clientX - box.left) / box.width - 0.5, (clientY - box.top) / box.height - 0.5);
     else this.lever.drag(clientY / (box.height - this.parts.gas.firstElementChild.offsetHeight));
   }
+
+  /** The control moved under the finger, as when the phone is turned: carry on from here without a jump. */
+  regrip(control) { (control === 'wheel' ? this.wheel : this.lever).last = null; }
 
   /** Everything let go and centered at once: the drive is over or the page lost focus. */
   release() {
@@ -164,7 +180,7 @@ class TouchControls {
 export class UI {
   constructor({ net, scenarios, onStart, onMenu, onCommand }) {
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'lights', 'touch',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'advice', 'lights', 'touch', 'tip', 'tip-close', 'cluster',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'again', 'to-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -172,7 +188,21 @@ export class UI {
     this.el['to-menu'].addEventListener('click', onMenu);
     this.el.lights.addEventListener('click', () => { onCommand('lights'); this.el.lights.blur(); }); // keep the keyboard for driving
     this.touch = new TouchControls(this.el.touch, onCommand);
+    this.el['tip-close'].addEventListener('click', () => { this.el.tip.hidden = true; remember(TIP_KEY); });
     this.buildMenu(net, scenarios, onStart);
+  }
+
+  /** Height in px of the strip across the top when a touch screen is held sideways, else 0. */
+  get strip() {
+    if (!document.body.classList.contains('touch') || !matchMedia('(orientation: landscape)').matches) return 0;
+    return this.el.cluster.getBoundingClientRect().bottom + 6;
+  }
+
+  /** Suggest turning the phone; the stylesheet shows it only on a phone held upright. */
+  showTip() {
+    clearTimeout(this.tipTimer);
+    this.el.tip.hidden = remembered(TIP_KEY);
+    this.tipTimer = setTimeout(() => { this.el.tip.hidden = true; }, TIP_MS);
   }
 
   // -------------------------------------------------------------- menu
@@ -245,6 +275,7 @@ export class UI {
   startExam(scenario) {
     this.current = scenario;
     document.body.classList.add('driving');
+    this.showTip();
     this.el.card.hidden = this.el.menu.hidden = true;
     this.el.nav.style.display = '';
     document.activeElement?.blur();

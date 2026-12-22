@@ -39,6 +39,22 @@ test('crossing the hub does not spin the wheel, and letting go centers it', () =
   assert.ok(t > 0.2 && t < 0.8, `${t.toFixed(2)} s`);
 });
 
+test('a control that moves under the finger carries on without a jump', () => {
+  const w = new SteeringWheel();
+  sweep(w, -90, 30);
+  w.last = null; // what TouchControls.regrip() does when the phone is turned
+  sweep(w, 200, 200);
+  assert.ok(Math.abs(w.angle - 120) < 1e-6 && w.held);
+  sweep(w, 200, 230);
+  assert.ok(Math.abs(w.angle - 150) < 1e-6);
+  const l = new ThrottleLever();
+  l.drag(0);
+  l.drag(-0.4);
+  l.last = null;
+  l.drag(3);
+  assert.ok(Math.abs(l.value - 0.4) < 1e-9);
+});
+
 test('the lever is proportional, starts at zero wherever it is touched, and springs back', () => {
   const l = new ThrottleLever();
   l.drag(0.3);

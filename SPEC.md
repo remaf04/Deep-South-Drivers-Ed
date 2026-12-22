@@ -130,3 +130,12 @@
 - **Slim Top HUD Bar:** In landscape mode, arrange the speedometer, posted speed limit sign, live exam score, headlights/wipers button, camera toggle, `Back to lane`, and `Menu` buttons along a compact, low-profile top strip so the center windshield remains wide open.
 - **Live Orientation Resize:** Listen for `resize` and `orientationchange` events to immediately update the Three.js camera aspect ratio, renderer dimensions, and steering wheel center coordinates when rotating the phone mid-drive.
 - **Portrait Hint:** Show a subtle, dismissible "Rotate phone horizontally for wider road view" banner when playing in portrait mode on a touch device, without blocking portrait play.
+
+### Milestone 8 decisions
+- The strip also shows the next turn, since the route can't be followed without it. The smallest phones show only the arrow and distance.
+- Warnings drop down at the left under the strip and deductions at the right, at most two at a time, so the road stays in view.
+- Blinkers sit above the wheel in landscape and above the brake in portrait.
+- Turning the phone does not let go of anything: the wheel and lever keep their position, and each finger carries on from where it now is. If the phone itself cancels the touch, that control is released.
+- In the driver's-seat view the mirror moves down to stay clear of the strip.
+- Tablets and touch laptops get the landscape layout when used by touch. Keyboard play keeps the desktop layout.
+- The portrait hint shows for 8 seconds at the start of a drive on phones. Closing it hides it for good on that device.

@@ -236,9 +236,11 @@ function resize() {
   const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.6;
   const scale = Math.min(1, (halfHeight * camera.aspect * 2 * 0.34) / 0.428);
   mirror.scale.setScalar(scale);
-  mirror.position.set(0, halfHeight - 0.075 * scale, -0.6);
+  mirror.position.set(0, halfHeight * (1 - (2 * ui.strip) / innerHeight) - 0.075 * scale, -0.6); // below the touch strip
 }
 addEventListener('resize', resize);
+// Some phones report the new size only a moment after they say they were turned.
+addEventListener('orientationchange', () => { resize(); requestAnimationFrame(resize); });
 resize();
 
 const EYE = new THREE.Vector3(-0.22, 0.7, -0.38); // driver's seat, left side

@@ -4,6 +4,11 @@
   --ink: #14181a;
   --amber: #ffb020;
   --red: #b5121b;
+  /* Clear of notches, rounded corners and home bars */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
   font: 16px/1.4 "Overpass", "Highway Gothic", "Helvetica Neue", Arial, sans-serif;
   color: var(--white);
 }
@@ -26,7 +31,7 @@ body.driving, body.driving * { touch-action: none; -webkit-user-select: none; us
 #exam small { font-size: 14px; }
 #exam.failed { background: var(--red); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 4px var(--white); }
 
-#feedback { position: absolute; top: 16px; right: 16px; width: min(310px, calc(33vw - 26px)); }
+#feedback { z-index: 1; position: absolute; top: 16px; right: 16px; width: min(310px, calc(33vw - 26px)); }
 #feedback h2 { font-size: 15px; font-weight: 700; padding: 0 2px 6px; color: var(--ink); }
 #feedback:not(:has(li)) h2 { display: none; }
 #toasts { list-style: none; padding: 0; display: grid; gap: 8px; }
@@ -114,7 +119,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card button:hover { background: #0e7049; }
 
 /* Touch controls: only while driving, only on touch screens */
-#touch { display: none; --edge-x: max(14px, env(safe-area-inset-left), env(safe-area-inset-right)); --edge-y: max(16px, env(safe-area-inset-bottom)); }
+#touch { display: none; --edge-l: max(14px, var(--safe-l)); --edge-r: max(14px, var(--safe-r)); --edge-y: max(16px, var(--safe-b)); }
 .touch.driving #touch { display: block; }
 .keys { position: absolute; display: grid; gap: 8px; pointer-events: auto; }
 .keys button { min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; height: 46px; border-radius: 12px; background: #14181a80; color: var(--white); box-shadow: inset 0 0 0 2px #ffffff80; -webkit-tap-highlight-color: transparent; }
@@ -124,8 +129,8 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 .keys button.down { background: #ffffffc0; color: var(--ink); }
 .keys button.lit { background: #3dfc7ad0; color: var(--ink); }
 .keys button[aria-pressed="true"] { background: #1c5fa8d0; }
-#touch { --wheel: min(168px, 100vw - 214px); --stack: 176px; } /* --stack: height of the lever and of blinkers plus brake */
-#touch-wheel { position: absolute; left: var(--edge-x); bottom: var(--edge-y); width: var(--wheel); height: var(--wheel); border-radius: 50%; pointer-events: auto; opacity: .8; }
+#touch { --wheel: min(168px, 100vw - 214px); --stack: 176px; } /* --stack: height of the lever, and of the blinkers plus brake */
+#touch-wheel { position: absolute; left: var(--edge-l); bottom: var(--edge-y); width: var(--wheel); height: var(--wheel); border-radius: 50%; pointer-events: auto; opacity: .8; }
 #touch-wheel.down { opacity: 1; }
 #touch-wheel svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #touch-wheel * { fill: none; }
@@ -134,14 +139,17 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #touch-wheel .spoke { stroke: #14181ad0; stroke-width: 20; }
 #touch-wheel .hub { fill: #14181a; stroke: #ffffffb0; stroke-width: 3; }
 #touch-wheel .mark { stroke: var(--amber); stroke-width: 9; }
-#touch-right { right: var(--edge-x); bottom: var(--edge-y); height: var(--stack); grid-template: 46px 1fr / 46px 46px 64px; }
-#touch-right [data-control="brake"] { grid-area: 2 / 1 / 3 / 3; height: auto; border-radius: 18px; font-size: 19px; }
+#touch-right { right: var(--edge-r); bottom: var(--edge-y); height: var(--stack); grid-template-columns: 100px 64px; align-items: end; }
+#touch-right { pointer-events: none; } /* its empty corner lies over the blinkers */
+#touch-right > * { pointer-events: auto; }
+#touch-blink { right: calc(var(--edge-r) + 72px); bottom: calc(var(--edge-y) + 130px); grid-template-columns: 46px 46px; }
+#touch-right [data-control="brake"] { height: 122px; border-radius: 18px; font-size: 19px; }
 /* The knob rides up the slot by --gas (0..1); the fill follows its middle */
-#touch-gas { --knob: 58px; --lift: calc(var(--gas, 0) * (var(--stack) - var(--knob))); grid-area: 1 / 3 / 3 / 4; position: relative; border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 2px #ffffff80;
+#touch-gas { --knob: 58px; --lift: calc(var(--gas, 0) * (var(--stack) - var(--knob))); height: var(--stack); position: relative; border-radius: 18px; overflow: hidden; box-shadow: inset 0 0 0 2px #ffffff80;
   background: linear-gradient(0deg, #3dfc7ab0 calc(var(--lift) + 20px), #14181a80 0); }
 #touch-gas b { position: absolute; inset: auto 5px 0; height: var(--knob); transform: translateY(calc(-1 * var(--lift))); display: grid; place-items: center; font-size: 19px; color: var(--ink); background: #ffffffd8; border: solid transparent; border-width: 5px 0; border-radius: 18px; background-clip: padding-box; }
 #touch-gas:not(.down) b { transition: transform .12s ease-out; }
-#touch-aux { right: var(--edge-x); bottom: calc(var(--edge-y) + var(--stack) + 10px); grid-template-columns: repeat(4, 46px); }
+#touch-aux { right: var(--edge-r); bottom: calc(var(--edge-y) + var(--stack) + 10px); grid-template-columns: repeat(4, 46px); }
 .touch #cluster .arrow, .touch #lights { display: none; }
 .touch #controls { display: none; }
 .touch #cluster { gap: 8px; bottom: var(--edge, 16px); }
@@ -180,8 +188,8 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 
 /* Phones: smaller panels, and the speed sits clear of the thumbs */
 @media (max-width: 760px), (max-height: 500px) {
-  .touch #side { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: 176px; gap: 6px; }
-  .touch #feedback { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: min(250px, calc(100vw - 206px)); }
+  .touch #side { top: max(10px, var(--safe-t)); left: max(10px, var(--safe-l)); width: 176px; gap: 6px; }
+  .touch #feedback { top: max(10px, var(--safe-t)); right: max(10px, var(--safe-r)); width: min(250px, calc(100vw - 206px)); }
   .touch .panel { padding: 8px 12px; }
   .touch #exam p { font-size: 16px; }
   .touch #exam b { font-size: 22px; }
@@ -199,16 +207,16 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   .touch #limit { width: 58px; padding: 7px 4px 5px; }
   .touch #limit b { font-size: 28px; }
   .touch #limit span { font-size: 11px; }
-  .touch .overlay { padding: 10px; }
+  .touch .overlay { padding: max(10px, var(--safe-t)) max(10px, var(--safe-r)) max(10px, var(--safe-b)) max(10px, var(--safe-l)); }
   .touch .overlay > div { border-radius: 14px; }
   .touch #menu > div { padding: 20px; }
 }
 @media (orientation: portrait) and (max-width: 760px) { /* speed goes to the top, clear of the car and the thumbs */
-  .touch.driving #cluster { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); bottom: auto; left: auto; transform: none; margin: 0; }
-  .touch.driving #feedback { top: calc(max(10px, env(safe-area-inset-top)) + 82px); }
+  .touch.driving #cluster { top: max(10px, var(--safe-t)); right: max(10px, var(--safe-r)); bottom: auto; left: auto; transform: none; margin: 0; }
+  .touch.driving #feedback { top: calc(max(10px, var(--safe-t)) + 82px); }
 }
 @media (orientation: portrait) and (max-height: 720px) { /* short phones: small buttons above the wheel, not over the car */
-  #touch-aux { left: var(--edge-x); right: auto; bottom: calc(var(--edge-y) + var(--wheel) + 10px); grid-template-columns: 46px 46px; }
+  #touch-aux { left: var(--edge-l); right: auto; bottom: calc(var(--edge-y) + var(--wheel) + 10px); grid-template-columns: 46px 46px; }
 }
 @media (orientation: portrait) and (max-width: 355px) {
   .touch #side { width: 150px; }
@@ -218,6 +226,66 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @media (orientation: landscape) and (max-height: 500px) {
   .touch #menu > div { grid-template-columns: minmax(0, 2fr) minmax(0, 5fr); gap: 10px 20px; }
   .touch #menu h1 { font-size: 24px; margin: 0; }
-  .touch.driving #cluster { left: calc(max(14px, env(safe-area-inset-left), env(safe-area-inset-right)) + 184px); transform: none; margin: 0; }
-  #touch { --stack: 164px; }
+}
+
+/* Held sideways: one slim strip on top, wheel and blinkers left, pedals right, road in between */
+@media (orientation: landscape) {
+  .touch #hud { --strip: 52px; --under: calc(var(--safe-t) + var(--strip) + 8px); display: grid; grid-template: var(--strip) / auto minmax(0, 1fr) auto auto; align-items: center; gap: 0 14px; padding: var(--safe-t) max(14px, var(--safe-r)) 0 max(14px, var(--safe-l)); }
+  .touch #hud::before { content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--safe-t) + var(--strip)); background: #0b5a3ce6; border-bottom: 2px solid var(--white); }
+  .touch #side, .touch.driving #touch { display: contents; }
+  .touch :is(#exam, #nav, #cluster, #touch-aux) { position: relative; inset: auto; transform: none; margin: 0; }
+  .touch :is(#exam, #nav, #speed) { padding: 0; background: none; box-shadow: none; }
+  .touch #exam { order: 1; }
+  .touch #nav { order: 2; gap: 8px; }
+  .touch #cluster { order: 3; gap: 10px; }
+  .touch #touch-aux { order: 4; grid-template-columns: repeat(4, 44px); gap: 6px; }
+  .touch #touch-aux button { height: 44px; }
+
+  .touch #exam p { font-size: 15px; line-height: 1.2; white-space: nowrap; }
+  .touch #exam b { font-size: 21px; }
+  .touch #exam small { display: none; }
+  .touch #meter { height: 5px; margin: 3px 0 0; }
+  .touch #exam.failed, .touch #speed.over { background: var(--red); box-shadow: 0 0 0 6px var(--red); border-radius: 2px; }
+  .touch #nav.warn { padding: 4px 8px; background: #ffc20e; border-radius: 6px; }
+  .touch #nav svg { width: 24px; }
+  .touch #nav p { min-width: 0; font-size: 14px; line-height: 1.15; }
+  .touch #nav-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .touch #nav b { font-size: 15px; }
+  .touch #speed { width: 82px; display: flex; align-items: baseline; justify-content: center; gap: 4px; }
+  .touch #speed b { font-size: 34px; line-height: 1; }
+  .touch #speed span { font-size: 12px; }
+  .touch #limit { width: 42px; padding: 4px 2px 2px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--white), inset 0 0 0 2px #111; }
+  .touch #limit span { font-size: 9px; line-height: 1; }
+  .touch #limit b { display: block; font-size: 22px; line-height: 1; }
+
+  .touch #advice { position: absolute; top: var(--under); left: max(14px, var(--safe-l)); width: min(230px, 28vw); font-size: 14px; padding: 7px 10px; }
+  .touch #feedback { top: var(--under); right: max(14px, var(--safe-r)); width: min(230px, 28vw); }
+  .touch #feedback h2 { display: none; }
+  .touch #toasts { gap: 5px; }
+  .touch #toasts li { padding: 6px 10px; font-size: 14px; line-height: 1.25; }
+  .touch #toasts li:nth-child(n + 3) { display: none; }
+
+  #touch { --wheel: min(168px, 44vh); }
+  #touch-blink { left: var(--edge-l); right: auto; bottom: calc(var(--edge-y) + var(--wheel) + 8px); width: var(--wheel); grid-template-columns: 1fr 1fr; }
+}
+
+/* A passing suggestion for phones held upright; only its button takes touches */
+#tip { display: none; }
+@media (orientation: portrait) and (max-width: 760px) {
+  .touch.driving #tip:not([hidden]) { position: absolute; top: calc(max(10px, var(--safe-t)) + 194px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 20px); display: flex; align-items: center; gap: 4px; padding-left: 14px; border-radius: 12px; background: #14181ab0; font-size: 14px; line-height: 1.25; animation: tip .3s ease-out; }
+}
+#tip-close { flex: none; width: 44px; min-height: 44px; margin: 0; padding: 0; display: grid; place-items: center; background: none; color: inherit; pointer-events: auto; }
+#tip-close svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
+@keyframes tip { from { opacity: 0; } }
+@media (orientation: landscape) and (max-width: 760px) {
+  .touch #nav-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; font-size: 12.5px; }
+}
+@media (orientation: landscape) and (max-width: 640px) { /* smallest phones: the arrow and distance say enough */
+  .touch #hud { column-gap: 9px; }
+  .touch #nav-text { display: none; }
+  .touch #nav b { white-space: nowrap; }
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  #touch { --stack: 150px; }
+  .touch #toasts li:nth-child(n + 2) { display: none; }
 }

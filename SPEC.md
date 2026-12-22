@@ -247,3 +247,12 @@
 - Independent `pointerId` multi-touch tracking and the Milestone 13 progressive brake curve (`Math.pow(brakeInput, 1.6)`) remain unchanged.
 - The handle is slim and centered on the thumb. The last 8 px at each end of a track count as exactly 0% and 100%.
 - After a `D / R` change, a thumb still on the gas must move before it pulls again. If the phone is turned, a held lever keeps its value and goes on from there.
+
+## Milestone 15 (responsive thumb steering wheel ratio)
+- **Tighter Steering Ratio:** Change the touch steering wheel's full-lock rotation from `360°` to `135°` in each direction (superseding the Milestone 7 "one full turn of the wheel is full steering lock" rule) so normal street turns and parallel parking require comfortable thumb movement instead of excessive rotation.
+- **Smooth Center-to-Lock Curve:** Apply a gentle progressive steering curve (`Math.sign(norm) * Math.pow(Math.abs(norm), 1.25)`) so small movements near `0°` stay steady for highway lane-keeping while turning toward `±135°` reaches full front-wheel lock smoothly.
+- **Visual Lock Indicator:** Add subtle tick marks or rim highlights at `±135°` on the steering wheel graphic so the player can feel and see when full steering lock is reached, and auto-cancel blinkers once the wheel returns within `15°` of center after a turn.
+
+### Milestone 15 decisions
+- Rotating the on-screen wheel `135°` left or right outputs `100%` steering angle to the physics engine; dragging past `135°` clamps the visual wheel cleanly at `±135°` without wrapping around or losing touch tracking.
+- Release auto-centering speed remains fast (under `0.5 seconds` back to `0°`), and desktop keyboard steering remains unchanged.

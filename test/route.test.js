@@ -1,7 +1,7 @@
 // Drives every exam scenario end to end on the real physics, hills and signal timing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vehicle, STEP, MPH, CAR } from '../src/physics.js';
+import { BRAKE_CURVE, Vehicle, STEP, MPH, CAR } from '../src/physics.js';
 import { RoadNetwork, BAY, LANE } from '../src/network.js';
 import { Traffic } from '../src/traffic.js';
 import { Hazards } from '../src/hazards.js';
@@ -88,7 +88,7 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
   hazards.reset({ road: trip.road.id, s: trip.s });
   net.lights.reset();
   let out = 0; // 0 in lane .. 1 in the oncoming lane
-  let hit = null, met = 0, warned = false;
+  let hit = null, met = 0, warned = false, stopping = false;
   car.onCollision = ({ id, what }) => { hit ??= `${what} ${id} on ${trip.road.id} at ${trip.s.toFixed(0)} m, player ${car.mph.toFixed(0)} mph, other ${JSON.stringify(traffic.cars.filter((c) => c.id === id).map((c) => [c.path.road?.id ?? c.path.move, c.d | 0, c.v]))}`; };
   while (!trip.finished && t < 1200 && !(until?.({ trip, exam, hazards, car, hit }))) {
     t += STEP;
@@ -123,11 +123,13 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
       } else if (yields && here.blink === 'left' && ['flash', 'yellow'].includes(place.leftLight) && gap > -1 && gap < 30
         && traffic.oncoming(net.road[place.road].ends[1].node, net.road[place.road].ends[1].arm) < 11) {
         want = gap < 0.3 ? 0 : Math.min(want, brakeTo(0, gap));
-      } else if (obeyLights && gap > -1 && (place.light === 'red' || (place.light === 'yellow' && (gap > car.speed ** 2 / (here.blink ? 12 : 8) || car.mph < 1)))) {
+      } else if (obeyLights && gap > -1 && (place.light === 'red' || (place.light === 'yellow' && (gap > car.speed ** 2 / (here.blink ? 12 : 8) || car.mph < 1 || stopping)))) {
+        stopping = true; // once braking for a yellow, see it through
         want = Math.min(want, brakeTo(0, gap));
         if (gap < 0.3) want = 0;
       }
     }
+    if (place?.light === 'green' || place?.type !== 'road') stopping = false;
     if (place?.type === 'road' && !place.inbound) released = null;
 
     // Hazards: the paddle, deer in the road, and log trucks
@@ -171,7 +173,7 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
     const angle = Math.atan2(2 * CAR.wheelbase * Math.sin(alpha), Math.hypot(dx, dz));
     const lock = Math.min(0.52, Math.atan(CAR.wheelbase * 5.5 / Math.max(car.speed ** 2, 1)));
     const err = want - car.mph;
-    car.step({ gas: err > 0 ? clamp(err / 3, 0, 1) : 0, brake: want === 0 ? 0.6 : err < -0.5 ? clamp(-err / 5, 0, 1) : 0, steer: clamp(angle / lock, -1, 1) });
+    car.step({ gas: err > 0 ? clamp(err / 3, 0, 1) : 0, brake: (want === 0 ? 0.6 : err < -0.5 ? clamp(-err / 5, 0, 1) : 0) ** (1 / BRAKE_CURVE), pedal: true, steer: clamp(angle / lock, -1, 1) });
     traffic.update(STEP, { x, z, dx: f.x, dz: f.z, speed: car.speed, place });
     car.syncTraffic([...traffic.cars, ...hazards.movers]);
     if (watchDeer && !crash) assert.equal(hit, null, 'collision');

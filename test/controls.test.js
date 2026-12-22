@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vehicle, TurnSignals, STEP } from '../src/physics.js';
-import { distance, SteeringWheel, ThrottleLever } from '../src/ui.js';
+import { BrakeLever, distance, SteeringWheel, ThrottleLever } from '../src/ui.js';
 
 /** Move a finger round the wheel from one angle to another, in degrees clockwise. */
 function sweep(wheel, from, to, radius = 0.4) {
@@ -132,4 +132,64 @@ test('blinkers cancel once the wheel is nearly centered', () => {
 test('the distance reads in hundredths of a mile, then every foot from 999 down to 0', () => {
   const read = (feet) => distance(feet).join(' ');
   assert.deepEqual([5280, 2217.6, 1000, 999.9, 412.3, 0.4, -7].map(read), ['1.00 mi', '0.42 mi', '0.19 mi', '999 ft', '412 ft', '0 ft', '0 ft']);
+});
+
+test('the brake lever starts at zero wherever it is touched, answers only a push down, and springs back', () => {
+  const l = new BrakeLever();
+  l.drag(0.7);
+  assert.equal(l.value, 0);
+  l.drag(0.2);
+  assert.equal(l.value, 0, 'up does nothing');
+  l.drag(0.6);
+  assert.ok(Math.abs(l.value - 0.4) < 1e-9);
+  l.drag(9);
+  assert.equal(l.value, 1);
+  l.release();
+  assert.equal(l.value, 0);
+});
+
+/** Slowing in m/s² over one second, once the pedal has settled, from 50 mph. */
+function slowing(input, grip = 1) {
+  const car = fresh();
+  car.setGrip(grip);
+  while (car.mph < 50) car.step({ gas: 1, brake: 0, steer: 0 });
+  drive(car, 0.6, input);
+  const v = car.speed;
+  drive(car, 1, input);
+  return v - car.speed;
+}
+
+test('half the brake pedal is gentle, all of it is a firm stop, and rain weakens both', () => {
+  const none = slowing({});
+  const half = slowing({ brake: 0.5, pedal: true }) - none;
+  const full = slowing({ brake: 1, pedal: true }) - none;
+  assert.ok(Math.abs(half / full - 0.5 ** 1.6) < 0.05, `${half} of ${full}`);
+  assert.ok(full > 6.5, `${full}`);
+  assert.ok(slowing({ brake: 1, pedal: true }, 0.6) < full * 0.75);
+});
+
+test('the brake key eases from a quarter to the floor in 0.45 s, and a tap only sheds a little speed', () => {
+  const car = fresh();
+  drive(car, 6, { gas: 1 });
+  car.step({ gas: 0, brake: 1, steer: 0 });
+  assert.equal(car.brake, 0.25);
+  drive(car, 0.2, { brake: 1 });
+  assert.ok(car.brake > 0.5 && car.brake < 0.65, `${car.brake}`);
+  drive(car, 0.27, { brake: 1 });
+  assert.equal(car.brake, 1);
+  drive(car, 0.15, {});
+  assert.equal(car.brake, 0);
+  const before = car.mph;
+  drive(car, 0.1, { brake: 1 });
+  drive(car, 0.2, {});
+  assert.ok(before - car.mph > 0.1 && before - car.mph < 1.5, `${before - car.mph} mph`);
+});
+
+test('a light touch of the brake holds the stopped car on a hill', () => {
+  const car = new Vehicle((x) => x * 0.04);
+  car.reset(0, 0, 1, 0);
+  drive(car, 1, { brake: 1, pedal: true, gear: 'D' });
+  const { x } = car.body.position;
+  drive(car, 5, { brake: 0.05, pedal: true, gear: 'D' });
+  assert.ok(Math.abs(car.body.position.x - x) < 0.1);
 });

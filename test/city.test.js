@@ -1,7 +1,7 @@
 // Drives the downtown exam on the real physics, then breaks each city rule on purpose.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vehicle, STEP, MPH, CAR } from '../src/physics.js';
+import { BRAKE_CURVE, Vehicle, STEP, MPH, CAR } from '../src/physics.js';
 import { LANE } from '../src/network.js';
 import { CityNetwork, CityHazards, PAVED } from '../src/city.js';
 import { Traffic, inTheWay } from '../src/traffic.js';
@@ -152,7 +152,7 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
       const alpha = Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz);
       const angle = Math.atan2(2 * CAR.wheelbase * Math.sin(alpha), Math.hypot(dx, dz));
       const err = want - car.mph;
-      input = { gas: err > 0 && want > 0 ? clamp(err / 3, 0, 1) : 0, brake: want < 0.5 ? 0.6 : err < -0.5 ? clamp(-err / 5, 0, 1) : 0, steer: clamp(angle / 0.52, -1, 1) };
+      input = { gas: err > 0 && want > 0 ? clamp(err / 3, 0, 1) : 0, brake: (want < 0.5 ? 0.6 : err < -0.5 ? clamp(-err / 5, 0, 1) : 0) ** (1 / BRAKE_CURVE), pedal: true, steer: clamp(angle / 0.52, -1, 1) };
     } else {
       // Main St runs due east here: s grows with x, lateral with z.
       const o = net.bay.road.points[0];

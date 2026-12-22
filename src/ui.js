@@ -79,6 +79,14 @@ export class ThrottleLever {
   }
 }
 
+/** The same spring, pushed down like a pedal: value 0..1 from how far the thumb has moved down. */
+export class BrakeLever extends ThrottleLever {
+  drag(y) { super.drag(-y); }
+}
+
+const BRAKE_TRAVEL = 80; // px of thumb for full braking
+const BRAKE_TRAVEL_MIN = 16; // px, for a thumb that lands near the bottom of the screen
+
 /**
  * The on-screen wheel, throttle, brake and buttons. Every finger owns the control it
  * landed on until it lifts, so no finger can disturb another one's control.
@@ -92,6 +100,8 @@ class TouchControls {
     this.rim = this.parts.wheel.querySelector('g');
     this.wheel = new SteeringWheel();
     this.lever = new ThrottleLever();
+    this.brakeLever = new BrakeLever();
+    this.brakeTravel = BRAKE_TRAVEL;
     this.boxes = {}; // where each control was at the last touch
     this.fingers = new Map(); // pointerId -> 'wheel' | 'gas' | 'brake' | 'look'
     this.shifter = pad.querySelector('[data-command="gear"]');
@@ -130,6 +140,7 @@ class TouchControls {
       this.fingers.delete(e.pointerId);
       if (control === 'wheel') this.wheel.release();
       if (control === 'gas') this.lever.release();
+      if (control === 'brake') this.brakeLever.release();
       if (control === 'look') glance.letGo();
       this.draw();
     };
@@ -151,18 +162,28 @@ class TouchControls {
   }
 
   drag(control, { clientX, clientY }) {
-    if (control === 'brake') return;
     if (control === 'look') { this.glance.drag(clientX / innerWidth); return; }
     const box = this.parts[control].getBoundingClientRect();
     const was = this.boxes[control];
     if (was && ['left', 'top', 'width', 'height'].some((k) => was[k] !== box[k])) this.regrip(control);
     this.boxes[control] = box;
     if (control === 'wheel') this.wheel.drag((clientX - box.left) / box.width - 0.5, (clientY - box.top) / box.height - 0.5);
+    else if (control === 'brake') this.pushBrake(clientY);
     else this.lever.drag(clientY / (box.height - this.parts.gas.firstElementChild.offsetHeight));
   }
 
+  /** Full braking must fit between where the thumb takes hold and the bottom of the screen. */
+  pushBrake(y) {
+    const lever = this.brakeLever;
+    if (lever.last === null) {
+      const room = (innerHeight - y - 4) / Math.max(0.01, 1 - lever.value);
+      this.brakeTravel = Math.min(BRAKE_TRAVEL, Math.max(BRAKE_TRAVEL_MIN, room));
+    }
+    lever.drag(y / this.brakeTravel);
+  }
+
   /** The control moved under the finger, as when the phone is turned: carry on from here without a jump. */
-  regrip(control) { (control === 'wheel' ? this.wheel : this.lever).last = null; }
+  regrip(control) { ({ wheel: this.wheel, gas: this.lever, brake: this.brakeLever })[control].last = null; }
 
   /** 'D' or 'R': which way the throttle lever drives. */
   setGear(gear) {
@@ -185,6 +206,7 @@ class TouchControls {
     this.wheel.release();
     this.wheel.angle = 0;
     this.lever.release();
+    this.brakeLever.release();
     this.glance.letGo();
     this.draw();
   }
@@ -194,9 +216,9 @@ class TouchControls {
     if (this.wheel.angle && !this.wheel.held) { this.wheel.step(dt); this.draw(); }
     if (!input.steer && (this.wheel.angle || this.wheel.held)) { input.steer = this.wheel.steer; input.wheel = true; }
     const keyed = input.gas || input.brake;
-    const braking = [...this.fingers.values()].includes('brake');
     if (!input.gas && this.lever.value) { input.gas = this.lever.value; input.lever = true; }
-    if (braking) input.brake = 1;
+    const braking = this.brakeLever.value > 0;
+    if (!input.brake && braking) { input.brake = this.brakeLever.value; input.pedal = true; }
     // The lever goes the way the gear says, and the brake never backs the car up.
     if (!keyed && (this.gear === 'R' || this.lever.value || braking)) input.gear = this.gear;
   }
@@ -206,6 +228,8 @@ class TouchControls {
     const down = new Set(this.fingers.values());
     this.rim.setAttribute('transform', `rotate(${this.wheel.angle.toFixed(1)})`);
     gas.style.setProperty('--gas', this.lever.value.toFixed(3));
+    brake.style.setProperty('--brake', this.brakeLever.value.toFixed(3));
+    brake.setAttribute('aria-valuenow', Math.round(this.brakeLever.value * 100));
     wheel.setAttribute('aria-valuenow', Math.round(this.wheel.angle));
     gas.setAttribute('aria-valuenow', Math.round(this.lever.value * 100));
     wheel.classList.toggle('down', down.has('wheel'));

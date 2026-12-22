@@ -24,6 +24,10 @@ const REVERSE_FORCE = 3000;
 const REVERSE_MAX = 5; // m/s
 const REVERSE_FADE = 0.8; // m/s over which the pull fades near the lever's speed
 const BRAKE_G = 0.75; // firm stop on dry asphalt: about 90 ft from 45 mph
+export const BRAKE_CURVE = 1.6; // the first half of the pedal is for gentle braking
+const KEY_BRAKE = 0.25; // where the pedal starts when the brake key goes down
+const KEY_BRAKE_RAMP = 0.45; // s from there to the floor
+const PEDAL_RATE = 8; // per second: a lever is followed almost at once, and any release too
 const MAX_STEER = 0.52; // rad at the front wheels
 const TIRE_GRIP = 1.25; // friction coefficient of a tire on dry asphalt
 const MAX_LATERAL = 5.5; // m/s², lateral acceleration that full lock may request
@@ -211,7 +215,9 @@ export class Vehicle {
 
   /**
    * Advance one fixed step. input: { gas, brake: 0..1, steer: -1 (left)..1 (right) }
-   * The touch controls add two flags: lever (gas comes from the throttle lever, so each
+   * brake is how far the pedal is down. A held key eases it down; with the flag pedal (it comes
+   * from the brake lever) the car follows it directly.
+   * The touch controls add two more flags: lever (gas comes from the throttle lever, so each
    * position settles at its own speed) and wheel (the front wheels follow the wheel at once),
    * and gear, 'D' or 'R': the lever then drives that way and the brake only ever brakes.
    */
@@ -238,7 +244,8 @@ export class Vehicle {
     const wantBrake = this.reversing && !backwards ? 0 : Math.max(input.brake, gasBrakes ? 1 : 0);
     const wantGas = gasBrakes || wantBrake ? 0 : input.gas;
     this.throttle = approach(this.throttle, wantGas, STEP * (wantGas > this.throttle ? 2.5 : 6));
-    this.brake = approach(this.brake, wantBrake, STEP * (wantBrake > this.brake ? 3.5 : 8));
+    if (wantBrake <= this.brake || input.pedal) this.brake = approach(this.brake, wantBrake, STEP * PEDAL_RATE);
+    else this.brake = Math.min(wantBrake, Math.max(KEY_BRAKE, this.brake + (STEP * (1 - KEY_BRAKE)) / KEY_BRAKE_RAMP));
 
     if (wantGas) this.partThrottle = !!input.lever;
 
@@ -252,9 +259,9 @@ export class Vehicle {
 
     // cannon-es takes a brake impulse per wheel per step. Capping it at the impulse
     // that stops the car this step gives a clean, jitter-free zero.
-    let decel = this.brake * BRAKE_G * this.grip * G;
+    let decel = this.brake ** BRAKE_CURVE * BRAKE_G * this.grip * G;
     if (!force) decel += 0.25; // engine drag
-    if (!force && !brakeDown && speed < 0.3) decel = 2; // hold still once stopped
+    if (!force && speed < 0.3) decel = Math.max(decel, 2); // hold still once stopped
     // Gravity adds a little speed every step on a hill, so the cap allows for it.
     const grade = Math.abs(this.body.quaternion.vmult(new CANNON.Vec3(1, 0, 0)).y);
     const impulse = Math.min(decel * STEP, speed + grade * G * STEP) * CAR.mass;

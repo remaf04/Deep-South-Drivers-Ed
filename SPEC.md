@@ -231,3 +231,7 @@
 - Like the throttle lever, the brake lever starts at zero wherever the thumb lands and follows the thumb's vertical drag so touching it never causes a sudden jolt.
 - Dragging downward from the touch point increases brake pressure (mimicking pushing a brake pedal down); dragging upward does nothing.
 - Brake still overrides throttle when both levers are held simultaneously, and `D / R` gear switching still requires the car to be stopped (`0 mph`).
+- Full braking takes about 80 px of thumb travel, and less when the thumb lands near the bottom of the screen, so the full brake can always be reached.
+- The gas keeps pulling until the brake lever is actually pushed down. A thumb resting on it at zero changes nothing.
+- The curve applies to the keyboard too, so a key press starts at about 11% of full braking.
+- Brake and gas levers are the same height, side by side. The D / R button stands beside them, and in portrait the blinkers sit above the wheel.

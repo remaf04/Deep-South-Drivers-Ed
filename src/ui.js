@@ -1,5 +1,6 @@
 // HUD, examiner feedback toasts, the scenario menu and the exam scorecard.
-import { PASS_SCORE, POINTS } from './rules.js';
+import { PASS_SCORE, PER_SECOND, POINTS, violations } from './rules.js';
+import { CHAPTERS, summary } from './story.js';
 import { STATE_NAMES, stateAt } from './network.js';
 import { wheelSteer } from './physics.js';
 import { CHECKS } from './predrive.js';
@@ -16,7 +17,6 @@ const remember = (key) => { try { localStorage.setItem(key, '1'); } catch { /* i
 const forget = (key) => { try { localStorage.removeItem(key); } catch { /* nothing was kept */ } };
 const remembered = (key) => { try { return localStorage.getItem(key) !== null; } catch { return false; } };
 const MAJOR = 8; // points: from here on a deduction is shown in red
-const PER_SECOND = ['speeding', 'school']; // charged every second, shown as one entry
 
 export const ICONS = {
   straight: 'M20 36V6M10 16 20 6l10 10',
@@ -248,13 +248,23 @@ class TouchControls {
 }
 
 export class UI {
-  constructor({ net, scenarios, onStart, onMenu, onCommand, glance, view }) {
+  constructor({ net, scenarios, story, onStart, onStory, onAgain, onNext, onMenu, onCommand, glance, view }) {
+    this.story = story;
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
-        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'again', 'to-menu'].map((id) => [id, $(id)]));
+        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu',
+        'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
-    this.el.again.addEventListener('click', () => onStart(this.current));
+    this.el.next.addEventListener('click', () => onNext());
+    this.el.again.addEventListener('click', () => onAgain());
+    this.el['license-menu'].addEventListener('click', onMenu);
+    this.el['story-go'].addEventListener('click', () => { if (story.finished) this.showLicense(story.license); else onStory(); });
+    this.el['story-over'].addEventListener('click', () => {
+      if (!this.sure) { this.sure = true; this.drawStory(); return; } // the first tap only asks
+      story.startOver();
+      onStory();
+    });
     this.el['to-menu'].addEventListener('click', onMenu);
     this.el.lights.addEventListener('click', () => { onCommand('lights'); this.el.lights.blur(); }); // keep the keyboard for driving
     this.touch = new TouchControls(this.el.touch, onCommand, view, glance);
@@ -395,14 +405,54 @@ export class UI {
     this.touch.release();
     document.body.classList.remove('driving', 'checking');
     this.el.check.hidden = true;
-    this.el.card.hidden = true;
+    this.el.card.hidden = this.el.license.hidden = true;
     this.el.menu.hidden = false;
     this.el.nav.style.display = 'none';
-    this.el.scenarios.querySelector('button').focus();
+    this.sure = false;
+    this.drawStory();
+    this.el['story-go'].focus({ preventScroll: true });
+    this.el.menu.scrollTop = 0;
   }
 
-  startExam(scenario) {
-    this.current = scenario;
+  /** Story Mode's place at the top of the menu: where it stands and the best score of each chapter. */
+  drawStory() {
+    const { el, story } = this;
+    const { next, best, finished, license } = story;
+    const [title, note] = el['story-go'].children;
+    if (finished) {
+      const { average, letter } = summary(license);
+      title.textContent = 'Story Mode: view your license';
+      note.textContent = `Graduated with ${letter}, ${average}${license.sitting ? ', in one sitting' : ''}`;
+    } else {
+      title.textContent = next ? `Continue Story: Chapter ${next + 1}` : 'Story Mode (6-Chapter Progression)';
+      note.textContent = next ? `${CHAPTERS[next].name}. ${next} of ${CHAPTERS.length} chapters passed` : 'From student to licensed driver, starting in the parking lot';
+    }
+    rows(el['story-chapters'], CHAPTERS.map((c, i) => [['b', i + 1], ['span', c.name], ['i', best[i] ? `Best ${best[i].score}` : '–']]), 'li');
+    [...el['story-chapters'].children].forEach((li, i) => { li.className = i < next ? 'passed' : i === next ? 'now' : ''; });
+    el['story-over'].hidden = !next;
+    el['story-over'].textContent = this.sure ? 'Yes, back to Chapter 1 (best scores stay)' : 'Start over';
+  }
+
+  /** The end of the story, or a look back at it from the menu. */
+  showLicense(license) {
+    const { el } = this;
+    const { average, letter, violations: total, mode, sitting } = summary(license);
+    el['license-grade'].children[0].textContent = letter;
+    el['license-grade'].children[1].textContent = `${average} average`;
+    rows(el['license-facts'], [['Status', 'Licensed'], ['Total violations', total], ['Driven in', mode]].map(([k, v]) => [['dt', k], ['dd', v]]), 'div');
+    el['license-badge'].hidden = !sitting;
+    rows(el['license-chapters'], CHAPTERS.map((c, i) => {
+      const { score, violations: n } = license.records[i];
+      return [['b', i + 1], ['span', c.name], ['small', n === 1 ? '1 violation' : n ? `${n} violations` : 'No violations'], ['i', score]];
+    }), 'li');
+    el.card.hidden = el.menu.hidden = true;
+    el.license.hidden = false;
+    el.license.scrollTop = 0;
+    el['license-menu'].focus({ preventScroll: true });
+  }
+
+  /** score: what the student has left, when a chapter goes on in another place. */
+  startExam(scenario, score = 100) {
     document.body.classList.add('driving');
     this.showTip();
     this.el.card.hidden = this.el.menu.hidden = true;
@@ -411,7 +461,7 @@ export class UI {
     this.el.toasts.replaceChildren();
     this.toasts.clear();
     this.major = false;
-    this.setScore(100, false);
+    this.setScore(score, false);
     this.toggleDrawer(scenario.level === 'dmv');
     delete this.shown.check;
   }
@@ -561,17 +611,16 @@ export class UI {
   }
 
   /** The examiner's sheet: result, trip figures, each skill tested, every deduction. */
-  showScorecard(exam, trip) {
-    this.touch.release();
-    document.body.classList.remove('driving', 'checking');
-    this.el.check.hidden = true;
+  /** chapter: what Story Mode puts on it: { kind, title, text, next, again, menu }. */
+  showScorecard(exam, trip, chapter = null) {
     const { el } = this;
+    this.openCard({ kind: 'Exam scorecard', again: 'Retake this test', menu: 'Choose another test', ...chapter });
     const passed = !exam.failed;
     const crashed = exam.log.some((e) => e.kind === 'collision');
     el.card.classList.toggle('failed', !passed);
-    el['card-title'].textContent = passed ? 'Passed' : 'Failed';
-    el['card-text'].textContent = `${trip.scenario.name}, ${exam.coach.on ? 'Practice Mode' : 'Exam Mode'}. ${passed ? (exam.log.length ? `You finished ${trip.scenario.finished ?? 'the route'}.` : 'A perfect drive.')
-      : crashed ? 'A collision ends the exam at once.' : `The score fell below ${PASS_SCORE}.`}`;
+    el['card-title'].textContent = chapter?.title ?? (passed ? 'Passed' : 'Failed');
+    el['card-text'].textContent = `${chapter?.name ?? trip.scenario.name}, ${exam.coach.on ? 'Practice Mode' : 'Exam Mode'}. ${passed ? (exam.log.length ? `You finished ${trip.scenario.finished ?? 'the route'}.` : 'A perfect drive.')
+      : crashed ? 'A collision ends the exam at once.' : `The score fell below ${PASS_SCORE}.`}${chapter?.text ? ` ${chapter.text}` : ''}`;
     el['card-score'].textContent = exam.score;
 
     const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -647,22 +696,48 @@ export class UI {
       tipRow, crashRow,
     ]).map(([name, note, points]) => [['b', name], ['span', note], ['i', typeof points === 'string' ? points : points ? `-${points}` : '0', points && points !== 'Done' && points !== '–' ? 'lost' : '']]), 'li');
 
-    // A long stretch of speeding is one line, not one per second.
-    const entries = [];
-    for (const e of exam.log) {
-      const last = entries.at(-1);
-      if (last && PER_SECOND.includes(e.kind) && last.kind === e.kind && e.time - last.until < 2) {
-        last.points += e.points;
-        last.until = e.time;
-        last.message = e.message;
-      } else entries.push({ ...e, until: e.time });
-    }
+    const entries = violations(exam.log);
     el['card-log-title'].hidden = !entries.length;
     rows(el['card-log'], entries.map((e) => [['time', clock(e.time)], ['span', `${e.message} (${e.where})`], ['i', `-${e.points}`, 'lost']]), 'li');
 
-    el.card.hidden = false;
     el.card.firstElementChild.scrollTop = 0;
-    el[passed ? 'to-menu' : 'again'].focus({ preventScroll: true });
+    el[chapter?.next ? 'next' : passed ? 'to-menu' : 'again'].focus({ preventScroll: true });
+  }
+
+  /** A pause in a chapter: { kind, title, text, next, menu }, without a scorecard. */
+  showPause(exam, pause) {
+    const { el } = this;
+    this.openCard(pause);
+    el.card.classList.remove('failed');
+    el['card-title'].textContent = pause.title;
+    el['card-text'].textContent = pause.text;
+    el['card-score'].textContent = exam.score;
+    el.next.focus({ preventScroll: true });
+  }
+
+  /** The card with its buttons; those without a label stay away. */
+  openCard({ kind, next, again, menu, title, brief = false }) {
+    const { el } = this;
+    this.touch.release();
+    document.body.classList.remove('driving', 'checking');
+    el.check.hidden = true;
+    el.card.classList.toggle('brief', brief);
+    el['card-kind'].textContent = kind;
+    for (const [id, label] of [['next', next], ['again', again], ['to-menu', menu]]) {
+      el[id].hidden = !label;
+      el[id].textContent = label ?? '';
+    }
+    el.card.classList.toggle('three', !!(next && again && menu));
+    el.card.classList.toggle('chapter', !!title);
+    el.card.hidden = false;
+  }
+
+  /** Back to the road after a pause. */
+  resume() {
+    document.body.classList.add('driving');
+    this.el.card.hidden = true;
+    document.activeElement?.blur();
+    delete this.shown.check; // the safety check comes back if it was open
   }
 }
 

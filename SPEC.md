@@ -368,3 +368,13 @@
 ### Milestone 20 decisions
 - Failing a chapter (`< 70/100` or a `-50 pt` collision) in Story Mode lets the player retry that specific chapter immediately without resetting earlier chapters, though retrying resets the `"Single-Sitting Run"` badge for that session.
 - Free-play mode (selecting individual states, Parking Lot, DMV Test, or Downtown directly from the Scenario Menu) remains completely unlocked at all times.
+- **Single sitting:** Chapters 1 to 6 in order without a failed chapter, a retry, a trip to the menu or closing the game. Following the implementation request, exiting to the menu ends it. Starting over at Chapter 1 begins a new one.
+- During a chapter the menu button pauses and asks first, because leaving restarts the chapter next time and ends a single sitting.
+- **Chapter 6** is the Georgia route and then downtown, with a pause in between. Both share one score and one report, and a retry starts at the Georgia route.
+- **Chapter 2** is the whole DMV road test, including the parallel park at the end.
+- **The average** uses the scores of the run itself in a single sitting, and otherwise the best passing score of each chapter. It is shown to one decimal. A is 90 and up, B 80, C 70. Passing every chapter needs 70, so no license is below a C.
+- **Total violations** counts the attempts behind those scores. A stretch of speeding is one violation.
+- Practice Mode is allowed, and the license says which mode was used.
+- A chapter that was passed can be retried from its report. A better score replaces the saved one; a worse one or a failure changes nothing.
+- "Start over" asks once more, goes back to Chapter 1 and keeps the best scores and the license. A license with the badge is not replaced by one without it.
+- Free play does not count for the story. Progress is saved on the device only.

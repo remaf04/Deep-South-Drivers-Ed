@@ -111,6 +111,12 @@
     <label id="mode"><input type="checkbox" id="coaching" checked> <b>Coaching Tips (Practice Mode)</b> <span>Tips give you a moment to fix mistakes. Turn off for Exam Mode.</span></label>
     <p id="install-help" hidden>To install this as an app: tap Share, then Add to Home Screen.</p>
     <button type="button" id="install" hidden>Install as an app</button>
+    <section id="story" aria-label="Story Mode">
+      <button type="button" id="story-go"><b></b><small></small></button>
+      <ol id="story-chapters"></ol>
+      <button type="button" id="story-over" hidden></button>
+    </section>
+    <h2 id="free-play">Free play: any test, any time</h2>
     <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
     <ul id="scenarios"></ul>
     <p id="controls"></p>
@@ -122,7 +128,7 @@
   <div>
     <header>
       <div>
-        <p>Exam scorecard</p>
+        <p id="card-kind"></p>
         <h1 id="card-title"></h1>
         <p id="card-text"></p>
       </div>
@@ -133,9 +139,24 @@
     <h2 id="card-log-title">Deductions</h2>
     <ul id="card-log"></ul>
     <footer>
-      <button id="again">Retake this test</button>
-      <button id="to-menu">Choose another test</button>
+      <button id="next"></button>
+      <button id="again"></button>
+      <button id="to-menu"></button>
     </footer>
+  </div>
+</main>
+
+<main class="overlay" id="license" hidden>
+  <div>
+    <header>
+      <p>Graduation Summary</p>
+      <h1>Deep South Driver's License</h1>
+    </header>
+    <div id="license-grade"><b></b><span></span></div>
+    <dl id="license-facts"></dl>
+    <p id="license-badge"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l5 10 11 2-8 8 2 11-10-5-10 5 2-11-8-8 11-2z"/></svg> Completed in One Sitting</p>
+    <ol id="license-chapters"></ol>
+    <button type="button" id="license-menu">Return to Menu</button>
   </div>
 </main>
 <script type="module" src="/src/main.js"></script>

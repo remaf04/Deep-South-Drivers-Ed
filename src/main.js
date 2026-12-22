@@ -11,7 +11,8 @@ import { checkScenario, DmvHazards, DmvNetwork, DmvTraffic, dmvScenario } from '
 import { buildDmv } from './dmvview.js';
 import { buildScenarios, cityScenario, Trip } from './route.js';
 import { buildWorld, VIEW_DISTANCE } from './world.js';
-import { Exam } from './rules.js';
+import { Exam, violations } from './rules.js';
+import { CHAPTERS, Story } from './story.js';
 import { UI, WHEEL_CENTERED } from './ui.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
@@ -86,8 +87,11 @@ const exam = new Exam((event) => {
 exam.onTip = () => sound.nudge();
 const scenarios = [...buildScenarios(country.net), cityScenario(cityNet), lotScenario(), dmvScenario(), checkScenario()];
 const glance = new Glance();
-const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onCommand: command, glance, view: renderer.domElement });
+const store = (() => { try { return localStorage; } catch { return null; } })(); // it can be switched off
+const story = new Story(store);
+const ui = new UI({ net, scenarios, story, onStart: startExam, onStory: startStory, onAgain: again, onNext: onward, onMenu: openMenu, onCommand: command, glance, view: renderer.domElement });
 let running = false;
+let paused = null; // in Story Mode: 'part' between two places, 'drive' in the middle of one
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
 const CRASH_TIME = 1.6; // s of aftermath before the scorecard
 let crash = null;
@@ -119,19 +123,83 @@ function placeCar(pose) {
 
 function finish() {
   running = false;
-  ui.showScorecard(exam, trip);
+  if (story.active) finishPart(); else ui.showScorecard(exam, trip);
   // For whatever chains the tests together
   dispatchEvent(new CustomEvent('examfinished', { detail: { id: trip.scenario.id, passed: !exam.failed, score: exam.score } }));
 }
 
-function startExam(scenario) {
+// ---------------------------------------------------------------- story mode
+
+const chapterScenario = () => scenarios.find((s) => s.id === story.scenario);
+const LEAVE = 'Return to Menu';
+
+function startStory() {
+  story.start();
+  startExam(chapterScenario());
+}
+
+/** The end of one drive in a chapter: the next place, or the examiner's report. */
+function finishPart() {
+  const { chapter } = story.active;
+  const number = `Chapter ${chapter + 1}`;
+  const passed = !exam.failed;
+  if (passed && story.upcoming) {
+    const { name } = scenarios.find((s) => s.id === story.upcoming);
+    paused = 'part';
+    ui.showPause(exam, { brief: true, kind: `${number}: ${CHAPTERS[chapter].name}`, title: `Next: ${name}`, text: `${trip.scenario.name} is done. Your score comes with you.`, next: 'Continue', menu: LEAVE });
+    return;
+  }
+  const single = !!story.sessionRun;
+  story.record(passed, { score: exam.score, violations: violations(exam.log).length, practice: exam.coach.on });
+  const last = chapter === CHAPTERS.length - 1;
+  ui.showScorecard(exam, trip, {
+    kind: 'Examiner Chapter Report', name: CHAPTERS[chapter].name, title: `${number} ${passed ? 'passed' : 'failed'}`,
+    text: !passed && single ? 'This ends your single-sitting run.' : '',
+    next: last ? story.graduation && 'See your license' : story.cleared && `Continue to Chapter ${chapter + 2}`, again: 'Retry Chapter', menu: LEAVE,
+  });
+}
+
+function again() {
+  if (!story.active) { startExam(trip.scenario); return; }
+  story.retry();
+  startExam(chapterScenario());
+}
+
+/** The card's main button in Story Mode. */
+function onward() {
+  if (paused === 'drive') {
+    paused = null;
+    ui.resume();
+    frameView();
+    running = true;
+  } else if (paused === 'part') {
+    story.nextPart();
+    startExam(chapterScenario(), true);
+  } else if (story.graduation) ui.showLicense(story.graduation);
+  else {
+    story.nextChapter();
+    startExam(chapterScenario());
+  }
+}
+
+/** The menu ends a chapter and a single-sitting run, so ask first. */
+function askToLeave() {
+  running = false;
+  paused = 'drive';
+  ui.showPause(exam, { brief: true, kind: `Chapter ${story.active.chapter + 1}: ${CHAPTERS[story.active.chapter].name}`, title: 'Leave this chapter?',
+    text: `You would start it again next time.${story.sessionRun ? ' Your single-sitting run would end.' : ''}`, next: 'Keep driving', menu: LEAVE });
+}
+
+/** goingOn: a chapter's next part, on the same score. */
+function startExam(scenario, goingOn = false) {
   sound.start();
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
   else if (scenario.level === 'dmv') enter(dmv ??= buildLevel(new DmvNetwork(), buildDmv, DmvHazards, LotEffects, DmvTraffic));
   else if (scenario.level === 'lot') enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
   else enter(country);
+  paused = null;
   exam.coaching = ui.coaching;
-  exam.restart();
+  if (goingOn) exam.nextPart(); else exam.restart();
   trip = scenario.level ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
   crash = null;
   advice = null;
@@ -142,13 +210,15 @@ function startExam(scenario) {
   placeCar(trip.startPose);
   hazards.reset({ road: trip.road.id, s: trip.s });
   car.setGrip(1);
-  ui.startExam(scenario);
+  ui.startExam(scenario, exam.score);
   frameView(); // the signs have moved into place
   running = true;
 }
 
 function openMenu() {
   running = false;
+  paused = null;
+  story.leave();
   ui.showMenu();
 }
 
@@ -193,7 +263,7 @@ function command(name) {
   if (name === 'gear') ui.touch.shift(Math.abs(car.speed) < GEAR_SPEED);
   if (name === 'camera') setCockpit(!cockpit);
   if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
-  if (name === 'menu') openMenu();
+  if (name === 'menu') { if (story.active) askToLeave(); else openMenu(); }
 }
 function toggleDefrost() { defrost = !defrost; sound.relay(defrost); }
 function togglePark() { parkBrake = !parkBrake; sound.relay(!parkBrake); }
@@ -480,4 +550,4 @@ ui.showMenu();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { model, camera, mirrors, get scene() { return scene; }, car, exam, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { story, model, camera, mirrors, get scene() { return scene; }, car, exam, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

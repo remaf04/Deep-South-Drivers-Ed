@@ -54,6 +54,28 @@ const SLAMMED = 0.8; // of the brake pedal
 export const READY_BONUS = 5; // for a clean safety check: it soaks up the first points lost
 const REVERSE_REST = 5; // s at rest before backing up again needs another look
 const DEPARTURE_CLEAR = 1; // s back in place before a new departure can start
+export const PER_SECOND = ['speeding', 'school']; // charged every second, shown as one entry
+const GRADES = [[90, 'A'], [80, 'B'], [70, 'C'], [60, 'D'], [0, 'F']];
+
+/** The average of several scores, to one decimal, and its letter. */
+export function cumulative(scores) {
+  const average = Math.round((scores.reduce((sum, s) => sum + s, 0) / scores.length) * 10) / 10;
+  return { average, letter: GRADES.find(([from]) => average >= from)[1] };
+}
+
+/** The violations in an exam's log: a long stretch of speeding is one, not one per second. */
+export function violations(log) {
+  const entries = [];
+  for (const e of log) {
+    const last = entries.at(-1);
+    if (last && PER_SECOND.includes(e.kind) && last.kind === e.kind && e.time - last.until < 2) {
+      last.points += e.points;
+      last.until = e.time;
+      last.message = e.message;
+    } else entries.push({ ...e, until: e.time });
+  }
+  return entries;
+}
 
 export class Exam {
   /** onDeduct({ kind, points, message, score, failed }) fires for every deduction. */
@@ -95,6 +117,14 @@ export class Exam {
     this.warnedAt = { left: -Infinity, right: -Infinity }; // still not looking after a tip ran out
     this.grace = { truck: null, left: 0 };
     this.clearApproach();
+  }
+
+  /** On to another map with the same score, log and tally; whatever was going on is forgotten. */
+  nextPart() {
+    const { score, earned, bonus, coach, failed, log, time, topSpeed, distance, tally, looksAsked } = this;
+    this.restart();
+    Object.assign(this, { score, earned, bonus, coach, failed, log, time, topSpeed, distance, tally, looksAsked });
+    this.coach.clear();
   }
 
   /** Forget the current intersection approach (after a restart or a lane reset). */

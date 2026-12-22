@@ -123,3 +123,10 @@
 - Each finger keeps the control it landed on until it lifts, even if it slides off. A second finger on the same control is ignored.
 - The brake wins when it is held together with the lever.
 - Blinkers sit above the brake, for the right thumb, and cancel after a turn once the wheel is nearly centered.
+
+## Milestone 8 (horizontal / landscape touchscreen layout)
+- **Viewport & Safe Areas:** Configure `viewport-fit=cover` in `index.html` and use CSS `env(safe-area-inset-*)` padding so phone notches, Dynamic Islands, and bottom gesture bars never cover touch controls or HUD indicators.
+- **Landscape Control Positioning:** Under `@media (orientation: landscape)`, anchor the draggable steering wheel in the bottom-left corner, anchor the vertical throttle slider and brake button in the bottom-right corner, and place left/right blinker buttons within easy thumb reach near the steering wheel.
+- **Slim Top HUD Bar:** In landscape mode, arrange the speedometer, posted speed limit sign, live exam score, headlights/wipers button, camera toggle, `Back to lane`, and `Menu` buttons along a compact, low-profile top strip so the center windshield remains wide open.
+- **Live Orientation Resize:** Listen for `resize` and `orientationchange` events to immediately update the Three.js camera aspect ratio, renderer dimensions, and steering wheel center coordinates when rotating the phone mid-drive.
+- **Portrait Hint:** Show a subtle, dismissible "Rotate phone horizontally for wider road view" banner when playing in portrait mode on a touch device, without blocking portrait play.

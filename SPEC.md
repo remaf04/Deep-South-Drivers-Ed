@@ -139,3 +139,14 @@
 - In the driver's-seat view the mirror moves down to stay clear of the strip.
 - Tablets and touch laptops get the landscape layout when used by touch. Keyboard play keeps the desktop layout.
 - The portrait hint shows for 8 seconds at the start of a drive on phones. Closing it hides it for good on that device.
+
+## Milestone 9 (Deep South realism, blind spots & mobile reverse)
+- **Touch Reverse Gear (`D / R` Toggle):** Add a Drive/Reverse gear toggle button next to the throttle slider on touchscreens so the player can use the proportional slider to creep smoothly in reverse during parallel parking.
+- **Blind-Spot Shoulder Checks:** Add `Z` / `X` keys (and left/right glance icons near the virtual mirror) to check blind spots; merging onto the Tennessee Interstate or changing lanes without a blind-spot check deducts 5 points.
+- **4-Way Stop Right-of-Way:** Enforce U.S. 4-way stop priority (first to stop goes first; simultaneous arrival yields to the right). Cutting off an AI vehicle with right-of-way deducts 10 points.
+- **Regional Road Details:**
+  - **Mississippi:** Add an active railroad crossing with flashing red lights and lowering gate arms (`-25 pts` for failing to stop; `-50 pts` train collision).
+  - **Alabama & Georgia:** Add flashing yellow left-turn arrows at suburban intersections requiring the player to yield to oncoming traffic (`-15 pts: Failed to yield on flashing yellow arrow`).
+  - **Tennessee:** Add yellow curve advisory signs (`35 MPH`) on foothill bends (`-5 pts: Unsafe curve speed`).
+- **Passing Grace Window:** Allow up to +10 mph over the limit for 5 seconds while legally passing a slow logging truck in a dashed-yellow zone.
+- **Mobile Performance:** Use `THREE.InstancedMesh` for trees, cones, and poles, and cull scenery beyond 400m so mobile browsers hold a steady 60 FPS.

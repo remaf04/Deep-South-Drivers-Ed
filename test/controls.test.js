@@ -1,7 +1,7 @@
 // The analog touch controls, and proof that the keyboard drives exactly as before.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vehicle, TurnSignals, STEP } from '../src/physics.js';
+import { HeadSpring, Vehicle, TurnSignals, STEP } from '../src/physics.js';
 import { distance, Lever, SteeringWheel, WHEEL_CENTERED } from '../src/ui.js';
 
 /** Move a finger round the wheel from one angle to another, in degrees clockwise. */
@@ -209,4 +209,17 @@ test('after a turn the blinker stays on until the touch wheel is within 15° of 
   assert.equal(at(100, 1.5), 'right');
   assert.equal(at(16, 1.5), 'right');
   assert.equal(at(14, 1.5), null);
+});
+
+test("the driver's head smooths bumps, settles on a hill without swinging past it, at any frame rate", () => {
+  const shake = (dt) => { const h = new HeadSpring(); let most = 0; for (let t = 0; t < 2; t += dt) most = Math.max(most, Math.abs(h.follow(0.02 * Math.sin(t * 40), dt))); return most; };
+  assert.ok(shake(1 / 60) < 0.02 * 0.4, `${shake(1 / 60)}`);
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
+    const h = new HeadSpring();
+    let last = 0;
+    for (let t = 0; t < 1; t += dt) { const v = h.follow(0.06, dt); assert.ok(v >= last && v <= 0.06 + 1e-9); last = v; }
+    assert.ok(last > 0.058, `${last}`);
+  }
+  const h = new HeadSpring();
+  assert.equal(h.follow(1, 1 / 60), 1, 'a new place is taken at once');
 });

@@ -316,6 +316,25 @@ const LOOK_SPRING = 14; // 1/s: back to center in about 0.4 s
  * angle: radians to turn the view, positive to the left.
  * side: the shoulder checked, from 35 degrees out until the view is centered again.
  */
+/**
+ * The driver's head: follows the pitch and roll of the car on a soft, critically damped spring,
+ * so bumps do not shake the horizon. Exact for any frame time.
+ */
+export class HeadSpring {
+  constructor(rate = 7) { this.rate = rate; this.settle(0); }
+
+  settle(value) { this.value = value; this.speed = 0; }
+
+  follow(target, dt) {
+    const off = this.value - target;
+    if (Math.abs(off) > 0.35) { this.settle(target); return target; } // the car was put somewhere else
+    const step = (this.speed + this.rate * off) * dt;
+    const fade = Math.exp(-this.rate * dt);
+    this.speed = (this.speed - this.rate * step) * fade;
+    return this.value = target + (off + step) * fade;
+  }
+}
+
 export class Glance {
   constructor() { this.reset(); }
 

@@ -271,3 +271,8 @@
 - The rearview mirror camera renders a true rear-facing view (horizontally flipped so left-side traffic appears on the left of the mirror) and hides when swiping to check blind spots so it doesn't clutter the side view.
 - On touchscreen devices, the 3D cockpit steering wheel is hidden in first-person view to prevent visual overlap with the semi-transparent touch steering wheel; desktop keyboard players still see the turning 3D wheel aligned in front of the left driver's seat.
 - Keep the `28 FPS` / FPS counter tucked neatly into a corner above the iOS home bar so it never overlaps the bottom gesture indicator.
+- The mirror picture is framed by the car's own back window and headrests, so it cannot be mistaken for the road ahead.
+- Held upright, the phone keeps its wider view (up to 82°) and the mirror hangs right of the examiner's cards. Messages move below it.
+- The hood is as wide as the real car. Its nose is lowered so that in the middle of a lane both lane lines run just outside its front corners.
+- Turning the car and looking around are immediate. Only pitch and roll are smoothed.
+- Phones draw a smaller mirror picture, on every other frame, to keep the frame rate up.

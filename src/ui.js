@@ -274,14 +274,24 @@ export class UI {
   /** Practice Mode: tips before deductions. */
   get coaching() { return this.el.coaching.checked; }
 
-  /** Height in px of the strip across the top when a touch screen is held sideways, else 0. */
-  get strip() {
-    if (!document.body.classList.contains('touch') || !matchMedia('(orientation: landscape)').matches) return 0;
-    return this.el.cluster.getBoundingClientRect().bottom + 6;
+  get touching() { return document.body.classList.contains('touch'); }
+
+  /**
+   * Where the mirror may go, in px: under the signs a touch screen has across the top, between left
+   * and right. Held sideways it stays clear of the messages at the side; held upright it goes right of
+   * the examiner's cards.
+   */
+  mirrorSlot() {
+    const signs = this.el.cluster.getBoundingClientRect();
+    if (!this.touching || signs.top > innerHeight / 4) return { top: 0, left: 0, right: innerWidth };
+    const top = signs.bottom + 6;
+    if (innerWidth < innerHeight) return { top, left: $('side').getBoundingClientRect().right + 8, right: innerWidth - 10, upright: true };
+    const half = Math.max(35, this.el.feedback.getBoundingClientRect().left - innerWidth / 2 - 8);
+    return { top, left: innerWidth / 2 - half, right: innerWidth / 2 + half };
   }
 
-  /** Width in px left for a mirror between the toasts and the same space on the other side. */
-  get mirrorRoom() { return Math.max(70, 2 * this.el.feedback.getBoundingClientRect().left - innerWidth - 16); }
+  /** px of the messages' column that the mirror takes. */
+  clearMirror(height) { document.body.style.setProperty('--mirror-room', `${Math.round(height)}px`); }
 
   /** The mirror's width and the height of its middle, in px; the glance buttons stand on either side. */
   placeGlances(width, middle) {

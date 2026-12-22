@@ -1,6 +1,6 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 18: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. See `SPEC.md` for the full plan.
+Milestone 19: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. See `SPEC.md` for the full plan.
 
 ```
 npm install
@@ -37,6 +37,9 @@ It then runs full screen and without a connection. New versions download by them
 | `src/mirrors.js` | Rearview and side mirrors: cameras that look back |
 | `src/lot.js` | The parking lot course: its map, people, cars and the four drills |
 | `src/lotview.js` | Draws the parking lot |
+| `src/predrive.js` | The examiner's safety check before the drive |
+| `src/dmv.js` | The DMV road test: its streets, people, cars and maneuvers |
+| `src/dmvview.js` | Draws the DMV's streets |
 | `src/ui.js` | HUD, examiner feedback, scenario menu, scorecard, touch controls |
 | `src/install.js`, `src/sw.js` | Install button, offline copy, automatic updates |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |

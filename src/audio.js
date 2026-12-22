@@ -85,6 +85,27 @@ export class Sound {
     click.start(t, Math.random() * 0.9, 0.04);
   }
 
+  /** The horn: two notes a third apart. */
+  horn() {
+    if (!this.ctx) return;
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    const gain = new GainNode(ctx, { gain: 0 });
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
+    gain.gain.setValueAtTime(0.16, t + 0.4);
+    gain.gain.linearRampToValueAtTime(0, t + 0.48);
+    gain.connect(this.master);
+    const tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1900 });
+    tone.connect(gain);
+    for (const frequency of [415, 523]) {
+      const osc = new OscillatorNode(ctx, { type: 'sawtooth', frequency });
+      osc.connect(tone);
+      osc.start(t);
+      osc.stop(t + 0.5);
+    }
+  }
+
   crash() {
     if (!this.ctx) return;
     const { ctx } = this;

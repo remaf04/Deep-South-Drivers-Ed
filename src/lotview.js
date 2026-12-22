@@ -8,11 +8,11 @@ import { box, buildModel, paint } from './vehicles.js';
 import { KINDS } from './traffic.js';
 import { AISLES, BARS, BAY, CROSSING, CURB, FOOT, ISLANDS, LANE, LINE, OUTLINE, ROWS, SLALOM, STALL, STALLS } from './lot.js';
 
-const BLUE = '#39c6ff';
+export const BLUE = '#39c6ff';
 const PAINTS = ['#b8bcc0', '#2d3136', '#f2f2ee', '#8c1f24', '#27476e', '#5d6b58', '#c9b48a', '#6f7a83'];
-const FACES = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
+export const FACES = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
 
-function speckled(base, spread) {
+export function speckled(base, spread) {
   const map = canvasTexture(512, 512, (ctx, w, h) => {
     const rnd = random(8);
     ctx.fillStyle = base;
@@ -57,7 +57,8 @@ function buildGround(scene) {
   addMesh(scene, mergeGeometries(parts), FACES);
 }
 
-function buildPaint(scene) {
+/** Paint on the ground: strips, outlines and arrows, gathered in parts. */
+export function painter() {
   const parts = [];
   /** A painted strip from a to b, w wide. */
   const strip = ([x0, n0], [x1, n1], w, color = WHITE) => {
@@ -71,6 +72,19 @@ function buildPaint(scene) {
     strip([x, n], [x + dx * 1.8, n + dn * 1.8], 0.16);
     for (const side of [-1, 1]) strip([x + dx * 2.4, n + dn * 2.4], [x + dx * 1.5 - dn * 0.5 * side, n + dn * 1.5 + dx * 0.5 * side], 0.18);
   };
+  const bars = (all) => {
+    for (const { dir: [dx, dn], at, mid, half } of all) {
+      const edge = at + 0.2; // the bumper must stop before the near edge
+      if (dx) strip([dx * edge, mid - half], [dx * edge, mid + half], 0.4);
+      else strip([mid - half, dn * edge], [mid + half, dn * edge], 0.4);
+    }
+  };
+  const finish = (scene) => addMesh(scene, mergeGeometries(parts), lambert('#ffffff', { vertexColors: true, ...DECAL }));
+  return { strip, outline, arrow, bars, finish };
+}
+
+function buildPaint(scene) {
+  const { strip, outline, arrow, bars, finish } = painter();
   for (const { x0, x1, n0, n1 } of ROWS) for (let x = x0; x <= x1 + 0.01; x += STALL.width) strip([x, n0], [x, n1], 0.1, YELLOW);
   for (const r of Object.values(STALLS)) outline(r, BLUE, 0.2);
   outline(BAY, BLUE, 0.2);
@@ -85,11 +99,7 @@ function buildPaint(scene) {
     arrow(x + LANE, -6, 0, 1);
     arrow(x - LANE, 3, 0, -1);
   }
-  for (const { dir: [dx, dn], at, mid, half } of Object.values(BARS)) {
-    const edge = at + 0.2; // the bumper must stop before the near edge
-    if (dx) strip([dx * edge, mid - half], [dx * edge, mid + half], 0.4);
-    else strip([mid - half, dn * edge], [mid + half, dn * edge], 0.4);
-  }
+  bars(Object.values(BARS));
 
   // The walkway across the north aisle
   for (let n = AISLES.north - 3.4; n < AISLES.north + 3.6; n += 1.05) strip([CROSSING - 1.3, n], [CROSSING + 1.3, n], 0.5);
@@ -105,7 +115,7 @@ function buildPaint(scene) {
   const mark = BAY.n0 - 5.4;
   strip([BAY.x1 + 0.6, mark], [BAY.x1 + 3.2, mark], 0.25, BLUE);
   arrow(AISLES.east - LANE, -20, 0, -1);
-  addMesh(scene, mergeGeometries(parts), lambert('#ffffff', { vertexColors: true, ...DECAL }));
+  finish(scene);
 
   // Numbers where each drill starts
   const number = (label, x, n, turn) => {
@@ -125,10 +135,12 @@ function buildPaint(scene) {
   number('4', AISLES.east - LANE, -23.5, Math.PI);
 }
 
-function buildParked(scene, net) {
+/** Parked cars: { x, n, kind, yaw, color }. */
+export function buildParked(scene, parked) {
   const cars = KINDS.map(() => []);
-  for (const c of net.parked) cars[c.kind].push({ x: c.x, y: 0, z: -c.n, yaw: (c.north * Math.PI) / 2, color: PAINTS[c.paint % PAINTS.length] });
+  for (const { x, n, kind, yaw, color } of parked) cars[kind].push({ x, y: 0, z: -n, yaw, color });
   KINDS.forEach((k, i) => {
+    if (!cars[i].length) return;
     const { shell, fixed, brake, head } = buildModel(k);
     instances(scene, shell, lambert('#ffffff'), cars[i]);
     instances(scene, mergeGeometries([fixed, paint(brake, '#5e1014'), paint(head, '#aeb6ba')]), FACES, cars[i].map(({ color, ...p }) => p));
@@ -174,13 +186,12 @@ function buildFurniture(scene, net) {
 
 const STORES = [['FRESH MARKET', '#2f6b4a', 40], ['SHOES', '#8c2f28', 16], ['HARDWARE', '#b5642a', 26], ['PIZZA', '#a02c2c', 14], ['BOOKS', '#2c4a72', 16], ['FABRICS', '#6b4c8a', 20]];
 
-/** A strip of stores along the north side. */
-function buildStores(scene) {
+/** Stores in a row. Each: { name, color, x0, width }; n: their front; side: 1 faces south, -1 north. */
+export function buildStores(scene, stores, n, side = 1, deep = 20) {
   const parts = [];
-  let x = -70;
-  for (const [name, color, width] of STORES) {
+  for (const { name, color, x0, width } of stores) {
     const tall = width > 20 ? 7.4 : 6;
-    const mid = x + width / 2;
+    const mid = x0 + width / 2;
     const map = canvasTexture(1024, 384, (ctx, w, h) => {
       const m = w / width; // px per metre
       const y = (up) => h - (up * h) / tall;
@@ -202,16 +213,25 @@ function buildStores(scene) {
       signText(ctx, name, (w / 2) * (h / tall / m), (y(4.2) + y(tall - 0.5)) / 2, (h / tall) * 1.15, w * 0.9 * (h / tall / m));
       ctx.restore();
     });
-    addMesh(scene, new THREE.PlaneGeometry(width, tall).translate(mid, CURB + tall / 2, -36), lambert('#ffffff', { map }));
-    parts.push(box(width, tall, 19.9, mid, CURB + tall / 2, -46.05, '#cbbfa8'), box(width, 0.3, 20.4, mid, CURB + tall + 0.1, -46, '#e8e0cf'), box(width, 0.14, 1.8, mid, CURB + 3.35, -35.1, color));
-    x += width;
+    addMesh(scene, new THREE.PlaneGeometry(width, tall).rotateY(side > 0 ? 0 : Math.PI).translate(mid, CURB + tall / 2, -n), lambert('#ffffff', { map }));
+    const back = -n - side * 0.05;
+    parts.push(box(width, tall, deep - 0.1, mid, CURB + tall / 2, back - (side * (deep - 0.1)) / 2, '#cbbfa8'), box(width, 0.3, deep + 0.4, mid, CURB + tall + 0.1, back - (side * (deep - 0.1)) / 2, '#e8e0cf'), box(width, 0.14, 1.8, mid, CURB + 3.35, -n + side * 0.9, color));
   }
   addMesh(scene, mergeGeometries(parts), FACES).castShadow = true;
 }
 
+/** The strip of stores along the north side. */
+function buildStrip(scene) {
+  let x = -70;
+  buildStores(scene, STORES.map(([name, color, width]) => { x += width; return { name, color, x0: x - width, width }; }), 36);
+}
+
+/** A blue sign that names a drill, in two lines. */
+export const drillSign = (lines) => ({ w: 1.7, h: 1.05, y: 2.1, draw(ctx, w, h) { plate(ctx, w, h, '#0e4d8f', '#fff'); lines.forEach((t, i) => signText(ctx, t, w / 2, h * (i ? 0.7 : 0.33), h * (i ? 0.24 : 0.36), w * 0.86)); } });
+
 function buildSigns(scene, net, solids) {
   const kit = signKit(scene, net, solids);
-  const drill = (lines) => ({ w: 1.7, h: 1.05, y: 2.1, draw(ctx, w, h) { plate(ctx, w, h, '#0e4d8f', '#fff'); lines.forEach((t, i) => signText(ctx, t, w / 2, h * (i ? 0.7 : 0.33), h * (i ? 0.24 : 0.36), w * 0.86)); } });
+  const drill = drillSign;
   const stop = (x, n, dx, dn) => kit.add([SIGNS.stop], { x, z: -n, dx, dz: -dn });
   stop(66.5, -46.6, 1, 0);
   stop(76.5, 7, 0, 1);
@@ -236,9 +256,9 @@ export function buildLot(scene, net) {
   const solids = net.solids();
   buildGround(scene);
   buildPaint(scene);
-  buildParked(scene, net);
+  buildParked(scene, net.parked.map((c) => ({ ...c, yaw: (c.north * Math.PI) / 2, color: PAINTS[c.paint % PAINTS.length] })));
   solids.push(...buildFurniture(scene, net));
-  buildStores(scene);
+  buildStrip(scene);
   buildSigns(scene, net, solids);
   freeze(scene);
   return { solids, beacons: [], update: updateSky };
@@ -255,7 +275,8 @@ export class LotEffects extends DowntownEffects {
     this.coneMesh = new THREE.InstancedMesh(cone, orange, hazards.cones.length);
     this.coneMesh.castShadow = true;
     this.coneMesh.frustumCulled = false; // they are at both ends of the course
-    this.cartMesh = new THREE.InstancedMesh(cartModel(), FACES, hazards.peds.filter((p) => p.cart).length);
+    this.cartMesh = new THREE.InstancedMesh(cartModel(), FACES, Math.max(1, hazards.peds.filter((p) => p.cart).length));
+    this.cartMesh.visible = hazards.peds.some((p) => p.cart);
     this.cartMesh.castShadow = true;
     this.cartMesh.frustumCulled = false;
     this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: BLUE, transparent: true, opacity: 0.85 }));

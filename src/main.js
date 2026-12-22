@@ -7,6 +7,8 @@ import { CityNetwork, CityHazards } from './city.js';
 import { buildDowntown, DowntownEffects } from './downtown.js';
 import { LotHazards, LotNetwork, LotTraffic, LotTrip, lotScenario } from './lot.js';
 import { buildLot, LotEffects } from './lotview.js';
+import { checkScenario, DmvHazards, DmvNetwork, DmvTraffic, dmvScenario } from './dmv.js';
+import { buildDmv } from './dmvview.js';
 import { buildScenarios, cityScenario, Trip } from './route.js';
 import { buildWorld, VIEW_DISTANCE } from './world.js';
 import { Exam } from './rules.js';
@@ -25,7 +27,7 @@ const phone = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); // phones: fewer pixels, steadier frame rate
 renderer.shadowMap.enabled = true;
 
-/** The places to drive: the four-state route, downtown and the parking lot, each with its own scene. */
+/** The places to drive: the four-state route, downtown, the parking lot and the DMV's streets, each with its own scene. */
 function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic) {
   const scene = new THREE.Scene();
   const world = build(scene, net);
@@ -37,6 +39,7 @@ const country = buildLevel(new RoadNetwork(), buildWorld, Hazards, Effects);
 const cityNet = new CityNetwork();
 let downtown = null; // built the first time it is picked
 let lot = null;
+let dmv = null;
 let { net, scene, world, traffic, trafficView, hazards, effects } = country;
 
 const car = new Vehicle(net.height);
@@ -81,7 +84,7 @@ const exam = new Exam((event) => {
   if (place.lane !== -1 && !turning) signals.laneChanged(side);
 });
 exam.onTip = () => sound.nudge();
-const scenarios = [...buildScenarios(country.net), cityScenario(cityNet), lotScenario()];
+const scenarios = [...buildScenarios(country.net), cityScenario(cityNet), lotScenario(), dmvScenario(), checkScenario()];
 const glance = new Glance();
 const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onCommand: command, glance, view: renderer.domElement });
 let running = false;
@@ -92,6 +95,10 @@ let advice = null; // hazard warning on show
 let trip = null;
 let limit = 55;
 let lightsOn = false; // headlights and wipers together
+let parkBrake = false;
+let defrost = false;
+/** The examiner's safety check, while it goes on; the car cannot move until it is over. */
+const checking = () => (running && hazards.check?.active ? hazards.check : null);
 
 function toggleLights() {
   if (!running || crash !== null) return;
@@ -113,20 +120,24 @@ function placeCar(pose) {
 function finish() {
   running = false;
   ui.showScorecard(exam, trip);
+  // For whatever chains the tests together
+  dispatchEvent(new CustomEvent('examfinished', { detail: { id: trip.scenario.id, passed: !exam.failed, score: exam.score } }));
 }
 
 function startExam(scenario) {
   sound.start();
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
-  else if (scenario.lot) enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
+  else if (scenario.level === 'dmv') enter(dmv ??= buildLevel(new DmvNetwork(), buildDmv, DmvHazards, LotEffects, DmvTraffic));
+  else if (scenario.level === 'lot') enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
   else enter(country);
   exam.coaching = ui.coaching;
   exam.restart();
-  trip = scenario.lot ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
+  trip = scenario.level ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
   crash = null;
   advice = null;
   net.lights.reset();
-  lightsOn = false;
+  lightsOn = defrost = false;
+  parkBrake = !!hazards.check; // the DMV's car is handed over parked
   traffic.populate(trip.startPose);
   placeCar(trip.startPose);
   hazards.reset({ road: trip.road.id, s: trip.s });
@@ -155,19 +166,28 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.repeat) return;
+  if (checking() && CHECK_KEYS[e.code]) { command(CHECK_KEYS[e.code]); return; }
   if (LOOK_KEYS[e.code]) glance.press(LOOK_KEYS[e.code]);
   if (e.code === 'KeyF') ui.toggleFps();
   if (e.code === 'KeyM') sound.setMuted(!sound.muted);
   command(COMMAND_KEYS[e.code]);
 });
 
-const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyC: 'camera', KeyR: 'reset', Escape: 'menu' };
+const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin' };
+const CHECK_KEYS = { KeyX: 'hazards', Digit1: 'hand-left', Digit2: 'hand-right', Digit3: 'hand-stop' }; // only during the safety check
 const LOOK_KEYS = { KeyZ: 'left', KeyX: 'right' }; // held, not tapped
 const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
 
 /** One-shot controls, from a key or an on-screen button. */
 function command(name) {
-  if (!running || crash !== null) return;
+  if (!name || !running || crash !== null) return;
+  if (name === 'drawer') { ui.toggleDrawer(); return; }
+  if (checking() && !['camera', 'menu'].includes(name)) { inspect(name); return; }
+  ui.keepDrawer();
+  if (name === 'horn') sound.horn();
+  if (name === 'hazards') signals.toggleHazard();
+  if (name === 'defrost') toggleDefrost();
+  if (name === 'park') togglePark();
   if (name === 'left' || name === 'right') signals.toggle(name);
   if (name === 'lights') toggleLights();
   if (name === 'gear') ui.touch.shift(Math.abs(car.speed) < GEAR_SPEED);
@@ -175,6 +195,41 @@ function command(name) {
   if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
   if (name === 'menu') openMenu();
 }
+function toggleDefrost() { defrost = !defrost; sound.relay(defrost); }
+function togglePark() { parkBrake = !parkBrake; sound.relay(!parkBrake); }
+
+/** A control used during the safety check: only what the examiner is asking for does anything. */
+function inspect(name) {
+  const check = checking();
+  if (name === 'gear') ui.touch.shift(false);
+  if (name === 'skip') {
+    const skipped = check.skip();
+    if (skipped) { exam.skipCheck(skipped); endStep(); }
+    return;
+  }
+  const { mistakes } = check;
+  if (!check.show(name)) {
+    if (check.mistakes > mistakes) sound.chime();
+    return;
+  }
+  if (name === 'left' || name === 'right') signals.toggle(name);
+  if (name === 'hazards') signals.toggleHazard();
+  if (name === 'lights') toggleLights();
+  else if (name === 'horn') sound.horn();
+  else if (name === 'defrost') toggleDefrost();
+  else if (name === 'park') togglePark();
+  else sound.relay(true);
+}
+
+/** A step of the check is over: everything back to how it was, ready for the next. */
+function endStep() {
+  signals.cancel();
+  lightsOn = defrost = false;
+  if (checking()) return;
+  if (hazards.check.clean) { exam.ready(); ui.praise(exam.earned); sound.nudge(); }
+  ui.toggleDrawer(false);
+}
+
 addEventListener('keyup', (e) => {
   keys.delete(e.code);
   if (LOOK_KEYS[e.code]) glance.release(LOOK_KEYS[e.code]);
@@ -193,7 +248,15 @@ function simulate() {
     steer: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
   };
   ui.touch.apply(input, STEP); // the keys win where both are used
-  input.easy = trip.scenario.lot && !hazards.firm;
+  input.easy = !!hazards.easy && !hazards.firm;
+  input.park = parkBrake;
+  const check = checking();
+  if (check) {
+    if (input.brake) inspect('brake');
+    if (check.update(STEP)) endStep();
+    Object.assign(input, { gas: 0, pedal: true, gear: 'D', park: true }); // the brake lights work; nothing else does
+  }
+  const stuck = parkBrake && input.gas > 0 && !check;
   const { steer } = input;
   const wrecked = crash !== null;
   car.step(wrecked ? { gas: 0, brake: 1, steer: 0 } : input);
@@ -202,7 +265,7 @@ function simulate() {
   limit = place?.limit ?? limit; // the last posted limit holds through intersections
   net.lights.update(STEP, net, place, traffic.occupiedBays);
   const { x, z } = car.body.position;
-  const player = { x, z, dx: f.x, dz: f.z, speed: car.speed, place, signal: signals.side };
+  const player = { x, z, dx: f.x, dz: f.z, speed: car.speed, place, signal: signals.side, parkBrake };
   hazards.update(STEP, player);
   car.setGrip(hazards.grip);
   traffic.update(STEP, player);
@@ -230,7 +293,8 @@ function simulate() {
     alarm: advice?.kind === 'stop' || !!advice?.urgent,
     ...hazards.report(),
   });
-  advice = hazards.advice(place, limit, car.mph);
+  advice = check ? null : hazards.advice(place, limit, car.mph);
+  if (stuck && advice?.kind !== 'stop') advice = { kind: 'work', text: 'Release the parking brake (P)' };
   signals.update(STEP, Math.atan2(f.z, f.x), steer, input.wheel ? WHEEL_CENTERED : undefined);
   if ((trip.finished || hazards.done) && running && crash === null) finish();
 }
@@ -361,6 +425,7 @@ function easeLoad(dt) {
 function instructionNow() {
   const drawn = model.root.position;
   const { x, z } = car.body.position;
+  if (checking()) return { move: 'park', text: 'Safety check', feet: null };
   return trip.instructionAt(drawn.x - x, drawn.z - z);
 }
 
@@ -395,12 +460,13 @@ function frame(now) {
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity));
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
+  if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
-  ui.update({ mph: car.mph, limit, tolerance: trip?.scenario.lot ? 2 : 5, signals, lightsOn, advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
+  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
 
   mirror.visible = cockpit && upright && running && Math.abs(glance.angle) < MIRROR_LOOK;
   if (cockpit) {
-    model.inside.update(dt, { car, signals, lightsOn, instruction, cloud: weather.cloud });
+    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud });
     camera.updateMatrixWorld();
     const far = weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds
     mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror], mirror.visible);

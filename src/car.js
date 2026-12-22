@@ -281,7 +281,7 @@ export class CarModel {
     for (const set of this.brakeLamps) set(car.braking);
     for (const set of this.reverseLamps) set(car.reversing);
     for (const side of ['left', 'right']) {
-      for (const set of this.blinkers[side]) set(signals.side === side && signals.lit);
+      for (const set of this.blinkers[side]) set(signals.glows(side));
     }
   }
 }

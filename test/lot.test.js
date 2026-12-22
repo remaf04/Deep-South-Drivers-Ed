@@ -1,33 +1,11 @@
 // The parking lot course, driven by a robot with the real car.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR, STEP, TurnSignals, Vehicle } from '../src/physics.js';
+import { CAR, STEP, Vehicle } from '../src/physics.js';
 import { BARS, BAY, CURB, ISLANDS, LotHazards, LotNetwork, LotTraffic, LotTrip, lotScenario, SLALOM, STALLS } from '../src/lot.js';
 import { Exam } from '../src/rules.js';
+import { AXLE, before, driveCourse, R, rounded } from './robot.js';
 
-const AXLE = CAR.wheelbase / 2;
-const R = 5.3;
-/** Points every 10 cm: straight lines through the corners given, rounded with radius r. */
-function rounded(corners, r = R) {
-  const points = [];
-  const line = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < l; d += 0.1) points.push([a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l]); };
-  let from = corners[0];
-  for (let i = 1; i < corners.length - 1; i++) {
-    const [p, c, q] = [corners[i - 1], corners[i], corners[i + 1]];
-    const unit = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
-    const [u, w] = [unit(c, p), unit(c, q)];
-    const start = [c[0] + u[0] * r, c[1] + u[1] * r];
-    line(from, start);
-    for (let k = 0; k <= 50; k++) { // right angles only
-      const a = (k / 50) * (Math.PI / 2);
-      points.push([c[0] + u[0] * r * (1 - Math.sin(a)) + w[0] * r * (1 - Math.cos(a)), c[1] + u[1] * r * (1 - Math.sin(a)) + w[1] * r * (1 - Math.cos(a))]);
-    }
-    from = [c[0] + w[0] * r, c[1] + w[1] * r];
-  }
-  line(from, corners.at(-1));
-  points.push(corners.at(-1));
-  return points;
-}
 const slalom = () => {
   const points = [];
   for (let x = -26; x < 64.2; x += 0.1) points.push([x, SLALOM.n + (x < -14 || x > 46 ? 0 : 2.3 * Math.sin((Math.PI * (x + 14)) / 12))]);
@@ -44,9 +22,6 @@ const sCurve = () => { // backwards into the bay
   points.push([x1, end]);
   return { start, points };
 };
-/** Rear axle position with the front bumper m short of a bar. */
-const before = ({ dir, at, mid }, gap = 0.5) => { const s = at - gap - CAR.front - AXLE; return dir[0] ? [dir[0] * s, mid] : [mid, dir[1] * s]; };
-
 function course({ bumper = 0.3 } = {}) {
   const bar = (i) => before(BARS[i]);
   const s = sCurve();
@@ -65,73 +40,11 @@ function course({ bumper = 0.3 } = {}) {
   ];
 }
 
-function drive({ coach = false, look = true, signal = true, stop = true, yields = true, legs = course(), top = 3.4, until = null, hook = () => {} } = {}) {
+function drive(options = {}) {
   const net = new LotNetwork();
   const traffic = new LotTraffic();
   const hazards = new LotHazards(net, traffic, () => 0.5);
-  const trip = new LotTrip(hazards, lotScenario());
-  const exam = new Exam();
-  exam.coaching = coach;
-  exam.restart();
-  const signals = new TurnSignals();
-  const car = new Vehicle(net.height);
-  car.setSolids(net.solids());
-  const hits = [];
-  car.onCollision = ({ what }) => { if (!hits.includes(what)) { hits.push(what); exam.collision(what); } };
-  traffic.populate();
-  car.reset(trip.startPose.x, trip.startPose.z, trip.startPose.dx, trip.startPose.dz);
-  const tips = [];
-  exam.onTip = (t) => tips.push(t.text);
-  let [leg, near, rest, looked] = [0, 0, 0, 0];
-  const warnings = new Set();
-  let time = 0;
-  for (; time < 400 && !hazards.done && !exam.failed; time += STEP) {
-    const f = car.forward;
-    const { x, z } = car.body.position;
-    const { path, back = false, signal: side = null } = legs[Math.min(leg, legs.length - 1)];
-    const axle = [x - f.x * AXLE, -z + f.z * AXLE];
-    // Nearest point ahead on the path, then aim a little further on
-    const far = (i) => Math.hypot(path[i][0] - axle[0], path[i][1] - axle[1]);
-    while (near < path.length - 1 && far(near + 1) <= far(near)) near++;
-    const sign = back ? -1 : 1;
-    const ahead = 1.6;
-    let i = near;
-    while (i < path.length - 1 && far(i) < ahead) i++;
-    let goal = path[i];
-    const left = (path.length - 1 - near) * 0.1; // roughly
-    const h = [f.x * sign, -f.z * sign];
-    if (i === path.length - 1) { const [a, b] = [path.at(-1), path.at(-2)]; const l = Math.hypot(a[0] - b[0], a[1] - b[1]); goal = [a[0] + ((a[0] - b[0]) / l) * 1.6, a[1] + ((a[1] - b[1]) / l) * 1.6]; }
-    const to = [goal[0] - axle[0], goal[1] - axle[1]];
-    const d2 = to[0] ** 2 + to[1] ** 2;
-    const cross = h[0] * to[1] - h[1] * to[0]; // positive: the goal is to the left of the way we go
-    const steer = Math.max(-1, Math.min(1, (-Math.atan((2 * CAR.wheelbase * cross) / d2) / 0.52) * sign));
-    const toGo = (path.at(-1)[0] - axle[0]) * h[0] + (path.at(-1)[1] - axle[1]) * h[1];
-    const reach = left < 3 ? Math.max(0, toGo) : left;
-    const wait = yields && hazards.warned;
-    const rolling = !stop && leg >= 1 && leg <= 4;
-    let want = wait ? 0 : Math.min(back ? 1.2 : Math.abs(steer) > 0.5 ? 2.2 : top, Math.sqrt(1.6 * reach));
-    if (rolling && !wait) want = Math.max(want, 1.2);
-    if (reach < 0.05 && !rolling) want = 0;
-    const v = Math.abs(car.speed);
-    if (back && look && looked < 0.4) { want = 0; if (v < 0.1) looked += STEP; }
-    const lever = want > v + 0.02 ? Math.min(0.6, 0.12 + (want - v) * 0.6) : 0;
-    const pedal = want < v - 0.05 || want === 0 ? Math.min(0.75, 0.25 + (v - want) * 0.5) : 0;
-    car.step({ gas: lever, lever: true, brake: pedal, pedal: true, steer, wheel: true, gear: back ? 'R' : 'D' });
-    if (signal && side && left < 12 && signals.side !== side) signals.toggle(side);
-    const g = car.forward;
-    const player = { x: car.body.position.x, z: car.body.position.z, dx: g.x, dz: g.z, speed: car.speed, signal: signals.side };
-    hazards.update(STEP, player);
-    traffic.update(STEP, player);
-    car.syncTraffic([...traffic.cars, ...hazards.movers]);
-    if (hazards.warned) warnings.add(hazards.warned);
-    exam.update(STEP, { mph: car.mph, speed: car.speed, gas: car.throttle, brake: car.brake, limit: 10, signal: signals.side, look: back && look && looked < 0.4 && v < 0.1 ? 'left' : null, place: net.locate(), alarm: !!hazards.warned, ...hazards.report() });
-    signals.update(STEP, Math.atan2(g.z, g.x), steer, 0.3);
-    hook({ time, car, hazards, exam, traffic, leg });
-    rest = v < 0.05 && !wait ? rest + STEP : 0;
-    if ((rest > 1.1 && reach < 0.3) || (rolling && reach < 0.1)) { leg++; near = 0; looked = 0; rest = 0; }
-    if (until !== null && leg >= until) break;
-  }
-  return { exam, hazards, trip, tips, warnings, hits, time, leg, car, messages: exam.log.map((e) => `${e.points} ${e.message}`) };
+  return driveCourse({ net, traffic, hazards, trip: new LotTrip(hazards, lotScenario()) }, { legs: course(), ...options });
 }
 
 test('a careful driver finishes all four drills with 100', () => {

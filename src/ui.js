@@ -2,10 +2,12 @@
 import { PASS_SCORE, POINTS } from './rules.js';
 import { STATE_NAMES, stateAt } from './network.js';
 import { wheelSteer } from './physics.js';
+import { CHECKS } from './predrive.js';
 
 const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
 const TIP_MS = 8000;
+const DRAWER_MS = 4000; // the drawer shuts itself this long after the last button, once the car moves
 const TIP_KEY = 'rotate-tip-dismissed';
 const EXAM_KEY = 'coaching-off';
 const FPS_KEY = 'show-frame-rate';
@@ -25,9 +27,11 @@ export const ICONS = {
   reverse: 'M20 4v30M10 24l10 10 10-10',
   back: 'M28 36V16a9 9 0 0 0-18 0v10M3 19l7 8 7-8',
 };
+/** The driver's window with the left arm out of it, for each signal. */
+const ARMS = { 'hand-left': ['M34 31H78', 'Arm straight out'], 'hand-right': ['M34 31H58V7', 'Arm bent up'], 'hand-stop': ['M34 31H58V55', 'Arm bent down'] };
 const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
 const CONTROLS = [
-  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights and wipers'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
+  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights and wipers'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
 /** Miles from 1,000 feet up, then every foot down to 0: [number, unit]. */
@@ -246,7 +250,7 @@ class TouchControls {
 export class UI {
   constructor({ net, scenarios, onStart, onMenu, onCommand, glance, view }) {
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'again', 'to-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -263,6 +267,13 @@ export class UI {
       const done = () => { for (const type of ['pointerup', 'pointercancel', 'blur']) removeEventListener(type, done); glance.release(side); };
       for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, done);
     });
+    this.el.check.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      button.blur(); // keep the keyboard for driving
+      onCommand(button.dataset.command);
+    });
+    this.drawer = this.el.touch.querySelector('#touch-drawer');
     this.frames = { count: 0, since: 0 };
     this.el['show-fps'].addEventListener('change', () => this.toggleFps(this.el['show-fps'].checked));
     if (remembered(FPS_KEY)) this.toggleFps(true);
@@ -355,7 +366,7 @@ export class UI {
 
     for (const scenario of scenarios) {
       const button = document.createElement('button');
-      for (const [tag, text] of [['b', scenario.name], ['span', `${scenario.miles.toFixed(1)} mi`], ['small', scenario.blurb]]) {
+      for (const [tag, text] of [['b', scenario.name], ['span', scenario.miles ? `${scenario.miles.toFixed(1)} mi` : 'Drill'], ['small', scenario.blurb]]) {
         const node = document.createElement(tag);
         node.textContent = text;
         button.append(node);
@@ -382,7 +393,8 @@ export class UI {
 
   showMenu() {
     this.touch.release();
-    document.body.classList.remove('driving');
+    document.body.classList.remove('driving', 'checking');
+    this.el.check.hidden = true;
     this.el.card.hidden = true;
     this.el.menu.hidden = false;
     this.el.nav.style.display = 'none';
@@ -400,6 +412,68 @@ export class UI {
     this.toasts.clear();
     this.major = false;
     this.setScore(100, false);
+    this.toggleDrawer(scenario.level === 'dmv');
+    delete this.shown.check;
+  }
+
+  // -------------------------------------------------------------- safety check
+
+  toggleDrawer(open = !this.drawer.classList.contains('open')) {
+    this.drawer.classList.toggle('open', open);
+    this.drawer.firstElementChild.setAttribute('aria-expanded', open);
+    this.keepDrawer();
+  }
+
+  keepDrawer() { this.drawerUsed = performance.now(); }
+
+  /** Out of the way again while driving. */
+  shutDrawer(now) { if (this.drawer.classList.contains('open') && now - this.drawerUsed > DRAWER_MS) this.toggleDrawer(false); }
+
+  /** The examiner's checklist, or null when there is none. */
+  drawCheck(check) {
+    const { el } = this;
+    this.set('check', check ? `${check.index}|${[...check.shown].length}|${check.wrong}|${check.mistakes}` : '', () => {
+      el.check.hidden = !check;
+      document.body.classList.toggle('checking', !!check);
+      const wanted = check && !check.complete ? check.step.items.filter((i) => !check.shown.has(i.id)).map((i) => i.id) : [];
+      for (const button of this.drawer.querySelectorAll('.more')) {
+        const { command } = button.dataset;
+        button.classList.toggle('wanted', wanted.includes(command) || (command === 'cabin' && check?.step.id === 'cabin' && wanted.length > 0));
+      }
+      if (!check) return;
+      const { step, asked } = check;
+      el['check-title'].textContent = step.name;
+      el['check-count'].textContent = `Step ${check.index + 1} of ${CHECKS.length}`;
+      el['check-ask'].replaceChildren(`${check.wrong ? 'Not that one. ' : ''}${step.ask}${asked ? ' a ' : '.'}`, ...(asked ? [Object.assign(document.createElement('b'), { textContent: asked.name.toLowerCase() })] : []));
+      const arms = step.id === 'hands';
+      el['check-items'].className = arms ? 'arms' : '';
+      el['check-items'].replaceChildren(...step.items.map((item, i) => {
+        const button = Object.assign(document.createElement('button'), { type: 'button', tabIndex: -1 });
+        button.dataset.command = item.id;
+        const kbd = Object.assign(document.createElement('kbd'), { textContent: arms ? i + 1 : item.key });
+        if (arms) {
+          const [arm, label] = ARMS[item.id];
+          button.setAttribute('aria-label', label);
+          button.classList.toggle('wrong', check.wrong === item.id);
+          button.innerHTML = `<svg viewBox="0 0 88 62" aria-hidden="true"><path d="M2 60V24L14 5h22v55z" fill="#8c1f24"/><path d="M8 27 17 10h14v17z" fill="#cfe0e6"/><path d="${arm}" fill="none" stroke="#14181a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="${arm}" fill="none" stroke="#e2a77c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+          button.append(kbd);
+        } else {
+          button.append(kbd, item.name);
+          button.classList.toggle('shown', check.shown.has(item.id));
+        }
+        return button;
+      }));
+      el['check-skip'].hidden = check.complete;
+    });
+  }
+
+  /** A green message: the readiness bonus. */
+  praise(points) {
+    const li = document.createElement('li');
+    li.className = 'good';
+    li.append(Object.assign(document.createElement('b'), { textContent: `+${points} pts: ` }), 'Ready to drive. The bonus covers your first mistakes.');
+    this.el.toasts.prepend(li);
+    setTimeout(() => { li.classList.add('out'); setTimeout(() => li.remove(), 500); }, TOAST_MS);
   }
 
   // -------------------------------------------------------------- HUD
@@ -411,13 +485,17 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn }) {
+  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, parkBrake = false, defrost = false, check = null }) {
     const { el } = this;
+    this.drawCheck(check);
+    for (const [name, on] of [['park', parkBrake], ['defrost', defrost], ['hazards', signals.hazard]]) {
+      this.set(`on-${name}`, on, (v) => this.drawer.querySelector(`[data-command="${name}"]`).setAttribute('aria-pressed', v));
+    }
     this.set('mph', mph < 0.5 ? 0 : Math.max(1, Math.round(mph)), (v) => { el.mph.textContent = v; });
     this.set('limit', limit, (v) => { el.posted.textContent = v; });
     this.set('over', mph > limit + tolerance, (v) => el.speed.classList.toggle('over', v));
     for (const side of ['left', 'right']) {
-      this.set(side, signals.side === side && signals.lit, (v) => {
+      this.set(side, signals.glows(side), (v) => {
         el[side].classList.toggle('lit', v);
         el.touch.querySelector(`[data-command="${side}"]`).classList.toggle('lit', v);
       });
@@ -435,7 +513,7 @@ export class UI {
     });
     this.set('coach-tone', tip?.tone ?? '', (v) => { el.coach.className = v; });
     if (tip) el['coach-bar'].style.transform = `scaleX(${Math.max(0, tip.left / tip.seconds).toFixed(3)})`;
-    this.set('advice', advice?.text ?? '', (v) => { el.advice.textContent = v; el.advice.hidden = !v; });
+    this.set('advice', this.touching ? (advice?.text ?? '').replace(/ \([A-Z]\)/, '') : advice?.text ?? '', (v) => { el.advice.textContent = v; el.advice.hidden = !v; });
     this.set('advice-kind', advice?.kind ?? '', (v) => { el.advice.className = v; });
     if (!instruction) return;
     this.set('move', instruction.move, (v) => {
@@ -456,7 +534,7 @@ export class UI {
       : this.major ? `Major violation. ${PASS_SCORE} needed.` : `Passing. ${PASS_SCORE} needed.`;
   }
 
-  deduction({ kind, points, message, score, failed }) {
+  deduction({ kind, points, message, soaked = 0, score, failed }) {
     const major = points >= MAJOR;
     if (major) this.major = true;
     this.setScore(score, failed);
@@ -472,7 +550,7 @@ export class UI {
     }
     toast.total += points;
     toast.li.firstChild.textContent = `-${toast.total} pts: `;
-    toast.li.lastChild.textContent = message;
+    toast.li.lastChild.textContent = soaked ? `${message}. Your bonus covers ${soaked === points ? 'it' : soaked}.` : message;
     clearTimeout(toast.timer);
     const { li } = toast;
     toast.timer = setTimeout(() => {
@@ -485,13 +563,14 @@ export class UI {
   /** The examiner's sheet: result, trip figures, each skill tested, every deduction. */
   showScorecard(exam, trip) {
     this.touch.release();
-    document.body.classList.remove('driving');
+    document.body.classList.remove('driving', 'checking');
+    this.el.check.hidden = true;
     const { el } = this;
     const passed = !exam.failed;
     const crashed = exam.log.some((e) => e.kind === 'collision');
     el.card.classList.toggle('failed', !passed);
     el['card-title'].textContent = passed ? 'Passed' : 'Failed';
-    el['card-text'].textContent = `${trip.scenario.name}, ${exam.coach.on ? 'Practice Mode' : 'Exam Mode'}. ${passed ? (exam.log.length ? `You finished ${trip.results ? 'all four drills' : 'the route'}.` : 'A perfect drive.')
+    el['card-text'].textContent = `${trip.scenario.name}, ${exam.coach.on ? 'Practice Mode' : 'Exam Mode'}. ${passed ? (exam.log.length ? `You finished ${trip.scenario.finished ?? 'the route'}.` : 'A perfect drive.')
       : crashed ? 'A collision ends the exam at once.' : `The score fell below ${PASS_SCORE}.`}`;
     el['card-score'].textContent = exam.score;
 
@@ -514,9 +593,24 @@ export class UI {
     const signals = { done: turns.done + lanes.done, right: turns.right + lanes.right };
     const tipRow = ['Coach tips', exam.coach.on ? tips ? `Followed ${followed} of ${tips} coach tip${tips === 1 ? '' : 's'}` : 'None needed' : 'Off in Exam Mode', 0];
     const crashRow = ['Collisions', lost('collision') ? exam.log.at(-1).message.replace('Collision with', 'Hit') : 'No contact', lost('collision')];
-    rows(el['card-skills'], (trip.results ? [
+    const drills = trip.results?.map(({ name, note, state }, i) => [`${i + 1}. ${name}`, note, state ?? '–']) ?? [];
+    const bonusRow = ['Readiness bonus', exam.earned ? `+${exam.earned} for a clean safety check, ${exam.earned - exam.bonus} used` : 'Only for a safety check without skips or mistakes', 0];
+    rows(el['card-skills'], (trip.scenario.only ? [...drills, bonusRow] : trip.scenario.level === 'dmv' ? [
+      ...drills,
+      bonusRow,
+      ['Safety check', count('check') ? `Skipped ${count('check')} step${count('check') === 1 ? '' : 's'}` : 'No steps skipped', lost('check')],
+      ['Full stops', of(stops, 'full stops'), lost('stop')],
+      ['Turn signals', of(turns, 'signaled early'), lost('signal')],
+      ['Looking back', of(looks, 'looks while backing up'), lost('look')],
+      ['Yielding', yields.done ? of(yields, 'yields made') : 'No one in the way', lost('yield') + lost('turn')],
+      ['Speed limit', over ? `Over the limit for ${over} s` : 'Kept to 25 mph', lost('speeding')],
+      ['Lane position', lost('lane') ? `Left the lane ${times(count('lane'))}` : 'Stayed in lane', lost('lane')],
+      ['Curbs', count('curb') ? `Touched ${times(count('curb'))}` : 'No contact', lost('curb')],
+      ['Maneuvers', lost('line') + lost('legs') + lost('pullover') + lost('bumper') ? 'Some were not done cleanly' : 'No faults', lost('line') + lost('legs') + lost('pullover') + lost('bumper')],
+      tipRow, crashRow,
+    ] : trip.results ? [
       // The drills say Done or Missed; the points are counted once, by skill.
-      ...trip.results.map(({ name, note, state }, i) => [`${i + 1}. ${name}`, note, state ?? '–']),
+      ...drills,
       ['Full stops', of(stops, 'full stops'), lost('stop') + lost('bar')],
       ['Turn signals', of(turns, 'signaled early'), lost('signal')],
       ['Looking back', of(looks, 'looks before backing up'), lost('look')],

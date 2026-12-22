@@ -337,3 +337,14 @@
 ### Milestone 19 decisions
 - Completing the Pre-Drive Safety Check without mistakes awards a `+5 pt` readiness bonus (capped at `100/100`) and unlocks the engine to shift into Drive; skipping steps deducts `2 pts` per missed item.
 - Mobile touch HUD adds compact icon buttons for **Horn**, **Hazards**, and **Parking Brake** inside an expandable "Controls" drawer so the main driving screen stays uncluttered.
+- Skipping costs 2 points per step, not per item, following the implementation request. At most 8 points are lost this way.
+- The score never goes above 100, so the `+5` bonus is a cushion: it covers the first 5 points lost on the drive. A wrong arm signal can be tried again, but the bonus is gone.
+- `X` means the hazard lights only during the check. While driving it still looks right, and `J` switches the hazards. `V` is the defroster. `B` does the seatbelt, seat and mirrors in turn. `1`, `2` and `3` pick an arm signal.
+- The horn, hazards, defroster and parking brake work in every test. The car does not move with the parking brake on, and a message says why. The Controls drawer opens by itself for the check and closes again once the car drives.
+- The check runs before the DMV road test and as a separate practice drill. The other tests start as before.
+- **Route:** Commerce St to an all-way stop, where another car goes first; Oak St to a stop where cross traffic does not stop; Maple St for the reverse and the three-point turn; back along Oak St; then Commerce St for the pull-over and the parallel park. Speed limit 25 mph, two pedestrians to let across.
+- **50-foot reverse:** a look over the shoulder counts for 6 seconds, so a slow reverse needs a second look (`-2`). Drifting more than 1.7 m from the curb costs 2.
+- **Three-point turn:** the left signal is due at the start (`-2`), and more than 3 moves costs 2.
+- **Pull-over:** setting the parking brake asks for the examiner's measurement. More than 12 inches from the curb is a miss (`-2`).
+- A curb always costs 5 here, at any speed.
+- There is no Story Mode yet. Each finished test sends an `examfinished` event with its id, result and score, which a Story Mode can use to start the next one.

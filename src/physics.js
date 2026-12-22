@@ -225,6 +225,7 @@ export class Vehicle {
    * The touch controls add two more flags: lever (gas comes from the throttle lever, so each
    * position settles at its own speed) and wheel (the front wheels follow the wheel at once),
    * and gear, 'D' or 'R': the lever then drives that way and the brake only ever brakes.
+   * park: the parking brake is on, so the car holds still and the gas does nothing.
    * easy: keys press the pedals gently (a key has no half way), unless held for a while.
    */
   step(input) {
@@ -251,7 +252,7 @@ export class Vehicle {
     // Gas while rolling the other way is treated as braking until the car stops.
     const gasBrakes = input.gas > 0 && (backwards ? v > 0.5 : v < -0.5);
     const wantBrake = this.reversing && !backwards ? 0 : Math.max(input.pedal ? input.brake : Math.min(input.brake, easy(this.brakeHeld, EASY.brake)), gasBrakes ? easy(this.gasHeld, EASY.brake) : 0);
-    const wantGas = gasBrakes || wantBrake ? 0 : input.lever ? input.gas : Math.min(input.gas, easy(this.gasHeld, EASY.gas));
+    const wantGas = gasBrakes || wantBrake || input.park ? 0 : input.lever ? input.gas : Math.min(input.gas, easy(this.gasHeld, EASY.gas));
     this.throttle = approach(this.throttle, wantGas, STEP * (wantGas > this.throttle ? 2.5 : 6));
     if (wantBrake <= this.brake || input.pedal) this.brake = approach(this.brake, wantBrake, STEP * PEDAL_RATE);
     else this.brake = Math.min(wantBrake, Math.max(KEY_BRAKE, this.brake + (STEP * (1 - KEY_BRAKE)) / KEY_BRAKE_RAMP));
@@ -269,6 +270,7 @@ export class Vehicle {
     // cannon-es takes a brake impulse per wheel per step. Capping it at the impulse
     // that stops the car this step gives a clean, jitter-free zero.
     let decel = this.brake ** BRAKE_CURVE * BRAKE_G * this.grip * G;
+    if (input.park) { force = 0; decel = Math.max(decel, 4); }
     if (!force) decel += 0.25; // engine drag
     if (!force && speed < 0.3) decel = Math.max(decel, 2); // hold still once stopped
     // Gravity adds a little speed every step on a hill, so the cap allows for it.
@@ -423,6 +425,7 @@ export class TurnSignals {
 
   cancel() {
     this.side = null; // 'left' | 'right' | null
+    this.hazard = false; // both sides at once
     this.lit = false;
     this.clock = 0;
     this.turned = 0;
@@ -433,6 +436,18 @@ export class TurnSignals {
   /** A completed lane change springs the stalk back shortly afterwards. */
   laneChanged(side) {
     if (this.side === side) this.cancelIn = 0.8;
+  }
+
+  /** Is the lamp on this side alight right now? */
+  glows(side) { return this.lit && (this.hazard || this.side === side); }
+
+  /** Hazard lights on or off; they take the place of a blinker. */
+  toggleHazard() {
+    const on = !this.hazard;
+    this.cancel();
+    if (!on) return;
+    this.hazard = this.lit = true;
+    this.onRelay(true);
   }
 
   toggle(side) {
@@ -446,7 +461,7 @@ export class TurnSignals {
 
   /** heading: atan2(z, x) of travel, so it increases clockwise (to the right). center: steering that counts as centered. */
   update(dt, heading, steerInput, center = 0.08) {
-    if (!this.side) return;
+    if (!this.side && !this.hazard) return;
     this.cancelIn -= dt;
     if (this.cancelIn <= 0) {
       this.cancel();
@@ -458,6 +473,7 @@ export class TurnSignals {
       this.lit = !this.lit;
       this.onRelay(this.lit);
     }
+    if (this.hazard) return; // they do not cancel themselves
     if (this.lastHeading !== null) {
       const d = heading - this.lastHeading;
       this.turned += Math.atan2(Math.sin(d), Math.cos(d));

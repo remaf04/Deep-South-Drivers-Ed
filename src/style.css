@@ -320,6 +320,85 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 }
 @media (orientation: landscape) and (max-height: 340px) { .touch #coach { width: 62vw; padding: 3px 10px 4px; font-size: 13px; } }
 
+/* The Controls drawer: one button until it is opened */
+#touch-drawer { left: var(--edge-l); bottom: calc(var(--edge-y) + var(--wheel) + 62px); grid: repeat(2, 46px) / auto-flow 46px; }
+#touch-drawer button { width: 46px; }
+#touch-drawer:not(.open) .more { display: none; }
+#touch-drawer.open [data-command="drawer"] { background: #ffffffc0; color: var(--ink); }
+#touch-drawer .wanted { background: var(--amber); color: var(--ink); }
+#touch-drawer [data-command="park"][aria-pressed="true"] { background: var(--red); color: var(--white); }
+@media (orientation: portrait) and (max-height: 720px) { /* the small buttons are above the wheel here */
+  #touch-drawer { left: auto; right: var(--edge-r); bottom: calc(var(--edge-y) + var(--stack) + 10px); direction: rtl; }
+}
+@media (orientation: landscape) {
+  .touch #touch-drawer { left: calc(var(--edge-l) + var(--wheel) + 14px); grid: repeat(3, 46px) / auto-flow 46px; align-content: end; }
+  .touch #touch-drawer { bottom: var(--edge-y); }
+  #touch-drawer:not(.open) { grid: 46px / 46px; }
+  .touch #touch-drawer:not(.open) { grid: 46px / 46px; }
+}
+
+/* The examiner's checklist before the drive */
+#check { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100vw - 20px)); pointer-events: auto; z-index: 2; }
+#check[hidden] { display: none; }
+#check p:first-child { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; }
+#check-title { font-size: 21px; }
+#check-ask { margin: 2px 0 10px; font-size: 17px; }
+#check-ask b { font-size: 20px; }
+#check button { margin: 0; -webkit-tap-highlight-color: transparent; }
+#check-items { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#check-items button { min-height: 46px; padding: 4px 10px; display: flex; align-items: center; gap: 8px; text-align: left; font-size: 15px; line-height: 1.15; }
+#check-items kbd { flex: none; background: #dcebe3; }
+.touch #check-items kbd { display: none; }
+#check-items button::after { content: ""; flex: none; width: 18px; height: 18px; margin-left: auto; border-radius: 50%; border: 2px solid #0b5a3c80; }
+#check-items button.shown { background: #3dfc7a; color: var(--ink); }
+#check-items button.shown::after { content: "\2713"; border: 0; font-size: 18px; line-height: 18px; }
+#check-items.arms { grid-template-columns: repeat(3, 1fr); }
+#check-items.arms button { flex-direction: column; justify-content: center; padding: 6px; }
+#check-items.arms button::after { display: none; }
+#check-items.arms button.wrong { background: #ffc9c4; }
+#check-items.arms svg { width: 92px; max-width: 100%; }
+#check #check-skip { min-height: 40px; margin-top: 10px; font-size: 15px; background: none; color: var(--white); box-shadow: inset 0 0 0 2px #ffffff80; }
+#toasts li.good b { color: var(--green); }
+.checking :is(#glances, #tip) { display: none !important; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .touch #check { left: calc(max(14px, var(--safe-l)) + var(--wheel, min(168px, 44vh)) + 122px); right: calc(max(14px, var(--safe-r)) + 202px); top: calc((100% + var(--under)) / 2); transform: translateY(-50%); width: auto; max-width: 380px; padding: 9px 12px; }
+  .touch #check-title { font-size: 17px; }
+  .touch #check-ask { margin: 0 0 6px; font-size: 14px; line-height: 1.2; }
+  .touch #check-ask b { font-size: 16px; }
+  .touch #check-items { gap: 6px; }
+  .touch #check-items button { min-height: 44px; padding: 3px 8px; font-size: 13.5px; }
+  .touch #check-items.arms svg { width: 64px; }
+  .touch #check #check-skip { min-height: 36px; margin-top: 6px; font-size: 14px; }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  .touch #check { top: calc(max(10px, var(--safe-t)) + 168px); transform: translateX(-50%); }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  .touch #check { top: calc(max(10px, var(--safe-t)) + 86px); padding: 8px 12px; }
+  .touch.checking #nav { display: none !important; }
+  .touch #check-title { font-size: 17px; }
+  .touch #check-ask { margin: 0 0 5px; font-size: 14px; line-height: 1.2; }
+  .touch #check-items { gap: 5px; }
+  .touch #check-items button { min-height: 40px; padding: 2px 8px; font-size: 13.5px; }
+  .touch #check-items.arms svg { width: 76px; }
+  .touch #check #check-skip { min-height: 34px; margin-top: 5px; font-size: 14px; }
+}
+
+/* Small phones: the wheel, gas and gear do nothing during the check, so they make room for it */
+@media (orientation: landscape) and (max-width: 780px), (orientation: portrait) and (max-height: 720px) {
+  .touch.checking :is(#touch-wheel, #touch-gas, #gear) { display: none; }
+  .touch.checking #touch-right { grid-template-columns: 60px; }
+}
+@media (orientation: landscape) and (max-width: 780px) {
+  .touch.checking #touch-drawer { left: var(--edge-l); }
+  .touch.checking #touch-blink { width: 100px; }
+  .touch #check { left: calc(max(14px, var(--safe-l)) + 112px); right: calc(max(14px, var(--safe-r)) + 72px); }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  .touch.checking #touch { --wheel: 0px; }
+  .touch.checking #touch-drawer { right: calc(var(--edge-r) + 68px); bottom: var(--edge-y); grid: repeat(3, 46px) / auto-flow 46px; }
+}
+
 /* A passing suggestion for phones held upright; only its button takes touches */
 #tip { display: none; }
 @media (orientation: portrait) and (max-width: 760px) {

@@ -250,6 +250,8 @@ export class Cabin {
       left: lamp(arrow(-1), '#3dfc7a', 226, 40),
       right: lamp(arrow(1), '#3dfc7a', 286, 40),
       lights: lamp(new THREE.CircleGeometry(0.007, 14), '#5aa9ff', 256, 100),
+      park: lamp(new THREE.CircleGeometry(0.007, 14), '#ff3b30', 232, 128),
+      defrost: lamp(new THREE.CircleGeometry(0.007, 14), '#ffb020', 280, 128),
     };
     this.dials = [0, 0]; // shown so far, 0..1
     this.root.add(face);
@@ -327,7 +329,7 @@ export class Cabin {
   }
 
   /** cloud: 0..1, how dark the storm makes it. */
-  update(dt, { car, signals, lightsOn, instruction, cloud }) {
+  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud }) {
     inside.color.setScalar(1 - 0.45 * cloud);
     this.wheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
     const ease = 1 - Math.exp(-10 * dt);
@@ -335,9 +337,11 @@ export class Cabin {
       this.dials[i] += (Math.min(1, value) - this.dials[i]) * ease;
       this.needles[i].rotation.z = DIAL.start - this.dials[i] * DIAL.sweep - Math.PI / 2;
     });
-    this.lamps.left.visible = signals.side === 'left' && signals.lit;
-    this.lamps.right.visible = signals.side === 'right' && signals.lit;
+    this.lamps.left.visible = signals.glows('left');
+    this.lamps.right.visible = signals.glows('right');
     this.lamps.lights.visible = lightsOn;
+    this.lamps.park.visible = parkBrake;
+    this.lamps.defrost.visible = defrost;
     this.shifter.rotation.z += ((car.reversing ? -0.3 : 0.2) - this.shifter.rotation.z) * ease;
     this.showRoute(instruction);
   }

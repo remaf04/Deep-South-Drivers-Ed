@@ -14,6 +14,7 @@ export const POINTS = {
   red: 10, wrongWay: 10, paddle: 10, rail: 10, park: 10,
   collision: 50,
   lotspeed: 2, jerk: 2, line: 2, bar: 2, softCurb: 2, cut: 5, lotyield: 8, // the parking lot
+  check: 2, legs: 2, pullover: 2, // the DMV road test
 };
 const SPEED_TOLERANCE = 5; // mph over the limit before points are lost
 const STOP_ZONE = 12; // m: a full stop counts within this distance of the line
@@ -50,6 +51,7 @@ const LOT_TOLERANCE = 2; // mph over its limit
 const LOT_REPEAT = 3; // s until speeding, a jerk or the curb costs again
 const FLOORED = 0.85; // of the gas pedal
 const SLAMMED = 0.8; // of the brake pedal
+export const READY_BONUS = 5; // for a clean safety check: it soaks up the first points lost
 const REVERSE_REST = 5; // s at rest before backing up again needs another look
 const DEPARTURE_CLEAR = 1; // s back in place before a new departure can start
 
@@ -65,6 +67,8 @@ export class Exam {
 
   restart() {
     this.score = START_SCORE;
+    this.earned = 0; // the readiness bonus, if the check was clean
+    this.bonus = 0; // points that can be lost before the score drops
     this.coach = new Coach(this.coaching, (tip) => this.onTip(tip));
     this.zone = null; // the last stretch of road, for tips given off it
     this.road = null;
@@ -95,7 +99,7 @@ export class Exam {
 
   /** Forget the current intersection approach (after a restart or a lane reset). */
   clearApproach() {
-    this.reverse = { on: false, still: 0 };
+    this.reverse = { on: false, still: 0, asked: 0 };
     this.looksDue = []; // lane changes still waiting for a look
     this.coach.clear();
     this.approach = null;
@@ -163,12 +167,20 @@ export class Exam {
 
   deduct(kind, points, message, fatal = false) {
     if (this.failed) return;
-    this.score = Math.max(0, this.score - points);
+    const soaked = Math.min(this.bonus, points);
+    this.bonus -= soaked;
+    this.score = Math.max(0, this.score - (points - soaked));
     this.failed = fatal || this.score < PASS_SCORE;
-    const event = { kind, points, message, score: this.score, failed: this.failed, time: this.time, where: this.where, ...(this.drill !== null && { drill: this.drill }) };
+    const event = { kind, points, message, soaked, score: this.score, failed: this.failed, time: this.time, where: this.where, ...(this.drill !== null && { drill: this.drill }) };
     this.log.push(event);
     this.onDeduct(event);
   }
+
+  /** The safety check went without a mistake. The score stays capped at 100; the bonus covers what comes. */
+  ready() { this.bonus = this.earned = READY_BONUS; }
+
+  /** A step of the safety check was passed over. */
+  skipCheck(name) { this.deduct('check', POINTS.check, `Skipped the safety check: ${name.toLowerCase()}`); }
 
   /**
    * state: { mph, limit, signal: 'left'|'right'|null, look: 'left'|'right'|null, place, where, headlights, rain, truck, deer, cone }
@@ -194,7 +206,8 @@ export class Exam {
     this.checkReverse(dt, state);
     this.settleLooks();
     if (state.lot) this.checkLot(dt, state);
-    else this.checkRoad(dt, state);
+    if (state.lot?.street) { this.checkSpeed(dt, state); this.checkDeparture(dt, state); }
+    if (!state.lot) this.checkRoad(dt, state);
     this.coach.update(dt, { paused: !!state.alarm, stopped: state.mph < 1 });
   }
 
@@ -217,12 +230,21 @@ export class Exam {
   }
 
   /** Every time the car starts to back up. speed is signed, in m/s. */
-  checkReverse(dt, { speed = 0 }) {
+  checkReverse(dt, { speed = 0, lot = null }) {
     const r = this.reverse;
     r.still = Math.abs(speed) < 0.15 ? r.still + dt : 0;
     if (speed > 0.3 || r.still > REVERSE_REST) r.on = false;
-    if (speed > -0.3 || r.on) return;
+    if (speed > -0.3) return;
+    if (r.on) {
+      // The 50-foot reverse: keep looking back, not just once.
+      if (lot?.backing && this.time - r.asked > LOOK_MEMORY && !this.recentlyLooked('back')) {
+        r.asked = this.time;
+        this.checkLook('back');
+      }
+      return;
+    }
     r.on = true;
+    r.asked = this.time;
     this.checkLook('back');
   }
 
@@ -242,6 +264,7 @@ export class Exam {
     if (lot.yielded !== undefined) this.count('yields', lot.yielded);
     if (lot.met) this.coach.met(lot.met);
     if (lot.tip) this.coach.need(lot.tip.id, lot.tip.tip);
+    if (lot.street) return;
     this.checkLotSpeed(dt, mph, limit);
     this.checkPedals(dt, { gas, brake, speed: Math.abs(speed), firm: lot.firm });
   }

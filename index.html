@@ -40,6 +40,13 @@
   </div>
   <output id="fps" hidden></output>
 
+  <section class="panel" id="check" aria-label="Safety check" hidden>
+    <p><b id="check-title"></b> <span id="check-count"></span></p>
+    <p id="check-ask" role="status"></p>
+    <div id="check-items"></div>
+    <button type="button" id="check-skip" data-command="skip">Skip this step (-2 pts)</button>
+  </section>
+
   <section id="feedback">
     <h2>Examiner feedback</h2>
     <ol id="toasts" role="log" aria-live="polite"></ol>
@@ -77,6 +84,14 @@
     <div class="keys" id="touch-blink">
       <button type="button" data-command="left" aria-label="Left blinker"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M4 20 19 6v8h17v12H19v8z"/></svg></button>
       <button type="button" data-command="right" aria-label="Right blinker"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="solid" d="M36 20 21 6v8H4v12h17v8z"/></svg></button>
+    </div>
+    <div class="keys" id="touch-drawer">
+      <button type="button" data-command="drawer" aria-expanded="false" aria-label="More controls"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 12h12M27 12h6M7 28h4M19 28h14"/><circle cx="23" cy="12" r="4"/><circle cx="15" cy="28" r="4"/></svg></button>
+      <button type="button" class="more" data-command="cabin" aria-label="Seatbelt, seat and mirrors"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="9" r="5"/><path d="M8 35c0-11 4-17 12-17s12 6 12 17M12 22l17 13"/></svg></button>
+      <button type="button" class="more" data-command="horn" aria-label="Horn"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 16v8h7l12 8V8l-12 8zM30 15c3 3 3 7 0 10"/></svg></button>
+      <button type="button" class="more" data-command="hazards" aria-label="Hazard lights"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6 36 33H4zM20 17l7 11H13z"/></svg></button>
+      <button type="button" class="more" data-command="defrost" aria-label="Defroster"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 12c9-6 21-6 30 0l-4 14c-7-3-15-3-22 0zM13 36c-3-4 3-6 0-10M20 35c-3-4 3-6 0-10M27 36c-3-4 3-6 0-10"/></svg></button>
+      <button type="button" class="more" data-command="park" aria-label="Parking brake"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11"/><path d="M17 26V14h4a3.5 3.5 0 0 1 0 7h-4M6 9a18 18 0 0 0 0 22M34 9a18 18 0 0 1 0 22"/></svg></button>
     </div>
     <div class="keys" id="touch-right">
       <button type="button" id="gear" data-command="gear"><b>D</b><b>R</b></button>

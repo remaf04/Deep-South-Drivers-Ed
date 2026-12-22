@@ -60,8 +60,8 @@ export const BARS = {
   5: { dir: [1, 0], at: 67, mid: S - LANE, half: HALF / 2, turn: 'right' },
 };
 
-const within = ([x0, x1, n0, n1], x, n) => x >= x0 && x <= x1 && n >= n0 && n <= n1;
-const has = (r, x, n) => x >= r.x0 && x <= r.x1 && n >= r.n0 && n <= r.n1;
+export const within = ([x0, x1, n0, n1], x, n) => x >= x0 && x <= x1 && n >= n0 && n <= n1;
+export const has = (r, x, n) => x >= r.x0 && x <= r.x1 && n >= r.n0 && n <= r.n1;
 
 /** Same scenery on every load. */
 function shuffle(seed) {
@@ -122,12 +122,12 @@ export class LotNetwork {
 
 /** The menu entry. */
 export const lotScenario = () => ({
-  id: 'LOT', state: 'GA', name: 'Parking lot training', blurb: 'Four guided drills: stopping, cones, stalls and parallel parking', lot: true, miles: 0.3,
+  id: 'LOT', state: 'GA', name: 'Parking lot training', blurb: 'Four guided drills: stopping, cones, stalls and parallel parking', level: 'lot', finished: 'all four drills', miles: 0.3,
 });
 
 // ---------------------------------------------------------------- moving cars
 
-const KINDS = { sedan: { kind: 'sedan', length: 4.5, width: 1.82 }, suv: { kind: 'suv', length: 4.7, width: 1.92 } };
+export const KINDS = { sedan: { kind: 'sedan', length: 4.5, width: 1.82 }, suv: { kind: 'suv', length: 4.7, width: 1.92 } };
 const AXLE = 1.38; // rear axle to the middle of a car
 const ARC = 5; // m, turning radius
 const QUARTER = (ARC * Math.PI) / 2;
@@ -231,7 +231,7 @@ const SIGNAL_BY = 5; // m before the bar that the blinker must be on
 const TIP_AT = 13; // m before it that the coach speaks up
 const BUMPER = 2 * FOOT;
 
-const inches = (m) => { const total = Math.round(m / FOOT * 12); return total >= 12 ? `${Math.floor(total / 12)} ft ${total % 12} in` : `${total} in`; };
+export const inches = (m) => { const total = Math.round(m / FOOT * 12); return total >= 12 ? `${Math.floor(total / 12)} ft ${total % 12} in` : `${total} in`; };
 
 const STEPS = [
   { id: 'line', drill: 0, pose: [-74, LINE.n, 1, 0], area: [-80, -18, -46, -34], target: [LINE.bar, LINE.n] },
@@ -245,29 +245,38 @@ const STEPS = [
   { id: 'corner', bar: 5, drill: 3, pose: [DRILL_X, -20.6, 0, 1], area: [36, 74, -24, -4] },
   { id: 'bay', drill: 3, pose: [E - LANE, -12, 0, -1], area: [60, 76, -48, -4], target: [(BAY.x0 + BAY.x1) / 2, (BAY.n0 + BAY.n1) / 2] },
 ];
-for (const step of STEPS) {
-  if (!step.bar) continue;
-  const { dir, at, mid } = BARS[step.bar];
-  step.target = dir[0] ? [dir[0] * at, mid] : [mid, dir[1] * at];
+const COURSE = { names: DRILLS, steps: aimed(STEPS, BARS), bars: BARS };
+
+/** Stop bars are where their steps lead. */
+export function aimed(steps, bars) {
+  for (const step of steps) {
+    if (!step.bar) continue;
+    const { dir, at, mid } = bars[step.bar];
+    step.target = dir[0] ? [dir[0] * at, mid] : [mid, dir[1] * at];
+  }
+  return steps;
 }
 
+/** Works through a course one step at a time. Each kind of step is a method, named by its id. */
 export class Drills {
-  constructor() { this.reset(); }
+  /** course: { names, steps, bars }; a step's drill is its place in names. */
+  constructor(course = COURSE) { Object.assign(this, course); this.reset(); }
 
   reset() {
     this.index = 0;
-    this.results = DRILLS.map((name) => ({ name, note: 'Not reached', state: null }));
-    this.pos = { x: STEPS[0].pose[0], n: STEPS[0].pose[1], dx: 1, dn: 0 };
+    this.results = this.names.map((name) => ({ name, note: 'Not reached', state: null }));
+    const [x, n, dx, dn] = this.steps[0].pose;
+    this.pos = { x, n, dx, dn };
     this.stops = { made: 0, asked: 0 };
     this.cones = { right: 0, seen: 0 };
     this.missed = false; // the last drill may be tried again until the next one is under way
     this.begin(0);
   }
 
-  get step() { return STEPS[this.index] ?? null; }
-  get done() { return this.index >= STEPS.length; }
+  get step() { return this.steps[this.index] ?? null; }
+  get done() { return this.index >= this.steps.length; }
   /** The drill being driven, for the scorecard. */
-  get drill() { return (this.step ?? STEPS.at(-1)).drill; }
+  get drill() { return (this.step ?? this.steps.at(-1)).drill; }
 
   begin(index) {
     this.index = index;
@@ -348,16 +357,17 @@ export class Drills {
 
   /** A stop bar at the end of an aisle: blinker on early, full stop, then turn. */
   corner(out, speed, signal) {
-    const bar = BARS[this.step.bar];
+    const bar = this.bars[this.step.bar];
+    const signalBy = bar.signalBy ?? SIGNAL_BY;
     const { gap, off, facing } = this.toBar(bar);
     const c = this.stopping;
     if (off > bar.half + 1.2 || facing < 0.6) return;
     const id = `corner:${this.step.bar}`;
-    if (gap > SIGNAL_BY) c.signal = signal === bar.turn ? 'early' : null;
+    if (gap > signalBy) c.signal = signal === bar.turn ? 'early' : null;
     else if (gap > -0.4 && signal === bar.turn) c.signal ??= 'late';
-    if (gap > SIGNAL_BY && gap < TIP_AT) {
+    if (gap > signalBy && gap < signalBy + TIP_AT - SIGNAL_BY + (bar.tipAt ?? 0)) {
       if (c.signal) out.met = id;
-      else out.tip = { id, tip: { text: `Signal ${bar.turn} before the stop`, keys: [bar.turn === 'left' ? 'Q' : 'E'], tone: 'do', seconds: 4, strict: true } };
+      else out.tip = { id, tip: { text: `Signal ${bar.turn} before the ${bar.stop === false ? 'turn' : 'stop'}`, keys: [bar.turn === 'left' ? 'Q' : 'E'], tone: 'do', seconds: 4, strict: true } };
     }
     if (gap > 6) return;
     if (gap > -0.4) {
@@ -367,15 +377,22 @@ export class Drills {
       return;
     }
     if (!c.ahead) return;
-    this.stops.asked++;
-    if (c.stopped) this.stops.made++;
-    out.stop = c.stopped;
+    if (bar.stop !== false) {
+      this.stops.asked++;
+      if (c.stopped) this.stops.made++;
+      out.stop = c.stopped;
+      if (!c.stopped) out.events.push(c.slowest > 2.2 ? { kind: 'ranStop', message: 'Drove through a stop bar' } : { kind: 'stop', message: 'Rolled through a stop bar' });
+    }
     out.turn = c.signal === 'early';
-    if (!c.stopped) out.events.push(c.slowest > 2.2 ? { kind: 'ranStop', message: 'Drove through a stop bar' } : { kind: 'stop', message: 'Rolled through a stop bar' });
     if (!c.signal) out.events.push({ kind: 'signal', message: `Turned ${bar.turn} without signaling` });
     else if (c.signal === 'late') out.events.push({ kind: 'signal', message: 'Signaled too late' });
-    if (this.step.bar === 4) this.finish(`${this.cones.right} of ${SLALOM.xs.length} cones rounded, ${this.stops.made} of 4 full stops`);
+    this.passed(this.step.bar);
     this.next();
+  }
+
+  /** The bar with this number is behind the car. */
+  passed(bar) {
+    if (bar === 4) this.finish(`${this.cones.right} of ${SLALOM.xs.length} cones rounded, ${this.stops.made} of 4 full stops`);
   }
 
   /** Corners of the car, as [x, n]. */
@@ -433,7 +450,10 @@ export class Drills {
     switch (step.id) {
       case 'line': return { move: 'straight', text: 'Follow the line and stop at the bar', feet: feet(LINE.bar - at.x - CAR.front) };
       case 'slalom': return { move: 'straight', text: 'Weave left and right through the cones', feet: feet(SLALOM.end - at.x) };
-      case 'corner': return { move: BARS[step.bar].turn, text: `Stop at the bar, then turn ${BARS[step.bar].turn}`, feet: feet(this.toBar(BARS[step.bar], at).gap) };
+      case 'corner': {
+        const bar = this.bars[step.bar];
+        return { move: bar.turn, text: bar.stop === false ? `Turn ${bar.turn}` : `Stop at the bar, then turn ${bar.turn}`, feet: feet(this.toBar(bar, at).gap) };
+      }
       case 'forward': return { move: 'park', text: 'Pull into the blue stall on the left', feet: at.x < DRILL_X - 6 ? feet(DRILL_X - at.x) : null };
       case 'reverse': return { move: 'reverse', text: 'Back straight into the stall behind you', feet: null };
       default: return { move: 'park', text: 'Parallel park between the cones', feet: null };
@@ -478,14 +498,18 @@ const YIELD_WARN = 9; // m ahead, plus more at speed
 const CALM = 1.5; // s after a hazard in which hard braking is still fair
 
 export class LotHazards {
-  constructor(net, traffic, rng = Math.random) {
+  constructor(net, traffic, rng = Math.random, drills = new Drills()) {
     this.net = net;
     this.traffic = traffic;
     this.rng = rng;
+    this.easy = true; // keys press the pedals gently
+    this.tolerance = 2; // mph over the limit before the speed shows red
+    this.failedYield = { kind: 'lotyield', message: 'Failed to yield in parking lot' };
+    this.warnAhead = 1.2; // s of driving, on top of YIELD_WARN
     this.weather = { cloud: 0, rain: 0, wet: 0, raining: false };
     this.grip = 1;
     this.vans = [];
-    this.drills = new Drills();
+    this.drills = drills;
     this.reset();
   }
 
@@ -498,6 +522,11 @@ export class LotHazards {
     this.curbed = false;
     this.cut = { run: 0, charged: false, clear: 0 };
     this.result = { events: [] };
+    this.populate();
+  }
+
+  /** Everyone on foot, and the cones. */
+  populate() {
     this.peds = [
       ...WALKERS.map((w, i) => this.person(`walker-${i}`, w.path, { ...w, state: 'wait' })),
       ...STROLLERS.map(([a, b, n], i) => this.person(`stroller-${i}`, [[a, n], [b, n]], { state: 'walk', stroll: true, cart: i === 1 })),
@@ -508,7 +537,11 @@ export class LotHazards {
       // The two cars the bay lies between are boxes of cones.
       ...corners({ x0: BAY.x0 + 0.3, x1: BAY.x1 - 0.2, n0: BAY.n0 - 4.5, n1: BAY.n0 - 0.35 }), ...corners({ x0: BAY.x0 + 0.3, x1: BAY.x1 - 0.2, n0: BAY.n1 + 0.35, n1: BAY.n1 + 4.9 }),
     ];
-    this.cones = spots.map(([x, n]) => ({ x, y: 0, z: -n, home: [x, -n], tilt: 0, hit: false, vx: 0, vy: 0, vz: 0 }));
+    this.cones = this.standCones(spots);
+  }
+
+  standCones(spots) {
+    return spots.map(([x, n]) => ({ x, y: 0, z: -n, home: [x, -n], tilt: 0, hit: false, vx: 0, vy: 0, vz: 0 }));
   }
 
   person(id, path, extra) {
@@ -589,7 +622,7 @@ export class LotHazards {
     if (ped.behind) return step?.id === 'reverse' || (step?.id === 'forward' && x > DRILL_X - 5 && dz < -0.6);
     if (step?.bar !== ped.bar) return false;
     const far = Math.hypot((ped.from[0] + ped.to[0]) / 2 - x, -(ped.from[1] + ped.to[1]) / 2 - z);
-    return far < NEAR[1] && far > Math.max(NEAR[0], 5 + speed * 2.2);
+    return far < (ped.far ?? NEAR[1]) && far > Math.max(NEAR[0], 5 + speed * 2.2);
   }
 
   /** Stop rather than walk into the side of a car; a cart needs more room. */
@@ -633,14 +666,14 @@ export class LotHazards {
       const gap = ahead - CAR.front - half;
       const before = Math.hypot(rx - (p.ux ?? 0) * 0.5, rz - (p.uz ?? 0) * 0.5);
       const coming = p === backing || Math.hypot(rx, rz) < before || lat < side;
-      if (gap < -1 || gap > YIELD_WARN + v * 1.2 || lat > side + 3.4 || !coming) continue;
+      if (gap < -1 || gap > YIELD_WARN + v * this.warnAhead || lat > side + 3.4 || !coming) continue;
       present.add(p.id);
       this.warned = p === backing ? 'car' : 'ped';
       this.lastHazard = this.time;
       if (!this.met.has(p.id)) this.met.set(p.id, 'waiting');
       if (v > 1 && lat < side && gap < 0.4 + v * 0.5 && this.met.get(p.id) !== 'charged') {
         this.met.set(p.id, 'charged');
-        out.events.push({ kind: 'lotyield', message: 'Failed to yield in parking lot' });
+        out.events.push({ ...this.failedYield });
         out.yielded = false;
       }
     }
@@ -686,16 +719,18 @@ export class LotHazards {
 /** The part of Trip that the game asks for, answered by the drills. */
 export class LotTrip {
   constructor(hazards, scenario) {
+    hazards.start?.(scenario);
     this.hazards = hazards;
     this.scenario = scenario;
     this.road = { id: null };
     this.s = 0;
-    const [x, n, dx, dn] = STEPS[0].pose;
+    const [x, n, dx, dn] = hazards.drills.steps[0].pose;
     this.startPose = { x, z: -n, dx, dz: -dn };
   }
 
   get finished() { return this.hazards.done; }
-  get results() { return this.hazards.drills.results; }
+  /** Rows for the scorecard: { name, note, state }. */
+  get results() { return this.hazards.results ?? this.hazards.drills.results; }
   get instruction() { return this.instructionAt(0, 0); }
   instructionAt(dx, dz) { return this.hazards.drills.instruction(dx, -dz); }
   update() {}

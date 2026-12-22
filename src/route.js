@@ -29,8 +29,18 @@ export function buildScenarios(net) {
     id: 'ALL', name: 'Four-state road trip', blurb: 'The whole loop: Mississippi, Alabama, Tennessee, Georgia',
     start: first, end: { road: first.road + route.length, s: first.s - 10 },
   };
-  return [full, ...legs].map((sc) => ({ ...sc, miles: tripLength(net, sc) / 1609.34 }));
+  return [full, ...legs].map((sc) => withMiles(net, sc));
 }
+
+/** The downtown exam ends in the parking space rather than at a line. */
+export function cityScenario(net) {
+  return withMiles(net, {
+    id: 'CITY', state: 'GA', name: 'Downtown Georgia', blurb: 'One-way streets, crosswalks, a school zone and parallel parking',
+    start: { road: 0, s: 14 }, end: { road: net.route.length - 1, s: net.bay.from }, park: net.bay,
+  });
+}
+
+const withMiles = (net, sc) => ({ ...sc, miles: tripLength(net, sc) / 1609.34 });
 
 function tripLength({ route }, { start, end }) {
   let total = end.s - start.s;
@@ -60,6 +70,7 @@ export class Trip {
     this.wrongWay = !this.offRoute && place.dir < 0;
     if (this.offRoute) return;
     this.s = place.s;
+    if (this.scenario.park) return; // CityHazards says when the car is parked
     const { end } = this.scenario;
     if (this.leg > end.road || (this.leg === end.road && this.s >= end.s)) this.finished = true;
   }
@@ -74,10 +85,18 @@ export class Trip {
     if (road.type === 'ramp') return { move: 'merge', text: 'Speed up, signal and merge left', feet: toEnd * FEET };
     const a = road.accel;
     if (a && s < a.end) return { move: 'merge', text: 'Signal and merge left', feet: (a.end - s) * FEET };
+    if (this.scenario.park && this.leg === end.road) {
+      const feet = end.s - s;
+      return { move: 'park', text: 'Parallel park in the marked space', feet: feet > 0 ? feet * FEET : null };
+    }
     if (this.leg === end.road) return { move: 'straight', text: 'Drive to the finish', feet: Math.max(0, end.s - s) * FEET };
     const { node } = road.ends[1];
     const move = turnDirection(headingOf(this.net.sample(road, road.length)), headingOf(this.net.sample(nextRoad, 0)));
     const at = node.control === 'signal' ? 'at the light' : 'at the stop sign';
+    if (nextRoad.name) {
+      const text = move === 'straight' ? `Go straight on ${nextRoad.name}` : `Turn ${move} onto ${nextRoad.name}`;
+      return { move, text, feet: (toEnd - this.net.stopSetback(node)) * FEET };
+    }
     const text = move === 'straight' ? `Go straight ${at}` : `Turn ${move} ${at}`;
     return { move, text, feet: (toEnd - this.net.stopSetback(node)) * FEET };
   }
@@ -96,6 +115,8 @@ export class Trip {
         lane = Math.min(last, Math.max(0, Math.floor(across)));
       }
     }
+    // For another go at the parking space, start behind it.
+    if (this.scenario.park && this.leg === this.scenario.end.road) s = this.scenario.end.s - 24;
     // Never inside a coned-off lane: go back to the flagger.
     const { work } = road;
     if (work && s > work.line - 8 && s < work.end + 4) {

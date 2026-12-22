@@ -4,7 +4,7 @@ import { CAR } from './physics.js';
 export const START_SCORE = 100;
 export const PASS_SCORE = 70;
 
-export const POINTS = { speeding: 2, stop: 15, red: 25, signal: 5, lane: 5, collision: 50, workSpeeding: 4, tailgate: 10, pass: 15, weather: 10, paddle: 25, cone: 5 };
+export const POINTS = { speeding: 2, stop: 15, red: 25, signal: 5, lane: 5, collision: 50, workSpeeding: 4, tailgate: 10, pass: 15, weather: 10, paddle: 25, cone: 5, yield: 20, block: 10, rollRed: 15, signRed: 20, wrongWay: 25, school: 4, curb: 10, bumper: 10, park: 20 };
 const SPEED_TOLERANCE = 5; // mph over the limit before points are lost
 const STOP_ZONE = 12; // m: a full stop counts within this distance of the line
 const LINE_TOLERANCE = 0.4; // m of bumper overhang forgiven
@@ -24,6 +24,9 @@ const LIGHTS_TIME = 5; // s of rain before headlights and wipers must be on
 const WET_MARGIN = 10; // mph under the limit in the rain
 const WET_TIME = 4; // s allowed to slow down to that
 const CONE_REPEAT = 3; // s; a run of cones is one mistake
+const CROSSWALK_NEAR = 1.8; // m from the stop line to the crosswalk
+const WRONG_WAY_TIME = 0.5; // s heading against a one-way street
+const PARK_REPEAT = 3; // s; one bump of the curb or a bumper
 const DEPARTURE_CLEAR = 1; // s back in place before a new departure can start
 
 export class Exam {
@@ -43,11 +46,13 @@ export class Exam {
     this.topSpeed = 0;
     this.distance = 0; // m
     // What the driver was tested on, right or wrong
-    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers'].map((k) => [k, { done: 0, right: 0 }]));
+    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers', 'walkers', 'redTurns', 'schools', 'vans', 'parking'].map((k) => [k, { done: 0, right: 0 }]));
     this.speedingFor = 0;
     this.storm = null;
     this.deer = null;
-    this.lastCone = -Infinity;
+    this.lastCone = this.lastCurb = this.lastBumper = -Infinity;
+    this.school = null;
+    this.van = null;
     this.lastSignal = { left: -Infinity, right: -Infinity };
     this.clearApproach();
   }
@@ -59,6 +64,7 @@ export class Exam {
     this.lane = null;
     this.laneGrace = 0;
     this.flagger = null;
+    this.wrongWay = { time: 0, charged: false };
     this.pass = null; // a log truck being overtaken
     this.following = { close: 0, clear: 0, charged: false };
     this.departure = { over: 0, clear: DEPARTURE_CLEAR, next: DEPARTURE_TIME };
@@ -78,6 +84,12 @@ export class Exam {
     this.deduct('collision', POINTS.collision, `Collision with ${what}`, true);
   }
 
+  /** A gentle touch on a parked car's bumper while parallel parking. */
+  tap() {
+    if (this.time - this.lastBumper > PARK_REPEAT) this.deduct('park', POINTS.bumper, 'Bumped a parked car');
+    this.lastBumper = this.time;
+  }
+
   deduct(kind, points, message, fatal = false) {
     if (this.failed) return;
     this.score = Math.max(0, this.score - points);
@@ -89,7 +101,8 @@ export class Exam {
 
   /**
    * state: { mph, limit, signal: 'left'|'right'|null, place, where, headlights, rain, truck, deer, cone }
-   * The last four come from Hazards.report(): rain and cone are booleans, deer an id while
+   * and, downtown, crosswalk, van and parking from CityHazards.report().
+   * rain, truck, deer and cone come from Hazards.report(): rain and cone are booleans, deer an id while
    * animals are crossing, truck { id, gap, length, between } the nearest log truck ahead or alongside.
    * place comes from RoadNetwork.locate():
    *   { type: 'road', arm, inbound, toStopLine, control, light, leftLight, lane, ... }
@@ -109,6 +122,8 @@ export class Exam {
     this.checkWeather(dt, state);
     this.checkDeer(state);
     this.checkCones(state);
+    this.checkWrongWay(dt, state);
+    this.checkCity(state);
     this.checkDeparture(dt, state);
   }
 
@@ -120,6 +135,10 @@ export class Exam {
     this.speedingFor += dt;
     if (this.speedingFor >= 1) {
       this.speedingFor -= 1;
+      if (place?.school) {
+        this.deduct('school', POINTS.school, `Speeding in a school zone, ${Math.round(mph)} in a ${limit} zone`);
+        return;
+      }
       const work = !!place?.work;
       this.deduct('speeding', work ? POINTS.workSpeeding : POINTS.speeding,
         `Speeding${work ? ' in a work zone' : ''}, ${Math.round(mph)} in a ${limit} zone`);
@@ -131,13 +150,20 @@ export class Exam {
 
     // Leaving the intersection: compare the arm we came in on with the one we left by.
     if (place.type === 'road' && this.crossing && !place.inbound) {
-      const { heading, signalled, red, arrow } = this.crossing;
+      const { heading, signalled, red, arrow, noTurn } = this.crossing;
       const turn = turnDirection(heading, place.heading);
-      // Right on red is legal after a full stop; any other way through is not.
+      // Right on red is legal after a full stop, unless a sign forbids it; any other way through is not.
       const wrongArrow = !red && turn === 'left' && arrow === 'red';
-      if (arrow) this.count('lights', !(red === 'charged' || (red === 'turning' && turn !== 'right') || wrongArrow));
-      if (red === 'turning' && turn !== 'right') this.ranRed();
+      const pending = red === 'turning' || red === 'rolled';
+      const onRed = pending && turn === 'right';
+      if (arrow) this.count('lights', !(red === 'charged' || (pending && !onRed) || wrongArrow));
+      if (pending && !onRed) this.ranRed();
       else if (wrongArrow) this.ranRed('Turned left on a red arrow');
+      if (onRed) {
+        this.count('redTurns', red === 'turning' && !noTurn);
+        if (noTurn) this.deduct('redturn', POINTS.signRed, 'Turned right at a NO TURN ON RED sign');
+        else if (red === 'rolled') this.deduct('redturn', POINTS.rollRed, 'Rolled a right turn on red without stopping');
+      }
       if (turn === 'left' || turn === 'right') this.count('turns', signalled[turn]);
       if ((turn === 'left' || turn === 'right') && !signalled[turn]) {
         this.deduct('signal', POINTS.signal, `Turned ${turn} without signaling`);
@@ -147,6 +173,7 @@ export class Exam {
 
     if (place.type !== 'road' || !place.inbound) {
       if (place.type === 'road') this.approach = null;
+      else this.enterOnRed(place);
       return;
     }
 
@@ -166,7 +193,8 @@ export class Exam {
       if (mph < FULL_STOP) a.stopped = true;
       return;
     }
-    if (!a.ahead) return; // never saw the car behind the line, or already graded
+    if (!a.ahead) { this.waitOverLine(bumper, mph, place); return; }
+    if (!place.control) return;
     a.ahead = false;
 
     this.crossing = {
@@ -174,12 +202,13 @@ export class Exam {
       signalled: { left: this.recentlySignaled('left'), right: this.recentlySignaled('right') },
       arrow: place.leftLight,
       red: null,
+      noTurn: !!place.noTurnOnRed,
+      rightmost: !!place.rightmost,
     };
     if (place.control === 'signal') {
       if (place.light !== 'red') return;
-      const mayTurn = a.stopped && place.rightmost && this.crossing.signalled.right;
-      this.crossing.red = mayTurn ? 'turning' : 'charged';
-      if (!mayTurn) this.ranRed();
+      // Whether this is a right turn or a run light shows once the car is in the intersection.
+      this.crossing.red = a.stopped ? 'turning' : 'rolled';
       return;
     }
     this.count('stops', a.stopped);
@@ -189,6 +218,27 @@ export class Exam {
         : 'Ran the stop sign';
       this.deduct('stop', POINTS.stop, message);
     }
+  }
+
+  /** Past the line but not yet in the intersection. */
+  waitOverLine(bumper, mph, place) {
+    const c = this.crossing;
+    if (!c?.red) return;
+    if (place.light !== 'red') { c.red = null; return; } // waited for the green after all
+    const readyToTurn = c.red === 'turning' && this.recentlySignaled('right') && !c.noTurn;
+    if (mph >= FULL_STOP || bumper > -CROSSWALK_NEAR || c.blocked || readyToTurn) return;
+    c.blocked = true;
+    this.deduct('block', POINTS.block, 'Blocked the crosswalk at a red light');
+  }
+
+  /** In the intersection on red: only a right turn from the right lane can still be legal. */
+  enterOnRed({ dx, dz, heading }) {
+    const c = this.crossing;
+    if (!c?.red || c.red === 'charged') return;
+    const past = heading && dx * c.heading.x + dz * c.heading.z > 3 && heading.x * c.heading.x + heading.z * c.heading.z > 0.7;
+    if (c.rightmost && !past) return;
+    c.red = 'charged';
+    this.ranRed();
   }
 
   ranRed(message = 'Ran a red light') {
@@ -284,8 +334,42 @@ export class Exam {
     this.lastCone = this.time;
   }
 
-  checkDeparture(dt, { mph, place, truck }) {
-    if (mph < 1) return; // standing still is not drifting
+  checkWrongWay(dt, { mph, place }) {
+    const w = this.wrongWay;
+    if (place?.type !== 'road' || !place.wrongWay) { if (place?.type === 'road') Object.assign(w, { time: 0, charged: false }); return; }
+    if (mph > 2) w.time += dt;
+    if (w.time < WRONG_WAY_TIME || w.charged) return;
+    w.charged = true;
+    this.deduct('wrongway', POINTS.wrongWay, 'Wrong way on a ONE WAY street');
+  }
+
+  /** Crosswalks, school zones, delivery vans and the parking test. */
+  checkCity({ place, crosswalk = null, van = null, parking = null }) {
+    if (crosswalk) {
+      this.count('walkers', crosswalk.yielded);
+      if (!crosswalk.yielded) this.deduct('yield', POINTS.yield, 'Failed to yield to a pedestrian');
+    }
+    const cleanSince = (t, kind) => !this.log.some((e) => e.kind === kind && e.time >= t);
+    if (place?.type === 'road' && !!place.school !== (this.school !== null)) {
+      if (this.school !== null) this.count('schools', cleanSince(this.school, 'school'));
+      this.school = place.school ? this.time : null;
+    }
+    if (van !== (this.van?.id ?? null)) {
+      if (this.van) this.count('vans', cleanSince(this.van.since, 'signal'));
+      this.van = van === null ? null : { id: van, since: this.time };
+    }
+    if (parking?.curb) {
+      if (this.time - this.lastCurb > PARK_REPEAT) this.deduct('park', POINTS.curb, 'Hit the curb while parking');
+      this.lastCurb = this.time;
+    }
+    if (parking?.result) {
+      this.count('parking', parking.result === 'parked');
+      if (parking.result === 'failed') this.deduct('park', POINTS.park, 'Not parked after three tries');
+    }
+  }
+
+  checkDeparture(dt, { mph, place, truck, parking }) {
+    if (mph < 1 || parking) return; // standing still is not drifting
     // Overtaking a truck is graded as a pass, not also as a drift.
     if (this.pass && (this.pass.illegal || truck?.gap > -(truck?.length + 2 * CAR.front))) return;
     const d = this.departure;
@@ -333,13 +417,14 @@ export class Exam {
 /** What the driver has strayed over, or null. settling: just out of an intersection. */
 function departureFrom(place, settling) {
   if (!place) return 'Drove off the pavement';
-  if (place.type === 'node') return place.paved === false ? 'Drove off the pavement' : null;
+  if (place.type === 'node') return place.paved === false && place.curb ? 'Drove over the curb' : place.paved === false ? 'Drove off the pavement' : null;
   if (!place.roadway || settling) return null;
   const { left, right, line } = place.roadway;
   const reach = HALF_WIDTH - EDGE_TOLERANCE;
-  if (place.lateral + reach > right) return 'Drifted off the paved shoulder';
+  const off = place.curb ? 'Drove over the curb' : 'Drifted off the paved shoulder';
+  if (place.lateral + reach > right) return off;
   if (place.lateral - reach >= left) return null;
-  if (line === 'edge' || line === 'passing' || line === 'work') return 'Drifted off the paved shoulder';
+  if (line === 'edge' || line === 'curb' || line === 'passing' || line === 'work') return off;
   return line === 'median' ? 'Crossed the median line' : 'Crossed the double yellow line';
 }
 

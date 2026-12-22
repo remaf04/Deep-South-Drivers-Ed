@@ -1,6 +1,6 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 5: log trucks, deer, rainstorms and flagger-controlled work zones, with AI traffic and an exam scorecard, on a connected route through Mississippi, Alabama, Tennessee and Georgia, with a menu to drive all of it or one state. See `SPEC.md` for the full plan.
+Milestone 6: a downtown test with crosswalks, pedestrians, one-way streets, a school zone, delivery vans and parallel parking, plus on-screen controls for phones. It joins the four-state route through Mississippi, Alabama, Tennessee and Georgia, with its log trucks, deer, rainstorms and work zones. See `SPEC.md` for the full plan.
 
 ```
 npm install
@@ -16,10 +16,12 @@ npm run build
 | `src/route.js` | Exam scenarios, trip progress, driving instructions |
 | `src/traffic.js` | AI drivers: following, 4-way turns, lights, merging (no rendering) |
 | `src/hazards.js` | When and where trucks, deer, storms and flaggers appear (no rendering) |
+| `src/city.js` | Downtown street grid, pedestrians, WALK signals, vans and the parking test (no rendering) |
+| `src/downtown.js` | Draws downtown and its pedestrians and vans |
 | `src/effects.js` | Draws rain, deer, flaggers and cones |
 | `src/vehicles.js` | AI car and log truck models and lamps |
 | `src/world.js` | Terrain, pavement, signs, lights, trees and buildings |
 | `src/rules.js` | Exam scoring (pure logic) |
-| `src/ui.js` | HUD, examiner feedback, scenario menu, scorecard |
+| `src/ui.js` | HUD, examiner feedback, scenario menu, scorecard, touch controls |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |
 | `src/car.js`, `src/audio.js` | Car model and lamps; procedural sound |

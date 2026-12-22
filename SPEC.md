@@ -98,3 +98,15 @@
 - **Right Turn on Red & One-Way Rules:** Allow right turns on red after a full 0 mph stop unless a `NO TURN ON RED` sign is posted (`-20 pts`); turning onto a `ONE WAY` street in the wrong direction costs 25 points.
 - **School Zones & Double-Parked Delivery Vans:** Flashing school-zone signs enforce a 20 mph limit with doubled speeding penalties; parked delivery trucks with hazard lights require a signaled pass.
 - **Parallel Parking Test:** Include a marked curbside parking spot between two parked cars to complete the city exam without hitting the curb or adjacent bumpers.
+
+### Milestone 6 decisions
+- Downtown is its own test in a made-up Georgia city (0.8 miles, 14 blocks). It is not part of the four-state drive.
+- Rolling right on red costs 15. Turning at a `NO TURN ON RED` sign costs 20 whether or not the car stopped first. Going straight or left on red is still 25.
+- The crosswalk counts as blocked when the car waits on it at a red light. Edging forward to make a legal, signaled right on red is allowed.
+- Failing to yield means driving onto a crosswalk while someone is in, or about to step into, the car's path.
+- The wrong way on a one-way street costs 25 once each time; the exam goes on and the examiner says to turn around.
+- The school zone is always flashing. Speeding there costs 4 points per second.
+- Passing a van without a signal costs the usual 5.
+- Parking passes after one second at rest with the whole car inside the marked box. A curb touch or a bumper tap under 5 mph costs 10; a harder hit is a collision and ends the exam. Leaving the box uses up a try, and failing three tries costs 20 and ends the test.
+- Nobody follows the student onto the parking block, so there is room to back up.
+- Touch controls appear on touch screens only. `Back to lane` and `Menu` have buttons too, since a phone has no `R` or `Esc` key.

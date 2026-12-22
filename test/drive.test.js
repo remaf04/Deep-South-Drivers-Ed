@@ -104,7 +104,7 @@ test('traffic lights', () => {
   assert.deepEqual(light({ light: 'red', exit: ahead }), ran);
   assert.deepEqual(light({ light: 'red', stop: true, exit: ahead }), ran);
   assert.deepEqual(light({ light: 'red', stop: true, signal: 'right', exit: right }), [], 'right on red after a stop');
-  assert.deepEqual(light({ light: 'red', signal: 'right', exit: right }), ran, 'right on red without stopping');
+  assert.deepEqual(light({ light: 'red', signal: 'right', exit: right }), ['15 Rolled a right turn on red without stopping']);
   assert.deepEqual(light({ light: 'red', stop: true, signal: 'right', exit: ahead }), ran);
   assert.deepEqual(light({ light: 'green', lane: -1, signal: 'left', exit: left }), [], 'green arrow');
   assert.deepEqual(light({ light: 'green', leftLight: 'red', lane: 0, signal: 'left', exit: left }), ['25 Turned left on a red arrow. Critical error']);

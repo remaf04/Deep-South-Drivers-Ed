@@ -6,8 +6,8 @@ import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
 import { LANE, BAY, VERGE, STATES, STATE_NAMES, rolling, stateWeights, smoothstep } from './network.js';
 
-const YELLOW = '#f0b323';
-const WHITE = '#eeeeea';
+export const YELLOW = '#f0b323';
+export const WHITE = '#eeeeea';
 const HAZE = '#cfe0e6';
 export const VIEW_DISTANCE = 950;
 
@@ -21,7 +21,7 @@ const GROUND = {
 
 // ---------------------------------------------------------------- helpers
 
-function canvasTexture(w, h, draw) {
+export function canvasTexture(w, h, draw) {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -33,7 +33,7 @@ function canvasTexture(w, h, draw) {
 }
 
 // Seeded so the scenery is the same on every load.
-function random(seed) {
+export function random(seed) {
   let a = seed;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -43,12 +43,12 @@ function random(seed) {
   };
 }
 
-const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
-const DECAL = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+export const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+export const DECAL = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
 const up = new THREE.Vector3(0, 1, 0);
-const yawTowards = (dx, dz) => Math.atan2(dx, dz); // rotates +z onto (dx, dz)
+export const yawTowards = (dx, dz) => Math.atan2(dx, dz); // rotates +z onto (dx, dz)
 
-function geometry(position, index, attributes = {}) {
+export function geometry(position, index, attributes = {}) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   for (const [name, [data, size]] of Object.entries(attributes)) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
@@ -79,7 +79,7 @@ function ribbon(net, road, { s0, s1, left, right, lift, uv, step = 4 }) {
   return geometry(position, index, { uv: [uvs, 2] });
 }
 
-function addMesh(scene, g, material) {
+export function addMesh(scene, g, material) {
   const mesh = new THREE.Mesh(g, material);
   mesh.receiveShadow = true;
   scene.add(mesh);
@@ -87,7 +87,7 @@ function addMesh(scene, g, material) {
 }
 
 /** Every direction of travel that ends at an intersection. */
-function approaches(net) {
+export function approaches(net) {
   return net.roads.flatMap((road) => [1, -1].flatMap((dir) => {
     const end = road.ends[dir > 0 ? 1 : 0];
     return end && !(road.oneWay && dir < 0) ? [{ road, dir, node: end.node, arm: end.arm }] : [];
@@ -266,7 +266,7 @@ const wet = { value: 0 };
 const wetSky = { value: new THREE.Color('#8f9ba3') };
 
 /** Wet asphalt: darker, with sky glare that builds at low angles and breaks up into puddles. */
-function wettable(material) {
+export function wettable(material) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { wet, wetSky });
     shader.vertexShader = shader.vertexShader
@@ -510,14 +510,14 @@ function buildDecals(scene, net) {
 
 const SIGN_FONT = '"Highway Gothic", "Overpass", "Arial Narrow", Arial, Helvetica, sans-serif';
 
-function signText(ctx, text, x, y, size, maxWidth) {
+export function signText(ctx, text, x, y, size, maxWidth) {
   ctx.font = `700 ${size}px ${SIGN_FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y, maxWidth);
 }
 
-function polygon(ctx, cx, cy, r, sides, turn) {
+export function polygon(ctx, cx, cy, r, sides, turn) {
   ctx.beginPath();
   for (let i = 0; i < sides; i++) {
     const a = turn + (i / sides) * Math.PI * 2;
@@ -526,7 +526,7 @@ function polygon(ctx, cx, cy, r, sides, turn) {
   ctx.closePath();
 }
 
-function plate(ctx, w, h, fill, line, radius = 0.06) {
+export function plate(ctx, w, h, fill, line, radius = 0.06) {
   const r = Math.min(w, h) * radius;
   const inset = Math.min(w, h) * 0.035;
   ctx.fillStyle = fill;
@@ -629,7 +629,7 @@ const SIGNS = {
 };
 
 const ORANGE = '#ff7a14';
-const words = (lines, fill, size = 0.15) => ({
+export const words = (lines, fill, size = 0.15) => ({
   w: 1.25, h: 1.25, y: 2.5, outline: 4,
   draw: diamond((ctx, w, c) => lines.forEach((t, i) => signText(ctx, t, c, w * (0.51 + (i - (lines.length - 1) / 2) * size * 1.08), w * size, w * (i % 2 || lines.length === 1 ? 0.8 : 0.56))), fill),
 });
@@ -640,7 +640,7 @@ const notice = (lines) => ({
     lines.forEach((t, i) => signText(ctx, t, w / 2, (h * (i + 1)) / (lines.length + 1), h * 0.2, w * 0.8));
   },
 });
-const plaque = (text, fill, ink = '#111') => ({ w: 1.1, h: 0.36, y: 1.4, draw(ctx, w, h) { plate(ctx, w, h, fill, ink); signText(ctx, text, w / 2, h * 0.54, h * 0.44, w * 0.86); } });
+export const plaque = (text, fill, ink = '#111') => ({ w: 1.1, h: 0.36, y: 1.4, draw(ctx, w, h) { plate(ctx, w, h, fill, ink); signText(ctx, text, w / 2, h * 0.54, h * 0.44, w * 0.86); } });
 
 /** A leaping deer, drawn as a few strokes. */
 function leapingDeer(ctx, w, c) {
@@ -686,7 +686,7 @@ const HAZARD_SIGNS = {
   noPass: notice(['DO', 'NOT', 'PASS']),
 };
 
-function limitSign(mph) {
+export function limitSign(mph) {
   return {
     w: 0.9, h: 1.12, y: 2.4,
     draw(ctx, w, h) {
@@ -784,9 +784,10 @@ const guideSign = (lines) => ({
     lines.forEach((t, i) => signText(ctx, t, w / 2, (h * (i + 1)) / (lines.length + 1), h * (lines.length > 1 ? 0.27 : 0.45), w * 0.88));
   },
 });
-const ROAD_CLOSED = { w: 3, h: 0.9, y: 1.1, draw(ctx, w, h) { plate(ctx, w, h, '#fff', '#111'); signText(ctx, 'ROAD CLOSED', w / 2, h * 0.53, h * 0.42, w * 0.86); } };
+export const ROAD_CLOSED = { w: 3, h: 0.9, y: 1.1, draw(ctx, w, h) { plate(ctx, w, h, '#fff', '#111'); signText(ctx, 'ROAD CLOSED', w / 2, h * 0.53, h * 0.42, w * 0.86); } };
 
-function buildSigns(scene, net, solids) {
+/** Stands signs beside roads. Call finish() once, when all are up. */
+export function signKit(scene, net, solids) {
   const cache = new Map();
   const back = lambert('#9aa0a3', { side: THREE.BackSide });
   const post = lambert('#7d8488');
@@ -833,7 +834,12 @@ function buildSigns(scene, net, solids) {
     const lat = dir > 0 ? net.pavedRight(road, s) + extra : -road.paved - extra;
     return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, dx: p.dx * dir, dz: p.dz * dir };
   };
+  const finish = () => { addMesh(scene, mergeGeometries(posts), post).castShadow = true; };
+  return { add, beside, finish };
+}
 
+function buildSigns(scene, net, solids) {
+  const { add, beside, finish } = signKit(scene, net, solids);
   const limits = new Map();
   const limit = (mph, make = limitSign) => {
     const key = `${make.name}${mph}`;
@@ -914,8 +920,7 @@ function buildSigns(scene, net, solids) {
     add([welcomeSign(state)], beside(road, s, 1, 4.6));
     if (!road.oneWay) add([welcomeSign(from)], beside(road, s, -1, 4.6));
   });
-  const poles = addMesh(scene, mergeGeometries(posts), post);
-  poles.castShadow = true;
+  finish();
 }
 
 // ---------------------------------------------------------------- traffic lights
@@ -983,7 +988,7 @@ function buildSignals(scene, net, solids) {
 
 // ---------------------------------------------------------------- vegetation
 
-function tinted(g, color) {
+export function tinted(g, color) {
   const c = new THREE.Color(color);
   const flat = g.index ? g.toNonIndexed() : g;
   const { count } = flat.attributes.position;
@@ -997,7 +1002,7 @@ function tinted(g, color) {
 const blob = (r, x, y, z, squash, color) => tinted(new THREE.IcosahedronGeometry(r, r > 2.4 ? 1 : 0).scale(1, squash, 1).translate(x, y, z), color);
 const trunk = (bottom, top, h, color) => tinted(new THREE.CylinderGeometry(top, bottom, h + 1, 5, 1, true).translate(0, h / 2 - 0.5, 0), color);
 
-const TREES = {
+export const TREES = {
   // Loblolly: a tall bare trunk with a rounded crown up high
   pine: () => mergeGeometries([trunk(0.32, 0.18, 14, '#7a5440'), blob(2.6, 0.3, 14.2, 0, 1.0, '#3d6a33'), blob(2.1, -1.0, 11.8, 0.6, 0.7, '#35602d'), blob(1.7, 1.1, 10.4, -0.5, 0.65, '#2f5729')]),
   oak: () => mergeGeometries([trunk(0.42, 0.28, 4.5, '#5f4a38'), blob(3.4, 0, 6.8, 0, 0.8, '#4d7a34'), blob(2.3, 2.1, 5.6, 0.7, 0.75, '#456f2f'), blob(2.2, -1.8, 6.0, -1.0, 0.8, '#568440')]),
@@ -1295,6 +1300,7 @@ function buildClouds(scene) {
   const material = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(VIEW_DISTANCE - 25, 32, 16), material);
   dome.renderOrder = -3;
+  dome.userData.moves = true;
   dome.frustumCulled = false;
   scene.add(dome);
   return dome;
@@ -1332,8 +1338,8 @@ function buildMountains(scene) {
   };
 }
 
-/** Build all scenery; update(carPosition) each frame moves the sun and refreshes the lights. */
-export function buildWorld(scene, net) {
+/** Sky, haze, storm clouds and sun. Returns update(position, { cloud, wet }). */
+export function buildSky(scene) {
   scene.background = canvasTexture(16, 512, (ctx, w, h) => {
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, '#2f7dbd');
@@ -1344,7 +1350,43 @@ export function buildWorld(scene, net) {
   });
   scene.background.mapping = THREE.EquirectangularReflectionMapping;
   scene.fog = new THREE.Fog(HAZE, 180, VIEW_DISTANCE - 40);
+  const clouds = buildClouds(scene);
+  const skylight = new THREE.HemisphereLight('#d8ecff', '#7d8a55', CLEAR.sky);
+  scene.add(skylight);
+  const sun = new THREE.DirectionalLight('#fff1d6', 2.6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 240 });
+  sun.shadow.normalBias = 0.05;
+  scene.add(sun, sun.target);
 
+  return (position, { cloud, wet: soaked }) => {
+    const mix = (key) => CLEAR[key] + (STORM[key] - CLEAR[key]) * cloud;
+    scene.fog.color.copy(CLEAR.fog).lerp(STORM.fog, cloud);
+    scene.fog.near = mix('near');
+    scene.fog.far = mix('far');
+    sun.intensity = mix('sun');
+    skylight.intensity = mix('sky');
+    clouds.visible = cloud > 0;
+    clouds.material.opacity = cloud;
+    clouds.position.copy(position);
+    wet.value = soaked;
+    sun.position.set(position.x - 60, position.y + 85, position.z + 45);
+    sun.target.position.copy(position);
+  };
+}
+
+/** Scenery never moves, so skip recomputing thousands of matrices per frame. */
+export function freeze(scene) {
+  scene.updateMatrixWorld(true);
+  for (const child of scene.children) {
+    if (!child.isLight && !child.isGroup && child.type !== 'Object3D' && !child.userData.moves) child.matrixAutoUpdate = false;
+  }
+}
+
+/** Build all scenery; update(carPosition, weather) each frame moves the sun and refreshes the lights. */
+export function buildWorld(scene, net) {
+  const updateSky = buildSky(scene);
   const ground = lambert('#ffffff', { vertexColors: true, map: groundTexture() });
   buildTerrain(scene, net, ground);
   buildVerges(scene, net, ground);
@@ -1360,38 +1402,15 @@ export function buildWorld(scene, net) {
   buildWorkSites(scene, net, solids);
   const moveMountains = buildMountains(scene);
 
-  const clouds = buildClouds(scene);
-  const skylight = new THREE.HemisphereLight('#d8ecff', '#7d8a55', CLEAR.sky);
-  scene.add(skylight);
-  const sun = new THREE.DirectionalLight('#fff1d6', 2.6);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 240 });
-  sun.shadow.normalBias = 0.05;
-  scene.add(sun, sun.target);
-
-  // Scenery never moves, so skip recomputing thousands of matrices per frame.
-  scene.updateMatrixWorld(true);
-  for (const child of scene.children) if (child !== sun && child !== sun.target && child !== clouds && !child.isGroup) child.matrixAutoUpdate = false;
+  freeze(scene);
 
   return {
     solids,
     /** weather: { cloud, wet }, both 0..1. */
-    update(position, { cloud, wet: soaked }) {
-      const mix = (key) => CLEAR[key] + (STORM[key] - CLEAR[key]) * cloud;
-      scene.fog.color.copy(CLEAR.fog).lerp(STORM.fog, cloud);
-      scene.fog.near = mix('near');
-      scene.fog.far = mix('far');
-      sun.intensity = mix('sun');
-      skylight.intensity = mix('sky');
-      clouds.visible = cloud > 0;
-      clouds.material.opacity = cloud;
-      clouds.position.copy(position);
-      wet.value = soaked;
-      sun.position.set(position.x - 60, position.y + 85, position.z + 45);
-      sun.target.position.copy(position);
+    update(position, weather) {
+      updateSky(position, weather);
       refreshSignals();
-      moveMountains(position, cloud);
+      moveMountains(position, weather.cloud);
     },
   };
 }

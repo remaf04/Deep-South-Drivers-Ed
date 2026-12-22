@@ -18,6 +18,9 @@ const PROFILES = {
   suburban: { lanes: 2, med: 2, shoulder: 0.8, bays: true }, // centre strip holds left-turn bays
   interstate: { lanes: 2, med: 3, shoulder: 2.6 },
   ramp: { lanes: 1, med: -LANE / 2, shoulder: 1.1, oneWay: true },
+  // City streets: the shoulder is a parking lane that ends at a curb
+  street: { lanes: 1, med: 0, shoulder: 2.5, curb: true },
+  oneway: { lanes: 2, med: -LANE, shoulder: 2.5, curb: true, oneWay: true },
 };
 export const BAY = 85; // length of a left-turn bay
 
@@ -63,7 +66,7 @@ const PASSING = [['us82', 1640, 2200], ['county-12', 200, 575]];
  */
 const WORK = [['pine-rd', 290], ['red-clay-rd', 250], ['interstate', 1500], ['us82', 430]];
 
-export const ROUTE_IDS = ROUTE.map((r) => r.id);
+const COUNTRY = { nodes: NODES, half: HALF, route: ROUTE };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -152,14 +155,29 @@ function sampleCurve(v) {
 }
 
 export class RoadNetwork {
-  constructor() {
-    this.nodes = Object.entries(NODES).map(([id, { at: [x, n], control }]) => ({
-      id, x, z: -n, control, half: HALF[control], h: naturalHeight(x, -n), arms: {},
+  /** map: { nodes, half, route, others, level }. A map with a level is flat (see city.js). */
+  constructor(map = COUNTRY) {
+    this.map = map;
+    this.nodes = Object.entries(map.nodes).map(([id, { at: [x, n], control }]) => ({
+      id, x, z: -n, control, half: map.half[control], h: map.level ?? naturalHeight(x, -n), arms: {},
     }));
     this.node = Object.fromEntries(this.nodes.map((n) => [n.id, n]));
     this.roads = [];
     this.road = {};
-    for (const def of ROUTE) this.addRoad(def);
+    this.workZones = [];
+    for (const def of [...map.route, ...(map.others ?? [])]) this.addRoad(def);
+    this.route = map.route.map(({ id }) => this.road[id]);
+    if (map === COUNTRY) this.finishCountry();
+
+    this.gradeRoads();
+    this.buildIndex();
+    this.buildTerrain();
+    this.lights = new TrafficLights(this);
+    this.borders = this.findBorders();
+  }
+
+  /** Side streets, the acceleration lane, passing zones and construction. */
+  finishCountry() {
     // Arms the route does not use become short side streets that end at a barricade.
     for (const node of this.nodes) {
       const suburban = Object.values(node.arms).filter((a) => a.road.type === 'suburban').length > 0
@@ -172,7 +190,6 @@ export class RoadNetwork {
         });
       }
     }
-    this.route = ROUTE_IDS.map((id) => this.road[id]);
 
     // The acceleration lane starts where the ramp touches the interstate.
     const ramp = this.road['on-ramp'];
@@ -195,15 +212,9 @@ export class RoadNetwork {
         go: 1, // direction whose paddle shows SLOW; 0 while the lane clears
       });
     });
-
-    this.gradeRoads();
-    this.buildIndex();
-    this.buildTerrain();
-    this.lights = new TrafficLights(this);
-    this.borders = this.findBorders();
   }
 
-  addRoad({ id, type, from, to, start, end, via, limits, stub = false }) {
+  addRoad({ id, type, from, to, start, end, via = [], limits, stub = false, ...extra }) {
     const ends = [from, to].map((ref) => {
       if (!ref) return null;
       const [nodeId, arm] = ref.split('.');
@@ -216,7 +227,7 @@ export class RoadNetwork {
       ...via.map(([e, n, r]) => ({ x: e, z: -n, r })),
       ends[1] ? edge(ends[1]) : free(end),
     ];
-    const road = { id, type, stub, ends, limits, ...PROFILES[type], ...sampleCurve(vertices) };
+    const road = { id, type, stub, ends, limits, ...PROFILES[type], ...sampleCurve(vertices), ...extra };
     road.paved = road.med + road.lanes * LANE + road.shoulder; // centreline to pavement edge
     ends.forEach((e, i) => { if (e) e.node.arms[e.arm] = { road, end: i }; });
     this.roads.push(road);
@@ -439,7 +450,7 @@ export class RoadNetwork {
    */
   roadway(road, s, dir) {
     const right = dir > 0 ? this.pavedRight(road, s) : road.paved;
-    if (road.oneWay) return { left: -road.paved, right, line: 'edge' };
+    if (road.oneWay) return { left: -road.paved, right, line: road.curb ? 'curb' : 'edge' };
     const { passing, work } = road;
     if (passing && s > passing.from && s < passing.to) return { left: -road.paved, right, line: 'passing' };
     if (work && !work.divided && dir > 0 && s > work.line - 3 && s < work.end + 6) return { left: -road.paved, right, line: 'work' };
@@ -476,7 +487,7 @@ export class RoadNetwork {
   /** Where a car is, in the terms the examiner needs. fwd is its unit heading. */
   locate(x, z, fwd) {
     for (const node of this.nodes) {
-      if (Math.abs(x - node.x) < node.half && Math.abs(z - node.z) < node.half) return { type: 'node', node: node.id, paved: this.pavedNode(node, x, z) };
+      if (Math.abs(x - node.x) < node.half && Math.abs(z - node.z) < node.half) return { type: 'node', node: node.id, paved: this.pavedNode(node, x, z), dx: x - node.x, dz: z - node.z, heading: fwd };
     }
     let best = null;
     let bestScore = 7; // m from the nearest lane centre
@@ -493,7 +504,9 @@ export class RoadNetwork {
     const toEnd = dir > 0 ? road.length - s : s;
     const end = road.ends[dir > 0 ? 1 : 0];
     const lane = this.laneAt(road, s, lat, dir);
-    const { work } = road;
+    const { work, school } = road;
+    const wrongWay = !!road.oneWay && dir < 0;
+    const control = wrongWay ? null : end?.node.control ?? null;
     const line = work && (dir > 0 ? work.line : work.back);
     return {
       type: 'road',
@@ -510,10 +523,14 @@ export class RoadNetwork {
       flagger: line ? { id: work.id, toLine: (line - s) * dir, paddle: work.go === dir ? 'slow' : 'stop' } : null,
       inbound: !!end && toEnd < road.length / 2, // heading towards the intersection ahead
       arm: `${road.id}:${dir > 0 ? 'end' : 'start'}`,
-      control: end?.node.control ?? null,
+      control,
+      wrongWay, // against the arrows of a one-way street
+      curb: !!road.curb,
+      school: !!school && s > school.from && s < school.to,
+      noTurnOnRed: dir > 0 && !!road.noTurnOnRed,
       toStopLine: end ? toEnd - this.stopSetback(end.node) : Infinity,
-      light: end?.node.control === 'signal' ? this.lights.color(end.node, end.arm, lane === -1 ? 'left' : 'through') : null,
-      leftLight: end?.node.control === 'signal' ? this.lights.color(end.node, end.arm, 'left') : null,
+      light: control === 'signal' ? this.lights.color(end.node, end.arm, lane === -1 ? 'left' : 'through') : null,
+      leftLight: control === 'signal' ? this.lights.color(end.node, end.arm, 'left') : null,
     };
   }
 
@@ -536,6 +553,7 @@ export class RoadNetwork {
 
 const TIMES = { left: { green: 8, yellow: 3 }, through: { green: 14, yellow: 4 } };
 const ALL_RED = 1.5;
+const WALK = 4; // s of WALK; the rest of the green flashes DON'T WALK
 const PHASES = [['NS', 'left'], ['NS', 'through'], ['EW', 'left'], ['EW', 'through']];
 
 /** Multi-phase signals. Protected left arrows are skipped when nobody waits in the bay. */
@@ -567,6 +585,14 @@ export class TrafficLights {
       while (PHASES[st.phase][1] === 'left'
         && !calls.some((c) => c.node === node && TrafficLights.axis(c.arm) === PHASES[st.phase][0]));
     }
+  }
+
+  /** Sign for people walking across an arm, who go along with the traffic beside them. */
+  walk(node, arm) {
+    const { phase, time } = this.state.get(node);
+    const [axis, active] = PHASES[phase];
+    if (active !== 'through' || axis === TrafficLights.axis(arm)) return 'stop';
+    return time < WALK ? 'walk' : time < TIMES.through.green ? 'clear' : 'stop';
   }
 
   color(node, arm, move) {

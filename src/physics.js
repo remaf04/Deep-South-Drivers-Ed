@@ -119,6 +119,8 @@ export class Vehicle {
   /** Scenery the car can hit: [{ x, z, hx, hz, yaw, height, what }], hx and hz half-sizes. */
   setSolids(list) {
     this.solids.clear();
+    for (const body of this.solidBodies.values()) this.world.removeBody(body);
+    this.solidBodies.clear();
     for (const solid of list) {
       const key = `${Math.floor(solid.x / SOLID_CELL)},${Math.floor(solid.z / SOLID_CELL)}`;
       if (!this.solids.has(key)) this.solids.set(key, []);

@@ -8,7 +8,9 @@
   color: var(--white);
 }
 * { box-sizing: border-box; margin: 0; }
-body { overflow: hidden; background: #cfe0e6; }
+body { overflow: hidden; overscroll-behavior: none; background: #cfe0e6; }
+/* No scrolling, zooming or text selection while driving */
+body.driving, body.driving * { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
@@ -111,11 +113,33 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card button { margin: 0; background: var(--green); color: var(--white); }
 #card button:hover { background: #0e7049; }
 
+/* Touch controls: only while driving, only on touch screens */
+#touch { display: none; --edge-x: max(14px, env(safe-area-inset-left), env(safe-area-inset-right)); --edge-y: max(16px, env(safe-area-inset-bottom)); }
+.touch.driving #touch { display: block; }
+.keys { position: absolute; display: grid; gap: 8px; pointer-events: auto; }
+.keys button { min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; height: 46px; border-radius: 12px; background: #14181a80; color: var(--white); box-shadow: inset 0 0 0 2px #ffffff80; -webkit-tap-highlight-color: transparent; }
+.keys button:hover { background: #14181a80; }
+.keys svg { width: 28px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.keys .solid { fill: currentColor; }
+.keys [data-hold] { height: 84px; border-radius: 18px; font-size: 19px; }
+.keys [data-hold] svg { width: 44px; stroke-width: 5; }
+.keys button.down { background: #ffffffc0; color: var(--ink); }
+.keys button.lit { background: #3dfc7ad0; color: var(--ink); }
+.keys button[aria-pressed="true"] { background: #1c5fa8d0; }
+#touch-left { left: var(--edge-x); bottom: var(--edge-y); grid-template-columns: 78px 78px; }
+#touch-right { right: var(--edge-x); bottom: var(--edge-y); grid-template-columns: 78px 78px; align-items: end; }
+#touch-right [data-hold="gas"] { height: 104px; }
+#touch-aux { right: var(--edge-x); bottom: calc(var(--edge-y) + 112px); grid-template-columns: repeat(4, 46px); }
+.touch #cluster .arrow, .touch #lights { display: none; }
+.touch #controls { display: none; }
+.touch #cluster { gap: 8px; bottom: var(--edge, 16px); }
+
 @media (max-width: 760px) {
   #card-stats { grid-template-columns: 1fr 1fr; gap: 8px; }
   #card li { grid-template-columns: minmax(0, 1fr) auto; }
   #card-skills span { grid-row: 2; grid-column: 1; }
-  #card footer { grid-template-columns: 1fr; }
+  #card footer { grid-template-columns: 1fr 1fr; gap: 8px; }
+  #card footer button { font-size: 16px; }
   #menu > div { grid-template-columns: minmax(0, 1fr); }
   #map { max-height: 26vh; }
     #speed { width: 118px; }
@@ -140,4 +164,48 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   #card h2 { padding-top: 8px; }
   #card-log { max-height: 92px; }
   #card footer { padding: 12px 28px 16px; }
+}
+
+/* Phones: smaller panels, and the speed sits clear of the thumbs */
+@media (max-width: 760px), (max-height: 500px) {
+  .touch #side { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: 176px; gap: 6px; }
+  .touch #feedback { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: min(250px, calc(100vw - 206px)); }
+  .touch .panel { padding: 8px 12px; }
+  .touch #exam p { font-size: 16px; }
+  .touch #exam b { font-size: 22px; }
+  .touch #meter { height: 6px; margin: 4px 0 0; }
+  .touch #exam small { display: none; }
+  .touch #nav svg { width: 26px; }
+  .touch #nav { gap: 8px; }
+  .touch #nav p { font-size: 14px; }
+  .touch #nav b { font-size: 16px; }
+  .touch #advice { font-size: 14px; padding: 7px 10px; }
+  .touch #toasts li { padding: 7px 10px; font-size: 14px; line-height: 1.3; }
+  .touch #toasts li:nth-child(n + 4) { display: none; }
+  .touch #speed { width: 92px; }
+  .touch #speed b { font-size: 36px; }
+  .touch #limit { width: 58px; padding: 7px 4px 5px; }
+  .touch #limit b { font-size: 28px; }
+  .touch #limit span { font-size: 11px; }
+  .touch .overlay { padding: 10px; }
+  .touch .overlay > div { border-radius: 14px; }
+  .touch #menu > div { padding: 20px; }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  .touch #cluster { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 172px); }
+  #touch-left, #touch-right { grid-template-columns: 74px 74px; }
+  #touch-aux { grid-template-columns: repeat(4, 44px); gap: 4px; }
+}
+@media (orientation: portrait) and (max-height: 720px) { /* short phones: keep the speed off the car */
+  .touch.driving #cluster { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); bottom: auto; left: auto; transform: none; margin: 0; }
+  .touch.driving #feedback { top: calc(max(10px, env(safe-area-inset-top)) + 82px); }
+}
+@media (orientation: portrait) and (max-width: 385px) { #touch-left, #touch-right { grid-template-columns: 64px 64px; } }
+@media (orientation: portrait) and (max-width: 350px) {
+  #touch-aux { bottom: calc(var(--edge-y) + 146px); }
+  .touch #cluster { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 204px); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .touch #menu > div { grid-template-columns: minmax(0, 2fr) minmax(0, 5fr); gap: 10px 20px; }
+  .touch #menu h1 { font-size: 24px; margin: 0; }
 }

@@ -13,7 +13,7 @@ const SHAPES = {
   pickup: { hood: 1.08, deck: 1.05, cabin: [[-0.75, 1.03], [-0.65, 1.72], [0.6, 1.72], [1.25, 1.06]] },
 };
 
-function paint(g, color) {
+export function paint(g, color) {
   const flat = g.index ? g.toNonIndexed() : g;
   const c = new THREE.Color(color);
   const { count } = flat.attributes.position;
@@ -23,11 +23,11 @@ function paint(g, color) {
   flat.deleteAttribute('uv');
   return flat;
 }
-const box = (w, h, d, x, y, z, color) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
+export const box = (w, h, d, x, y, z, color) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
 const slab = (points, width, color) => paint(new THREE.ExtrudeGeometry(
   new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth: width, bevelEnabled: false }).translate(0, 0, -width / 2), color);
 
-function buildModel({ kind, length, width }) {
+export function buildModel({ kind, length, width }) {
   const { hood, deck, cabin } = SHAPES[kind];
   const L = length / 2;
   const axle = L - 0.85;

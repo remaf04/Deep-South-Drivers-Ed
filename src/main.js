@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { Vehicle, TurnSignals, STEP } from './physics.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
-import { buildScenarios, Trip } from './route.js';
+import { CityNetwork, CityHazards } from './city.js';
+import { buildDowntown, DowntownEffects } from './downtown.js';
+import { buildScenarios, cityScenario, Trip } from './route.js';
 import { buildWorld, VIEW_DISTANCE } from './world.js';
 import { Exam } from './rules.js';
 import { UI } from './ui.js';
@@ -14,30 +16,45 @@ import { CarModel } from './car.js';
 import { Sound } from './audio.js';
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const phone = matchMedia('(pointer: coarse)').matches;
+renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); // phones: fewer pixels, steadier frame rate
 renderer.shadowMap.enabled = true;
 
-const scene = new THREE.Scene();
-const net = new RoadNetwork();
-const world = buildWorld(scene, net);
+/** The two places to drive: the four-state route and downtown, each with its own scene. */
+function buildLevel(net, build, HazardsType, EffectsType) {
+  const scene = new THREE.Scene();
+  const world = build(scene, net);
+  const traffic = new Traffic(net);
+  const hazards = new HazardsType(net, traffic);
+  return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons) };
+}
+const country = buildLevel(new RoadNetwork(), buildWorld, Hazards, Effects);
+const cityNet = new CityNetwork();
+let downtown = null; // built the first time it is picked
+let { net, scene, world, traffic, trafficView, hazards, effects } = country;
 
 const car = new Vehicle(net.height);
-const traffic = new Traffic(net);
-const trafficView = new TrafficView(scene);
-const hazards = new Hazards(net, traffic);
-const effects = new Effects(scene, net, hazards);
-car.setSolids(world.solids);
 car.onCollision = ({ what, id }) => {
   if (!running || crash !== null) return;
+  if (what === 'a parked car' && hazards.parking && car.mph < TAP_SPEED) { exam.tap(); return; }
   const other = traffic.cars.find((c) => c.id === id);
   if (other) other.crashed = true;
-  if (what === 'a deer' && hazards.crossing) hazards.crossing.struck = true;
+  hazards.strike(id);
   crash = CRASH_TIME;
   sound.crash();
   exam.collision(what);
 };
 const model = new CarModel();
-scene.add(model.root, model.beam, model.beam.target);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.15, VIEW_DISTANCE);
+
+function enter(level) {
+  ({ net, scene, world, traffic, trafficView, hazards, effects } = level);
+  scene.add(model.root, model.beam, model.beam.target, camera);
+  car.height = net.height;
+  car.setSolids(world.solids);
+  car.syncTraffic([]);
+}
+enter(country);
 
 const sound = new Sound();
 const signals = new TurnSignals((tick) => sound.relay(tick));
@@ -49,11 +66,13 @@ const exam = new Exam((event) => {
   }
 }, (side, place) => {
   // Keep the blinker on for a turn bay or a turn that is coming up.
-  if (place.lane !== -1 && place.toStopLine > 120) signals.laneChanged(side);
+  const turning = place.toStopLine <= 120 && trip.instruction.move === side;
+  if (place.lane !== -1 && !turning) signals.laneChanged(side);
 });
-const scenarios = buildScenarios(net);
-const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onLights: toggleLights });
+const scenarios = [...buildScenarios(country.net), cityScenario(cityNet)];
+const ui = new UI({ net, scenarios, onStart: startExam, onMenu: openMenu, onCommand: command, onHold: (name, down) => (down ? touch.add(name) : touch.delete(name)) });
 let running = false;
+const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
 const CRASH_TIME = 1.6; // s of aftermath before the scorecard
 let crash = null;
 let trip = null;
@@ -72,7 +91,7 @@ function placeCar(pose) {
   exam.clearApproach();
   chaseYaw = null;
   traffic.clearAround(pose.x, pose.z); // never drop the student onto another car
-  car.syncTraffic([...traffic.cars, ...hazards.deer]);
+  car.syncTraffic([...traffic.cars, ...hazards.movers]);
 }
 
 function finish() {
@@ -82,6 +101,8 @@ function finish() {
 
 function startExam(scenario) {
   sound.start();
+  if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
+  else enter(country);
   exam.restart();
   trip = new Trip(net, scenario);
   crash = null;
@@ -103,6 +124,8 @@ function openMenu() {
 // ---------------------------------------------------------------- input
 
 const keys = new Set();
+const touch = new Set(); // on-screen pedals and steering: 'gas', 'brake', 'steer-left', 'steer-right'
+const pressed = (name, ...codes) => (touch.has(name) || held(...codes) ? 1 : 0);
 const held = (...codes) => (codes.some((c) => keys.has(c)) ? 1 : 0);
 const DRIVING_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
@@ -115,14 +138,20 @@ addEventListener('keydown', (e) => {
   }
   if (e.repeat) return;
   if (e.code === 'KeyM') sound.setMuted(!sound.muted);
-  if (!running || crash !== null) return;
-  if (e.code === 'KeyQ') signals.toggle('left');
-  if (e.code === 'KeyE') signals.toggle('right');
-  if (e.code === 'KeyH') toggleLights();
-  if (e.code === 'KeyC') setCockpit(!cockpit);
-  if (e.code === 'KeyR') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
-  if (e.code === 'Escape') openMenu();
+  command(COMMAND_KEYS[e.code]);
 });
+
+const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyC: 'camera', KeyR: 'reset', Escape: 'menu' };
+
+/** One-shot controls, from a key or an on-screen button. */
+function command(name) {
+  if (!running || crash !== null) return;
+  if (name === 'left' || name === 'right') signals.toggle(name);
+  if (name === 'lights') toggleLights();
+  if (name === 'camera') setCockpit(!cockpit);
+  if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
+  if (name === 'menu') openMenu();
+}
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
@@ -131,9 +160,9 @@ addEventListener('blur', () => keys.clear());
 let advice = null;
 
 function simulate() {
-  const steer = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft');
+  const steer = pressed('steer-right', 'KeyD', 'ArrowRight') - pressed('steer-left', 'KeyA', 'ArrowLeft');
   const wrecked = crash !== null;
-  car.step(wrecked ? { gas: 0, brake: 1, steer: 0 } : { gas: held('KeyW', 'ArrowUp'), brake: held('KeyS', 'ArrowDown'), steer });
+  car.step(wrecked ? { gas: 0, brake: 1, steer: 0 } : { gas: pressed('gas', 'KeyW', 'ArrowUp'), brake: pressed('brake', 'KeyS', 'ArrowDown'), steer });
   const f = car.forward;
   const place = net.locate(car.body.position.x, car.body.position.z, f);
   limit = place?.limit ?? limit; // the last posted limit holds through intersections
@@ -143,7 +172,7 @@ function simulate() {
   hazards.update(STEP, player);
   car.setGrip(hazards.grip);
   traffic.update(STEP, player);
-  car.syncTraffic([...traffic.cars, ...hazards.deer]);
+  car.syncTraffic([...traffic.cars, ...hazards.movers]);
   if (wrecked) {
     crash -= STEP;
     if (crash <= 0) finish();
@@ -162,15 +191,14 @@ function simulate() {
   });
   advice = hazards.advice(place, limit, car.mph);
   signals.update(STEP, Math.atan2(f.z, f.x), steer);
-  if (trip.finished && running && crash === null) finish();
+  if ((trip.finished || hazards.done) && running && crash === null) finish();
 }
 
 // ---------------------------------------------------------------- cameras
 
-const camera = new THREE.PerspectiveCamera(60, 1, 0.15, VIEW_DISTANCE);
-scene.add(camera);
 let cockpit = false;
 let chaseYaw = null;
+let parkView = 0;
 
 // Rearview mirror: a rear-facing camera drawn to a texture, shown flipped.
 const mirrorTarget = new THREE.WebGLRenderTarget(768, 192, { samples: 4, type: THREE.HalfFloatType });
@@ -196,6 +224,9 @@ setCockpit(false);
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
+  // A phone held upright needs a taller view to keep both lanes in sight.
+  const sides = THREE.MathUtils.degToRad(25);
+  camera.fov = Math.min(82, Math.max(60, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(sides) / camera.aspect))));
   camera.updateProjectionMatrix();
   // Pin the mirror to the top centre of the screen at any window shape.
   const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.6;
@@ -231,11 +262,14 @@ function updateCamera(dt) {
   const x = Math.cos(chaseYaw);
   const z = Math.sin(chaseYaw);
   camera.up.set(0, 1, 0);
+  // Rise for the parking test so the space and both bumpers are in view.
+  parkView += ((hazards.parking ? 1 : 0) - parkView) * (1 - Math.exp(-3 * dt));
   const cx = position.x - x * 7.5;
   const cz = position.z - z * 7.5;
-  camera.position.set(cx, Math.max(position.y + 2.45, net.height(cx, cz) + 1.2), cz);
+  camera.position.set(cx, Math.max(position.y + 2.45 + parkView * 5.5, net.height(cx, cz) + 1.2), cz);
   // Low aim keeps the car above the HUD; following the pitch keeps hills in view.
-  camera.lookAt(position.x + x * 5, position.y - 0.25 + forward.y * 5, position.z + z * 5);
+  const reach = 5 - parkView * 4;
+  camera.lookAt(position.x + x * reach, position.y - 0.25 + forward.y * 5, position.z + z * reach);
 }
 
 // ---------------------------------------------------------------- frame loop
@@ -285,4 +319,4 @@ placeCar(new Trip(net, scenarios[0]).startPose);
 ui.showMenu();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.sim = { car, exam, signals, net, renderer, sound, scenarios, traffic, hazards, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { car, exam, signals, renderer, sound, scenarios, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

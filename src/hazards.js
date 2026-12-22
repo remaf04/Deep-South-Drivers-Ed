@@ -63,6 +63,12 @@ export class Hazards {
     if (first) this.sendTruck(first);
   }
 
+  /** Moving things besides traffic that the car can hit. */
+  get movers() { return this.deer; }
+
+  /** Something moving was hit. */
+  strike(id) { if (this.deer.some((d) => d.id === id) && this.crossing) this.crossing.struck = true; }
+
   get grip() { return 1 - (1 - RAIN_GRIP) * this.weather.wet; }
 
   /** player: { x, z, dx, dz, speed, place }, as for Traffic. */

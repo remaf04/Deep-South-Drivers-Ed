@@ -28,6 +28,13 @@ export const TRUCK = { kind: 'truck', length: 12, width: 2.45, accel: 0.75 };
 const TRUCK_SHARE = 0.25; // of oncoming spawns on the 55 mph two-lanes
 const PAINTS = ['#b8bcc0', '#2d3136', '#f2f2ee', '#8c1f24', '#27476e', '#5d6b58', '#c9b48a', '#6f7a83'];
 
+/** Is a walker in, or about to reach, the line of a car at (x, z)? */
+export function inTheWay(ped, x, z) {
+  if (!ped.inRoad) return false;
+  const ahead = (x - ped.x) * ped.ux + (z - ped.z) * ped.uz; // m the walker still has to go
+  return ahead > -1.7 && ahead < 4.6;
+}
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const smooth = (t) => t * t * (3 - 2 * t);
 const MPH = 2.236936;
@@ -41,6 +48,8 @@ export class Traffic {
     this.nextId = 1;
     this.wet = false; // rain: everyone drives 10 mph slower
     this.deer = []; // animals on or near the road
+    this.peds = []; // people on foot (see city.js)
+    this.closed = null; // a lane nobody may turn into for now
     this.buildPaths();
     this.stops = new Map(net.nodes.filter((n) => n.control === 'stop').map((n) => [n, { queue: [], granted: null, player: null }]));
   }
@@ -78,13 +87,16 @@ export class Traffic {
       const a = this.pose(from, from.length);
       for (const [arm, { road: out, end: outEnd }] of Object.entries(end.node.arms)) {
         const dir = outEnd === 0 ? 1 : -1;
-        if (arm === end.arm || (out.oneWay && dir < 0)) continue;
+        if (arm === end.arm || (out.oneWay && dir < 0) || (out.stub && net.map.sealed)) continue;
         const probe = this.pose(this.lane(out, dir, 0), 0);
         const move = turnDirection({ x: a.dx, z: a.dz }, { x: probe.dx, z: probe.dz });
         const rightmost = lane === road.lanes - 1;
         let target = null;
         if (move === 'right' && rightmost) target = out.lanes - 1;
-        if (move === 'left' && (signal ? lane === -1 : lane === 0)) target = 0;
+        // Without a turn bay, AI drivers only turn left where nobody can come the other way.
+        const opposite = end.node.arms[{ N: 'S', S: 'N', E: 'W', W: 'E' }[end.arm]].road;
+        const freeLeft = lane === 0 && !road.bays && net.map.sealed && (road.oneWay || opposite.stub);
+        if (move === 'left' && (signal ? lane === -1 || freeLeft : lane === 0)) target = 0;
         if (move === 'straight' && lane >= 0) {
           if (road.lanes === out.lanes) target = lane;
           else if (rightmost) target = out.lanes - 1;
@@ -94,9 +106,11 @@ export class Traffic {
     }
     // The ramp flows straight into the acceleration lane.
     const { interstate } = net.road;
-    this.accelLane = this.lane(interstate, 1, interstate.lanes);
-    const ramp = this.lane(net.road['on-ramp'], 1, 0);
-    ramp.links.push({ to: this.accelLane, entry: interstate.accel.from, length: 0, move: 'merge', node: null, from: ramp });
+    if (interstate) {
+      this.accelLane = this.lane(interstate, 1, interstate.lanes);
+      const ramp = this.lane(net.road['on-ramp'], 1, 0);
+      ramp.links.push({ to: this.accelLane, entry: interstate.accel.from, length: 0, move: 'merge', node: null, from: ramp });
+    }
 
     this.spawnPoints = [];
     for (const path of this.paths) {
@@ -168,11 +182,12 @@ export class Traffic {
   }
 
   target({ x, z }) {
+    if (this.net.map.cars) return this.net.map.cars;
     const w = stateWeights(x, z);
     return Math.round(Object.entries(DENSITY).reduce((sum, [s, n]) => sum + w[s] * n, 0));
   }
 
-  spawn(player, min = SPAWN_MIN, max = SPAWN_MAX) {
+  spawn(player, min = this.net.map.spawnMin ?? SPAWN_MIN, max = SPAWN_MAX) {
     const { rng } = this;
     const options = this.spawnPoints.filter((p) => {
       const d = Math.hypot(p.x - player.x, p.z - player.z);
@@ -304,6 +319,7 @@ export class Traffic {
     }
     if (this.deer.length && path.road) a = Math.min(a, this.spareDeer(car));
     if (path.link) {
+      if (this.peds.length) a = Math.min(a, this.sparePeople(car));
       // Give way if the player pulls out at the same moment.
       const { node } = path;
       if (player && node.control === 'stop' && car.d < 7 && this.playerCrossing(car, node, player)) return -HARDEST;
@@ -320,6 +336,7 @@ export class Traffic {
       if (toEnd < BAY - 4 && toEnd > 30 && this.gapFor(car, car.plan.from, player)) this.changeLane(car, car.plan.from);
       else if (toEnd <= 30) this.choosePlan(car); // missed it; carry on
     }
+    if (path.road.vans) a = Math.min(a, this.passVan(car, player));
     if (path.road.work) a = Math.min(a, this.obeyFlagger(car), this.leaveClosedLane(car, player));
     if (path.road.accel && path.dir > 0) a = Math.min(a, this.merge(car, player));
     if (path.end) a = Math.min(a, this.obeyIntersection(car, player));
@@ -354,6 +371,32 @@ export class Traffic {
       if (ahead > 0 && ahead < 90) a = Math.min(a, this.follow(car, ahead - 2, 0));
     }
     return a;
+  }
+
+  /** Turning cars wait for people on the crosswalk they are about to drive over. */
+  sparePeople(car) {
+    const { path } = car;
+    const { node, arm } = path.to.road.ends[path.to.dir > 0 ? 0 : 1];
+    const at = this.pose(path.to, 2.8);
+    if (!this.peds.some((p) => p.node === node && p.arm === arm && inTheWay(p, at.x, at.z))) return Infinity;
+    const gap = path.length + 0.6 - car.d - car.length / 2;
+    if (gap < -0.8) return Infinity; // already on it
+    if (car.v < 0.5 && gap < 1.5) return -HARDEST;
+    return this.follow(car, gap + STANDSTILL - 0.6, 0);
+  }
+
+  /** Move over for a van that is parked in the lane, or wait behind it. */
+  passVan(car, player) {
+    const { path } = car;
+    const van = path.dir > 0 && path.road.vans.find((v) => v.lane === path.lane && v.s > car.d);
+    if (!van) return Infinity;
+    const gap = van.s - van.length / 2 - car.d - car.length / 2;
+    if (gap < 75) {
+      car.signal = 'left';
+      const open = this.lane(path.road, 1, path.lane - 1);
+      if (gap > 12 && car.shiftTime >= LANE_CHANGE_TIME && this.gapFor(car, open, player)) { this.changeLane(car, open); return Infinity; }
+    }
+    return this.follow(car, gap - 12, 0);
   }
 
   /** Wait behind the line while the paddle for this direction shows STOP. */
@@ -472,6 +515,8 @@ export class Traffic {
       if (color === 'red') return halt();
       if (color === 'yellow' && line > (car.v * car.v) / (2 * 3.2)) return halt();
       if (color === 'green' && line < 12 && this.crossTraffic(path, player)) return halt();
+      if (color === 'green' && line > -0.5 && ((this.closed && car.plan?.to === this.closed)
+        || this.peds.some((p) => p.node === node && p.arm === arm && p.inRoad))) return halt();
       return Infinity;
     }
 

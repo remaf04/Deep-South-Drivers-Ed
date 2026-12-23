@@ -32,7 +32,7 @@ export const ICONS = {
 const ARMS = { 'hand-left': ['M34 31H78', 'Arm straight out'], 'hand-right': ['M34 31H58V7', 'Arm bent up'], 'hand-stop': ['M34 31H58V55', 'Arm bent down'] };
 const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
 const CONTROLS = [
-  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights and wipers'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
+  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
 /** Miles from 1,000 feet up, then every foot down to 0: [number, unit]. */
@@ -595,7 +595,7 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, highBeams = false, parkBrake = false, defrost = false, check = null }) {
+  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wiping = false, highBeams = false, parkBrake = false, defrost = false, check = null }) {
     const { el } = this;
     this.drawCheck(check);
     for (const [name, on] of [['park', parkBrake], ['defrost', defrost], ['hazards', signals.hazard]]) {
@@ -614,6 +614,7 @@ export class UI {
       el.lights.setAttribute('aria-pressed', v);
       el.touch.querySelector('[data-command="lights"]').setAttribute('aria-pressed', v);
     });
+    this.set('wiping', wiping, (v) => el.lights.classList.toggle('wiping', v));
     this.set('beams', lightsOn && highBeams, (v) => {
       el.beam.classList.toggle('lit', v);
       el.touch.querySelector('[data-command="beams"]').setAttribute('aria-pressed', v);

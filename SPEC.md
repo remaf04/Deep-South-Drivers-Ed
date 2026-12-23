@@ -87,7 +87,7 @@
 - Tailgating allows 3 seconds to open the gap again, and does not apply below 20 mph or while signaling left to pass in a passing zone. The time doesn't count while the student is slowing down for a truck that is slowing or stopped.
 - Tailgating and rain charges apply once, and again only after the mistake is corrected and repeated.
 - Rain speed means at least 10 mph under the posted limit, with 4 seconds to slow down.
-- `H` controls lights and wipers together, so the message reads "Rain: headlights and wipers not on".
+- `H` controls lights and wipers together, so the message reads "Rain: headlights and wipers not on". The wipers themselves sweep only while it rains and for 4 seconds after, and during the safety check.
 - Hitting a cone costs 5 points; a run of cones counts once.
 - Each work zone always shows the student a STOP paddle first. Limits inside are 35 mph.
 - Tennessee's closure is on the interstate, so its right lane merges left instead of sharing the oncoming lane.
@@ -97,6 +97,7 @@
 - **Crosswalks & Pedestrians:** Animated low-poly pedestrians crossing at signaled crosswalks; failing to yield costs 20 points, blocking the crosswalk at a red light costs 10 points, and hitting a pedestrian ends the exam.
 - **Right Turn on Red & One-Way Rules:** Allow right turns on red after a full 0 mph stop unless a `NO TURN ON RED` sign is posted (`-20 pts`); turning onto a `ONE WAY` street in the wrong direction costs 25 points.
 - **School Zones & Double-Parked Delivery Vans:** Flashing school-zone signs enforce a 20 mph limit with doubled speeding penalties; parked delivery trucks with hazard lights require a signaled pass.
+- **Room to Park:** No other car follows the student onto the last block. One that is already turning in waits at least 18 meters behind the parking space.
 - **Parallel Parking Test:** Include a marked curbside parking spot between two parked cars to complete the city exam without hitting the curb or adjacent bumpers.
 
 ### Milestone 6 decisions

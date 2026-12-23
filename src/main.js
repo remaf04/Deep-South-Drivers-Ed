@@ -119,7 +119,7 @@ let crash = null;
 let advice = null; // hazard warning on show
 let trip = null;
 let limit = 55;
-let lightsOn = false; // headlights and wipers together
+let lightsOn = false; // headlights, and wipers that start by themselves in rain
 let highBeams = false;
 let parkBrake = false;
 let defrost = false;
@@ -691,7 +691,7 @@ function frame(now) {
   const alpha = running ? accumulator / STEP : 1;
   const moved = running ? dt : 0;
   const { weather } = hazards;
-  model.update(car, signals, alpha, moved, lightsOn, weather, lightsOn && highBeams);
+  model.update(car, signals, alpha, moved, lightsOn, weather, lightsOn && highBeams, !!checking());
   trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isNight());
   updateCamera(dt);
   world.update(model.root.position, weather);
@@ -700,7 +700,7 @@ function frame(now) {
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
-  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, highBeams, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
+  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wiping: model.wiping, highBeams, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
 
   if (running && crash === null) narrator.update(dt, { instruction: trip.instruction, place: trip.leg ?? hazards.drills?.index, course: !!trip.scenario.level, mph: car.mph, advice, tip: advice?.kind === 'stop' || advice?.urgent ? null : exam.coach.tip, check: checking() });
 

@@ -205,6 +205,61 @@ for (const seed of [1, 2, 3, 4]) {
   });
 }
 
+test('nobody waits on the bumper of a student who is parking', () => {
+  for (const seed of [1, 2]) for (const gap of [9, 14]) {
+    const last = net.route.length - 1;
+    let tail = null;
+    let nearest = Infinity;
+    let arrived = false;
+    const r = drive({ seed, until: ({ trip, hazards }) => {
+      const { traffic } = hazards;
+      const before = net.route[last - 1];
+      // Somebody follows closely into the last turn, and wants to go the same way
+      if (!tail && trip.leg === last - 1 && trip.s > before.length - 45) {
+        const lane = traffic.lane(before, 1, 0);
+        for (const c of [...traffic.cars]) if (c.path === lane && c.d < trip.s) traffic.remove(c);
+        tail = traffic.add(lane, trip.s - gap, 4);
+        tail.plan = lane.links.find((l) => l.to?.road === net.bay.road) ?? tail.plan;
+      }
+      if (trip.leg === last) {
+        arrived = true;
+        const s = trip.s;
+        for (const c of traffic.cars) if (c.path.road === net.bay.road && c.path.dir > 0 && c.d < s && s > net.bay.from - 5) nearest = Math.min(nearest, net.bay.from - c.d - c.length / 2);
+      }
+      return false;
+    } });
+    assert.ok(tail && arrived);
+    assert.equal(r.hazards.park.result, 'parked');
+    assert.ok(nearest > 15, `seed ${seed}, ${gap} m behind: a car ${nearest.toFixed(1)} m from the space`);
+  }
+});
+
+test('a car already turning in behind the student waits well back, then goes on', () => {
+  const traffic = new Traffic(net, random(2));
+  net.map.cars = 0.1;
+  const hazards = new CityHazards(net, traffic, random(2));
+  hazards.reset();
+  const { road, from } = net.bay;
+  const lane = traffic.lane(road, 1, 0);
+  const link = traffic.lane(net.route.at(-2), 1, 0).links.find((l) => l.to === lane);
+  const o = road.points[0];
+  const step = (s, place = { type: 'road', road: road.id, dir: 1, s }) => {
+    const player = { x: o.x + s, z: o.z + LANE / 2, dx: 1, dz: 0, speed: 0, place };
+    hazards.update(STEP, player);
+    traffic.update(STEP, player);
+  };
+  step(-6, { type: 'node', node: road.ends[0].node.id });
+  assert.equal(traffic.closed, lane);
+  const car = traffic.add(lane, 1, 5);
+  Object.assign(car, { path: link, d: 1 });
+  for (let t = 0; t < 40; t += STEP) step(from + 12);
+  assert.equal(car.path, lane);
+  assert.ok(car.v < 0.1 && from - car.d - car.length / 2 > 15, `${(from - car.d).toFixed(1)} m`);
+  const was = car.d;
+  for (let t = 0; t < 8; t += STEP) step(from + 12, { type: 'road', road: 'B1-C1', dir: 1, s: 5 });
+  assert.ok(car.d > was + 1, 'not stuck once the student has left');
+});
+
 test('no blinker round the vans and corners costs 2 each time', () => {
   const r = drive({ traffic: false, blink: false, until: reached(3, 5) });
   assert.deepEqual(messages(r), ['2 Turned right without signaling', '2 Failed to signal lane change']);

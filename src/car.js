@@ -259,7 +259,7 @@ export class CarModel {
   }
 
   /** alpha blends between the last two physics steps. weather: { rain, cloud }. */
-  update(car, signals, alpha, dt, lightsOn, weather, high = false) {
+  update(car, signals, alpha, dt, lightsOn, weather, high = false, showing = false) {
     const { body, prevPosition: p, prevQuaternion: q } = car;
     this.root.position.set(
       p.x + (body.position.x - p.x) * alpha,
@@ -275,8 +275,11 @@ export class CarModel {
       steer.rotation.y = i < 2 ? -car.steerAngle : 0;
       spin.rotation.z = -car.wheelSpin;
     });
-    this.glass.update(dt, lightsOn, 0);
-    this.view.update(dt, lightsOn, weather.rain);
+    // H sets the wipers to automatic: they sweep while it rains, and 4 seconds more to clear the glass
+    this.wet = weather.rain > 0.02 ? 4 : Math.max(0, (this.wet ?? 0) - dt);
+    this.wiping = lightsOn && (showing || this.wet > 0);
+    this.glass.update(dt, this.wiping, 0);
+    this.view.update(dt, this.wiping, weather.rain);
     for (const set of this.headLamps) set(lightsOn);
     const dark = isNight();
     const reach = REACH[high ? 'high' : 'low'];

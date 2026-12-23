@@ -65,6 +65,7 @@ export class Traffic {
     this.deer = []; // animals on or near the road
     this.peds = []; // people on foot (see city.js)
     this.closed = null; // a lane nobody may turn into for now
+    this.closedAt = null; // m along it where anyone already turning in waits, behind the player
     this.cutOff = null; // 'oncoming' or 'fourWay' in the step the player takes someone's turn
     this.entry = null; // how the player came into the intersection they are in
     this.buildPaths();
@@ -209,7 +210,7 @@ export class Traffic {
     const { rng } = this;
     const options = this.spawnPoints.filter((p) => {
       const d = Math.hypot(p.x - player.x, p.z - player.z);
-      return d > min && d < max;
+      return d > min && d < max && p.path !== this.closed;
     });
     if (!options.length) return null;
     const { path, d, x, z } = options[Math.floor(rng() * options.length)];
@@ -251,6 +252,13 @@ export class Traffic {
     }
   }
 
+  /** Keep others off a lane, and at a distance if they are turning into it already. */
+  close(lane, at) {
+    this.closed = lane;
+    this.closedAt = at;
+    for (const car of this.cars) if (!car.path.link && car.plan?.to === lane) this.choosePlan(car);
+  }
+
   /** Free the space where the player is about to be placed. */
   clearAround(x, z, radius = 28) {
     for (const car of [...this.cars]) if (Math.hypot(car.x - x, car.z - z) < radius) this.remove(car);
@@ -261,7 +269,8 @@ export class Traffic {
     const { path } = car;
     car.plan = null;
     if (path.link) return;
-    const options = [...path.links];
+    const open = path.links.filter((l) => !this.closed || l.to !== this.closed);
+    const options = open.length ? open : [...path.links];
     if (car.kind === 'truck') { // too long for tight turns, too slow for the interstate
       const roads = options.filter((l) => l.link && l.to.road.type !== 'ramp');
       car.plan = roads.find((l) => l.move === 'straight') ?? roads.find((l) => l.move === 'left') ?? options[0] ?? null;
@@ -355,6 +364,7 @@ export class Traffic {
       if (toEnd < BAY - 4 && toEnd > 30 && this.gapFor(car, car.plan.from, player)) this.changeLane(car, car.plan.from);
       else if (toEnd <= 30) this.choosePlan(car); // missed it; carry on
     }
+    if (path === this.closed) a = Math.min(a, this.holdAt(car, this.closedAt, path, player?.place?.road === path.road.id && player.place.s > car.d));
     if (path.road.vans) a = Math.min(a, this.passVan(car, player));
     if (path.road.work) a = Math.min(a, this.obeyFlagger(car), this.leaveClosedLane(car, player));
     if (path.road.rail) a = Math.min(a, this.obeyCrossing(car));
@@ -547,6 +557,7 @@ export class Traffic {
     if (node.control === 'signal') {
       const color = this.net.lights.color(node, arm, path.lane === -1 ? 'left' : 'through');
       if (color === 'red') return halt();
+      if (color === 'yellow' && line > -0.5 && this.closed && car.plan?.to === this.closed) return halt();
       if (color === 'yellow' && line > (car.v * car.v) / (2 * 3.2)) return halt();
       const mustYield = path.lane === -1 && (color === 'flash' || color === 'yellow');
       if (mustYield && line > -0.5 && (this.oncoming(node, arm, player) < TURN_GAP || this.crossTraffic(path, player))) return halt();

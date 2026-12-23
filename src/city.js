@@ -115,6 +115,7 @@ export function crosswalkPoint(node, arm, lat, off = 0) {
 }
 
 const PARK_TRIES = 3;
+const ROOM_BEHIND = 18; // m kept free behind the space, for backing up
 const PARK_HOLD = 1; // s at rest inside the lines
 
 export class CityHazards {
@@ -138,7 +139,7 @@ export class CityHazards {
     this.van = null;
     this.parking = null;
     this.park = { tries: 0, engaged: false, still: 0, inside: false, result: null, reported: false };
-    this.traffic.closed = null;
+    this.traffic.closed = this.traffic.closedAt = null;
     let id = 0;
     for (const node of this.net.nodes) {
       for (let i = 0; i < PER_CORNER; i++) {
@@ -313,10 +314,15 @@ export class CityHazards {
     const { bay } = this.net;
     const { road } = bay;
     const onRoad = place?.type === 'road' && place.road === road.id;
-    // Nobody follows the student onto the last block, so there is room to back up.
+    // Nobody follows the student onto the last block, so there is room to back up. It closes as the
+    // student's front bumper crosses the line before the last turn.
     const lane = this.traffic.lane(road, 1, 0);
-    if (onRoad && place.dir > 0 && !this.traffic.closed) {
-      this.traffic.closed = lane;
+    const corner = road.ends[0];
+    const before = this.net.route.at(-2);
+    const turning = place?.type === 'node' ? place.node === corner.node.id : place?.road === before.id && place.dir > 0 && place.toStopLine < CAR.front;
+    if (turning && !this.traffic.closed) this.traffic.close(lane, bay.from - ROOM_BEHIND);
+    if (onRoad && place.dir > 0 && !this.traffic.closed) { // practice starts on the block itself
+      this.traffic.close(lane, bay.from - ROOM_BEHIND);
       for (const c of [...this.traffic.cars]) if (c.path === lane && c.d < place.s) this.traffic.remove(c);
     }
     this.parking = null;
@@ -324,9 +330,9 @@ export class CityHazards {
     const o = net0(road);
     const s = (x - o.x) * o.dx + (z - o.z) * o.dz;
     if (s < bay.from - 25 || s > bay.to + 22) return;
-    const corner = (f, r) => ({ s: s + (dx * f - dz * r) * o.dx + (dz * f + dx * r) * o.dz, lat: (x - o.x + dx * f - dz * r) * -o.dz + (z - o.z + dz * f + dx * r) * o.dx });
-    const body = [[CAR.front, 0.9], [CAR.front, -0.9], [-CAR.front, 0.9], [-CAR.front, -0.9]].map(([f, r]) => corner(f, r));
-    const wheels = [[1.38, 0.86], [1.38, -0.86], [-1.38, 0.86], [-1.38, -0.86]].map(([f, r]) => corner(f, r));
+    const at = (f, r) => ({ s: s + (dx * f - dz * r) * o.dx + (dz * f + dx * r) * o.dz, lat: (x - o.x + dx * f - dz * r) * -o.dz + (z - o.z + dz * f + dx * r) * o.dx });
+    const body = [[CAR.front, 0.9], [CAR.front, -0.9], [-CAR.front, 0.9], [-CAR.front, -0.9]].map(([f, r]) => at(f, r));
+    const wheels = [[1.38, 0.86], [1.38, -0.86], [-1.38, 0.86], [-1.38, -0.86]].map(([f, r]) => at(f, r));
     const within = (c, m) => c.s > bay.from + m && c.s < bay.to - m && c.lat > bay.left + m && c.lat < bay.right - m;
     const p = this.park;
     p.inside = body.every((c) => within(c, -0.05));

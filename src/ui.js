@@ -318,6 +318,18 @@ export class UI {
     return { top, left: innerWidth / 2 - half, right: innerWidth / 2 + half };
   }
 
+  /** Where a phone shows the reverse camera, in px. */
+  rearSlot() {
+    const signs = this.el.cluster.getBoundingClientRect();
+    if (innerWidth < innerHeight) {
+      const right = innerWidth - 10;
+      return { top: Math.max($('side').getBoundingClientRect().bottom, signs.bottom) + 8, left: right - Math.min(330, innerWidth * 0.64), right };
+    }
+    const { left, right } = this.mirrorSlot();
+    const half = Math.min((right - left) / 2, innerWidth * 0.17, innerHeight * 0.37);
+    return { top: signs.top > innerHeight / 4 ? 10 : signs.bottom + 6, left: innerWidth / 2 - half, right: innerWidth / 2 + half };
+  }
+
   /** px of the messages' column that the mirror takes. */
   clearMirror(height) { document.body.style.setProperty('--mirror-room', `${Math.round(height)}px`); }
 

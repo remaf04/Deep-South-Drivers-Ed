@@ -159,6 +159,13 @@ export class CarModel {
     this.brakeLamps = [-0.62, 0.62].map((z) => add(red, body, 0.06, 0.17, 0.34, -2.24, 0.82, z, 0.95));
     this.brakeLamps.push(add(red, this.cabin, 0.05, 0.05, 0.4, -1.55, 1.1, 0, 0.5));
     this.reverseLamps = [-0.36, 0.36].map((z) => add(white, body, 0.06, 0.12, 0.14, -2.24, 0.82, z, 0.4));
+    // At night they light the road behind the car a little
+    this.reverseGlow = new THREE.Mesh(new THREE.PlaneGeometry(7, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+      map: this.glowTexture(), color: '#6d6f70', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    }));
+    this.reverseGlow.position.set(-4.6, 0.05, 0);
+    this.reverseGlow.visible = false;
+    body.add(this.reverseGlow);
     this.blinkers = Object.fromEntries([['left', -1], ['right', 1]].map(([name, sideSign]) => [name, [
       add(amber, body, 0.07, 0.17, 0.13, -2.23, 0.82, sideSign * 0.84, 0.75),
       add(amber, this.nose, 0.08, 0.1, 0.16, 2.18, 0.64, sideSign * 0.8, 0.7),
@@ -296,6 +303,7 @@ export class CarModel {
 
     for (const set of this.brakeLamps) set(car.braking, dark && lightsOn);
     for (const set of this.reverseLamps) set(car.reversing);
+    this.reverseGlow.visible = dark && car.reversing;
     for (const side of ['left', 'right']) {
       for (const set of this.blinkers[side]) set(signals.glows(side));
     }

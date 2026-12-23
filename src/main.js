@@ -26,6 +26,7 @@ import { TrafficView } from './vehicles.js';
 import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
+import { glassPane, RearCamera, SCREEN } from './rearview.js';
 import { Sound } from './audio.js';
 import { NightWatch } from './night.js';
 import { Glows, isNight, setNight } from './nightview.js';
@@ -503,6 +504,7 @@ function simulate() {
     limit,
     signal: signals.side,
     look: glance.side,
+    camera: cockpit && car.reversing,
     place,
     where: net.region ?? STATE_NAMES[stateAt(x, z)],
     headlights: lightsOn,
@@ -541,6 +543,30 @@ const FRAME = pane([0.428, PANE[1] + 0.018], { color: '#0e1012' }).geometry.para
 pane(PANE, { map: mirrors.all.center.target.texture }).scale.x = -1;
 pane(PANE, { map: mirrors.all.center.frame });
 camera.add(mirror);
+
+// The reverse camera on the dashboard, and larger at the top of a phone, whose buttons cover part of it
+const rear = new RearCamera(phone);
+model.inside.rear.add(...rear.panels(SCREEN.width, SCREEN.height, 0.008));
+const bigRear = new THREE.Group();
+{
+  const h = 0.4 / (SCREEN.width / SCREEN.height);
+  const flat = { transparent: true, depthTest: false, depthWrite: false };
+  const edge = new THREE.Mesh(glassPane(0.414, h + 0.014, 0.018), new THREE.MeshBasicMaterial({ color: '#0e1012', fog: false, ...flat }));
+  bigRear.add(edge, ...rear.panels(0.4, h, 0.012, flat));
+  bigRear.children.forEach((mesh, i) => { mesh.renderOrder = 20 + i; mesh.position.z = 0; });
+  bigRear.visible = false;
+  camera.add(bigRear);
+}
+/** Hang it where nothing else is: beside a phone's messages held sideways, under its cards held upright. */
+function placeRear() {
+  const { left, right, top } = ui.rearSlot();
+  const px = innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.6); // it hangs 0.6 m from the eye
+  const width = right - left;
+  bigRear.scale.setScalar(width / (0.414 * px));
+  const tall = width * (SCREEN.height / SCREEN.width);
+  bigRear.position.set(((left + right - innerWidth) / 2) / px, (innerHeight / 2 - top - tall / 2) / px, -0.6);
+}
+let rearPlaced = 0; // frames until it is placed again: the cards above it change
 let upright = false;
 
 const pitch = new HeadSpring();
@@ -549,6 +575,7 @@ const roll = new HeadSpring();
 function setCockpit(on) {
   cockpit = on;
   model.setCockpit(on);
+  document.body.classList.toggle('cockpit', on);
   chaseYaw = null;
   frameView();
 }
@@ -637,7 +664,8 @@ function easeLoad(dt) {
   if (load.time < 3) return;
   const ratio = renderer.getPixelRatio();
   const slow = load.frames / load.time < 52;
-  if (slow && isNight() && spare < 3) lowerDetail(++spare);
+  if (slow && cockpit && car.reversing && rear.soften()); // the camera's picture first
+  else if (slow && isNight() && spare < 3) lowerDetail(++spare);
   else if (slow && ratio > 1) renderer.setPixelRatio(Math.max(1, ratio - 0.25));
   Object.assign(load, { time: 0, frames: 0 });
 }
@@ -705,11 +733,17 @@ function frame(now) {
   if (running && crash === null) narrator.update(dt, { instruction: trip.instruction, place: trip.leg ?? hazards.drills?.index, course: !!trip.scenario.level, mph: car.mph, advice, tip: advice?.kind === 'stop' || advice?.urgent ? null : exam.coach.tip, check: checking() });
 
   mirror.visible = cockpit && upright && running && Math.abs(glance.angle) < MIRROR_LOOK;
+  const backing = cockpit && running && car.reversing;
+  bigRear.visible = backing && ui.touching && Math.abs(glance.angle) < MIRROR_LOOK;
+  if (bigRear.visible && !(rearPlaced++ % 15)) placeRear();
+  if (!backing) rearPlaced = 0;
+  mirrors.backing = backing;
   if (cockpit) {
-    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams });
+    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams, rear: backing });
     camera.updateMatrixWorld();
     const far = weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds
-    mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror], mirror.visible);
+    mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror, bigRear], mirror.visible);
+    if (backing && (bigRear.visible || mirrors.seen({ mount: model.inside.rear }, camera))) rear.update(renderer, scene, { car: model.root, steer: car.steerAngle, rain: weather.rain, far, hide: [model.root, mirror, bigRear], beam: model.beam });
   }
   renderer.render(scene, camera);
 }
@@ -720,4 +754,4 @@ ui.showMenu();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { rear, bigRear, story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

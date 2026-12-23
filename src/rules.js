@@ -166,15 +166,15 @@ export class Exam {
    * A lane change needs a look over that shoulder. In Practice Mode a forgotten one can still be made
    * up for, unless a tip has already asked for it in vain. onMiss runs if it is charged.
    */
-  checkLook(side, onMiss = () => {}) {
-    this.looksDue.push({ id: `look:${++this.looksAsked}`, side, onMiss, warned: this.time - this.warnedAt[side] < 1 });
+  checkLook(side, onMiss = () => {}, camera = false) {
+    this.looksDue.push({ id: `look:${++this.looksAsked}`, side, onMiss, camera, warned: this.time - this.warnedAt[side] < 1 });
     this.settleLooks();
   }
 
   settleLooks() {
-    this.looksDue = this.looksDue.filter(({ id, side, onMiss, warned }) => {
+    this.looksDue = this.looksDue.filter(({ id, side, onMiss, camera, warned }) => {
       const looked = this.recentlyLooked(side);
-      const tip = side === 'back' ? { text: 'Look over your shoulder when you back up', keys: ['Z', 'X'], tone: 'do', seconds: TIP_LONG }
+      const tip = side === 'back' ? { text: camera ? 'The camera helps, but look over your shoulder too' : 'Look over your shoulder when you back up', keys: ['Z', 'X'], tone: 'do', seconds: TIP_LONG }
         : { text: `Check your ${side} blind spot now`, keys: [side === 'left' ? 'Z' : 'X'], tone: 'do', seconds: TIP_LONG };
       if (!looked && !warned && this.coach.need(id, tip)) return true;
       if (looked) this.coach.met(id);
@@ -269,7 +269,7 @@ export class Exam {
   }
 
   /** Every time the car starts to back up. speed is signed, in m/s. */
-  checkReverse(dt, { speed = 0, lot = null }) {
+  checkReverse(dt, { speed = 0, lot = null, camera = false }) {
     const r = this.reverse;
     r.still = Math.abs(speed) < 0.15 ? r.still + dt : 0;
     if (speed > 0.3 || r.still > REVERSE_REST) r.on = false;
@@ -284,7 +284,9 @@ export class Exam {
     }
     r.on = true;
     r.asked = this.time;
-    this.checkLook('back');
+    // camera: its picture is on. It never counts as looking, and the first tip says so.
+    this.checkLook('back', undefined, camera && !r.camera);
+    r.camera ||= camera;
   }
 
   // -------------------------------------------------------------- the parking lot

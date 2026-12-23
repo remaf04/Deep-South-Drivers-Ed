@@ -502,7 +502,6 @@
 - When night can't hold a smooth frame rate, the mirrors refresh less often first, then the stars and beam haze go, then the reflections on wet roads, and only then the picture gets softer.
 
 ## Milestone 25 (Bigger dashboard screen & reverse camera)
-Status: draft, not built yet.
 
 - **Bigger Dashboard Screen:** The center screen grows from 22 x 11 cm to about 26 x 15 cm: a little wider and clearly taller, the shape of a modern car's screen.
   - It should look like part of the car: a thin, even dark frame with rounded corners, set into the dashboard instead of floating above it. The air vents and center console around it are resized to fit.
@@ -514,7 +513,7 @@ Status: draft, not built yet.
 - **Guide Lines:** Lines on the picture show where the car will go, as wide as the car.
   - Red reaches 1.5 feet behind the bumper, yellow 3 feet and green 10 feet.
   - The lines bend as the steering wheel turns, using the same turning circle as the car itself.
-- **Bigger Picture on Phones:** On a phone, the dashboard screen is partly behind the gear button and pedals. While in `R`, a larger copy of the picture shows near the top of the screen, in the space the center mirror uses.
+- **Bigger Picture on Phones:** On a phone, the dashboard screen is partly behind the gear button and pedals. While in `R`, a larger copy of the picture shows near the top of the screen: beside the messages when held sideways, and under the cards when held upright.
 - **Night & Rain:** The reverse lights come on in `R` and light the area behind the car, so the picture is readable at night. In rain, a few drops show on the lens.
 - **Scoring:** The camera never counts as looking. The shoulder checks when backing up are still required, and a tip says so the first time: `"The camera helps, but look over your shoulder too"`.
 
@@ -527,3 +526,6 @@ Status: draft, not built yet.
 - A short message that matters more, such as "Pedestrian crossing", always shows above the picture.
 - The camera draws only while the car is in `R` and in the driver's seat view, so driving forward costs nothing extra. Meanwhile the mirrors refresh less often. If a phone still can't keep up, the camera picture gets softer first.
 - The bigger screen must be checked in screenshots before it goes live: day, night and rain, on a computer and on every phone size, sideways and upright, with Large text on.
+- The row of signs at the bottom of a computer screen moves left in the driver's seat view, so it doesn't cover the dashboard screen.
+- The guide lines are tested against the real car: after backing up 8 feet at any steering angle, the bumper is within 10 inches of them.
+- The camera tip replaces the usual shoulder-check tip the first time the student backs up without looking. It appears in Practice Mode only, like every tip.

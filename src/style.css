@@ -606,3 +606,5 @@ body:not(.night) #touch-aux [data-command="beams"] { display: none; }
   .night #touch-aux button { grid-row: 2; }
   .night #touch-aux [data-command="beams"] { grid-row: 1; }
 }
+/* From the driver's seat, the row of signs leaves the dashboard screen clear */
+.cockpit.driving:not(.touch) #cluster { translate: -72px 0; }

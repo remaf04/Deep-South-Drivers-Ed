@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CAR, MPH } from './physics.js';
 import { ICONS } from './ui.js';
 import { isNight } from './nightview.js';
+import { glassPane, rounded, SCREEN } from './rearview.js';
 import { paint } from './vehicles.js';
 
 export const SEAT = -0.38;
@@ -76,7 +77,7 @@ function merged(parts, material = inside) {
 }
 
 /** A picture drawn on a canvas, as a glowing panel. */
-function panel(w, h, px, draw) {
+function panel(w, h, px, draw, round = 0) {
   const canvas = document.createElement('canvas');
   canvas.width = px;
   canvas.height = Math.round((px * h) / w);
@@ -84,7 +85,7 @@ function panel(w, h, px, draw) {
   draw(ctx, canvas.width, canvas.height);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  const mesh = new THREE.Mesh(round ? glassPane(w, h, round) : new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
   return { mesh, redraw: (again) => { again(ctx, canvas.width, canvas.height); map.needsUpdate = true; } };
 }
 
@@ -165,7 +166,7 @@ export class Cabin {
     return [
       [slab([[0.955, 0.28], [0.955, 0.795], [0.66, 0.835], [0.57, 0.825], [0.53, 0.78], [0.525, 0.72], [0.55, 0.62], [0.68, 0.5], [0.8, 0.42], [0.8, 0.28]], 1.6), DASH],
       [slab([[0.531, 0.745], [0.521, 0.745], [0.516, 0.725], [0.527, 0.72]], 1.56), METAL], // trim line
-      ...[-0.7, 0.24, 0.7].map((z) => [block(0.03, 0.05, 0.12, 0.525, 0.785, z), DARK]), // vents
+      ...[-0.7, 0.27, 0.7].map((z) => [block(0.03, 0.05, z === 0.27 ? 0.1 : 0.12, 0.525, 0.785, z), DARK]), // vents
       [block(0.03, 0.12, 0.42, 0.545, 0.655, 0.42), SOFT], // glove box
       // Hood and sides of the instrument binnacle
       [slab([[0.68, 0.82], [0.66, 0.905], [0.48, 0.915], [0.475, 0.9], [0.6, 0.885], [0.6, 0.82]], 0.4, SEAT), SOFT],
@@ -173,7 +174,7 @@ export class Cabin {
       [block(0.13, 0.1, 0.015, 0.545, 0.855, SEAT + 0.195), SOFT],
       [block(0.09, 0.1, 0.38, 0.575, 0.85, SEAT), DARK],
       // Center stack and console
-      [slab([[0.6, 0.79], [0.53, 0.77], [0.36, 0.56], [0.36, 0.28], [0.7, 0.28]], 0.24), SOFT],
+      [slab([[0.6, 0.79], [0.53, 0.77], [0.36, 0.56], [0.36, 0.28], [0.7, 0.28]], 0.28, 0.01), SOFT],
       [slab([[0.4, 0.28], [0.4, 0.56], [0.0, 0.53], [-0.2, 0.53], [-0.22, 0.6], [-0.62, 0.6], [-0.62, 0.28]], 0.22), SOFT],
       [pad(0.2, 0.38, 0.05, -0.42, 0.615, 0, Math.PI / 2), DASH], // armrest
       [block(0.2, 0.012, 0.13, 0.13, 0.548, 0), DARK], // shifter gate
@@ -265,11 +266,17 @@ export class Cabin {
   }
 
   buildScreen() {
-    const stand = facing(0.515, 0.862, 0, 0.18, -SCREEN_TURN);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.235, 0.125, 0.018).translate(0, 0, -0.011), new THREE.MeshLambertMaterial({ color: DARK }));
-    this.screen = panel(0.22, 0.11, 384, () => {});
+    const { width: w, height: h } = SCREEN;
+    const stand = facing(0.487, 0.842, 0.02, 0.18, -SCREEN_TURN);
+    const plate = (grow, depth, z) => new THREE.ExtrudeGeometry(rounded(w + grow, h + grow, 0.012 + grow / 3), { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, z - depth);
+    // A thin dark frame, in a housing that runs back into the dashboard
+    stand.add(merged([[plate(0.014, 0.016, -0.001), DARK], [plate(0.026, 0.07, -0.012), DASH]]));
+    this.screen = panel(w, h, 520, () => {}, 0.008);
     this.shown = null;
-    stand.add(back, this.screen.mesh);
+    this.rear = new THREE.Group(); // the reverse camera's picture, over the directions
+    this.rear.position.z = 0.001;
+    this.rear.visible = false;
+    stand.add(this.screen.mesh, this.rear);
     this.root.add(stand);
   }
 
@@ -282,27 +289,27 @@ export class Cabin {
       ctx.fillStyle = '#10304a';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = '#0b2233';
-      ctx.fillRect(0, H - 34, W, 34);
+      ctx.fillRect(0, H - 40, W, 40);
       ctx.fillStyle = '#9fc4dc';
-      ctx.font = '600 18px Arial, Helvetica, sans-serif';
+      ctx.font = '600 21px Arial, Helvetica, sans-serif';
       ctx.textBaseline = 'middle';
-      ctx.fillText("Driver's Ed", 14, H - 16);
+      ctx.fillText("Driver's Ed", 18, H - 19);
       if (!instruction) return;
       ctx.save();
-      ctx.translate(16, 24);
-      ctx.scale(2.6, 2.6);
+      ctx.translate(18, (H - 40) / 2 - 76);
+      ctx.scale(3.8, 3.8);
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 4.5;
       ctx.lineCap = ctx.lineJoin = 'round';
       ctx.stroke(new Path2D(ICONS[instruction.move] ?? ICONS.back));
       ctx.restore();
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 28px Arial, Helvetica, sans-serif';
+      ctx.font = '700 41px Arial, Helvetica, sans-serif';
       const lines = [''];
       for (const word of instruction.text.split(' ')) {
-        if (ctx.measureText(`${lines.at(-1)} ${word}`).width > W - 150) lines.push(word); else lines[lines.length - 1] += ` ${word}`;
+        if (ctx.measureText(`${lines.at(-1)} ${word}`).width > W - 206) lines.push(word); else lines[lines.length - 1] += ` ${word}`;
       }
-      lines.slice(0, 4).forEach((line, i, all) => ctx.fillText(line.trim(), 136, (H - 34) / 2 + (i - (all.length - 1) / 2) * 32));
+      lines.slice(0, 4).forEach((line, i, all) => ctx.fillText(line.trim(), 190, (H - 40) / 2 + (i - (all.length - 1) / 2) * 46, W - 204));
     });
   }
 
@@ -336,7 +343,8 @@ export class Cabin {
   }
 
   /** cloud: 0..1, how dark the storm makes it. */
-  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false }) {
+  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false, rear = false }) {
+    this.rear.visible = rear;
     inside.color.setScalar(isNight() ? 0.16 : 1 - 0.45 * cloud);
     this.wheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
     const ease = 1 - Math.exp(-10 * dt);

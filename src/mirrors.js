@@ -90,6 +90,7 @@ export class Mirrors {
     this.point = new THREE.Vector3();
     this.rest = false; // draw them a third as often
     this.waited = 0;
+    this.backing = false;
   }
 
   /** Is this mirror's glass on the screen? */
@@ -100,7 +101,8 @@ export class Mirrors {
 
   /** Redraw the mirrors that are due. pinned: the center one is also shown on the screen itself. */
   update(renderer, scene, view, car, far, hide, pinned) {
-    if (this.rest && isNight() && ++this.waited % 3) return; // a slow phone at night
+    // Less often on a slow phone at night, and while the reverse camera is drawn too
+    if (((this.rest && isNight()) || this.backing) && ++this.waited % 3) return;
     this.turn++;
     const { center, left, right } = this.all;
     const sides = [left, right].filter((m) => this.seen(m, view));

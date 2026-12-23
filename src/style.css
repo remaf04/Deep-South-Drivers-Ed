@@ -145,7 +145,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card h2 small { font-size: 14px; font-weight: 400; margin-left: 6px; }
 /* Each deduction is a button; open, it shows the scene from above */
 #card #card-log { border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
-#card #card-log li { display: block; padding: 0; }
+#card #card-log li { display: block; padding: 0; scroll-margin-bottom: 92px; } /* clear of the buttons below */
 #card #card-log li > button { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 14px; gap: 12px; align-items: center; width: 100%; min-height: 44px; padding: 5px 0; background: none; color: var(--ink); border-radius: 4px; font-size: 15px; font-weight: 400; text-align: left; }
 #card #card-log li > button:hover { background: #eef3f0; }
 #card #card-log li > button i { color: var(--red); }
@@ -200,6 +200,11 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 }
 @media (max-width: 480px) {
   .replay { grid-template-columns: 1fr; }
+}
+@media (max-height: 500px) {
+  .replay { grid-template-columns: 205px minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
   #license > div { padding: 0 16px 16px; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
   #license header { margin: 0 -16px; padding: 12px 16px; }
   #license h1 { font-size: 24px; }

@@ -115,7 +115,7 @@ function drawDmv({ ctx, shot }) {
       ctx.fill();
     }
   }
-  const middle = (a, b) => { for (const o of [-0.13, 0.13]) stroke(ctx, a[1] === b[1] ? [[a[0], -a[1] + o], [b[0], -b[1] + o]] : [[a[0] + o, -a[1]], [b[0] + o, -b[1]]], 0.13, COLORS.yellow); };
+  const middle = (a, b) => { for (const o of [-0.19, 0.19]) stroke(ctx, a[1] === b[1] ? [[a[0], -a[1] + o], [b[0], -b[1] + o]] : [[a[0] + o, -a[1]], [b[0] + o, -b[1]]], 0.13, COLORS.yellow); };
   middle([-85, 0], [117, 0]);
   middle([143, 0], [215, 0]);
   middle([-45, maple], [117, maple]);
@@ -198,7 +198,7 @@ function drawRoads({ ctx, shot, reach }) {
       line(-med, COLORS.yellow);
     } else if (!oneWay) {
       const dashed = (p) => !!passing && p.s > passing.from && p.s < passing.to;
-      for (const o of [-0.14, 0.14]) for (const part of [run.filter((p) => p.s <= (passing?.from ?? Infinity)), run.filter((p) => p.s >= (passing?.to ?? Infinity))]) stroke(ctx, part.map((p) => beside(p, o)), 0.13, COLORS.yellow);
+      for (const o of [-0.19, 0.19]) for (const part of [run.filter((p) => p.s <= (passing?.from ?? Infinity)), run.filter((p) => p.s >= (passing?.to ?? Infinity))]) stroke(ctx, part.map((p) => beside(p, o)), 0.13, COLORS.yellow);
       stroke(ctx, run.filter(dashed).map((p) => beside(p, 0)), 0.18, COLORS.yellow, [3, 6]);
     }
     const seen = (s) => s >= run[0].s && s <= run.at(-1).s;

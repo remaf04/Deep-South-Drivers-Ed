@@ -739,7 +739,7 @@ export class UI {
     words.append(make('p', { textContent: what }), make('p', { textContent: todo, className: 'todo' }));
     const box = make('div', { className: 'replay' });
     if (entry.shot && entry.kind !== 'check') {
-      const canvas = make('canvas', { width: 640, height: 560 });
+      const canvas = make('canvas', { width: 1120, height: 980 });
       canvas.setAttribute('role', 'img');
       canvas.setAttribute('aria-label', `The scene from above. ${what}`);
       drawShot(canvas, entry.shot);

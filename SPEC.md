@@ -392,3 +392,25 @@
 - The center screen turns 18° toward the driver. It used to be turned 10° the other way.
 - The wipers are 0.6 m long, and `src/wipers.js` works out how far they may swing before a tip would leave the glass.
 - The screen and wipers are part of the car, so they change in every chapter.
+
+## Milestone 22 (Mistake replays & targeted practice)
+- **Mistake Pictures:** Tapping a deduction on the scorecard opens a small top-down picture of that moment, drawn from above with the student's car always pointing up. It shows:
+  - Road edges, lane lines, stop bars and signs or signals near the car.
+  - The student's car, with the path it took over the last 5 seconds.
+  - Nearby cars and pedestrians, with arrows for the ones that were moving.
+  - The spot where the points were lost, marked in red.
+- **What To Do Instead:** Under each picture, two short lines say what happened and what to do next time (e.g., `"You rolled through at 6 mph."` / `"Stop fully until you read 0, then go."`). Every type of deduction gets its own advice.
+- **"Practice This" Button:** Each mistake that can be repeated has a button that starts the player shortly before that spot, on the same map.
+  - In the parking lot and DMV test, it starts the drill where the mistake happened.
+  - On the road and downtown, it starts about 10 seconds of driving before the mistake.
+  - Practice ends after that one skill, then offers **Try Again** or **Back to Scorecard**.
+- **Practice Never Counts:** Practice doesn't change the score, best scores, story progress, license or single-sitting badge. Coaching tips are always on, and a `PRACTICE` label stays on screen.
+- **Second Stop Sign:** Add a STOP sign on the far side of the first Chapter 2 intersection, so one is in view while the driver waits at the bar.
+
+### Milestone 22 decisions
+- Repeated per-second deductions, such as speeding, share one picture, taken when the first point was lost.
+- Traffic in practice is new each time, not an exact copy of the original moment.
+- For rain, deer, trains and yielding mistakes, practice brings back the same kind of situation. If the game can't do that reliably, the button is hidden for that mistake.
+- Skipped safety-check steps have no picture. Their button opens the safety check practice.
+- Pictures last until the next test starts and aren't saved on the device.
+- Recording must not lower the frame rate.

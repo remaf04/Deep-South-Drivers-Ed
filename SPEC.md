@@ -455,3 +455,33 @@
 - Steering changes how fast the wheels turn for keys, and how the on-screen wheel answers near its middle. Full lock is the same for all three.
 - Esc on the pause card keeps driving, and Esc closes the settings.
 - On a phone held sideways, the speed, score and speed limit in the top strip stay at their normal size.
+
+## Milestone 24 (Night driving)
+Status: draft, not built yet.
+
+- **Night Test:** A new free-play test, **Mississippi at Night**, on the same roads as the Mississippi test. It starts after dark and stays dark.
+  - A dark blue sky with stars and a moon, lit house and store windows, and just enough moonlight to see the shape of the land.
+  - The road ahead is lit by the student's headlights. Lane lines, signs and the crossbuck are reflective: they shine back in the beams and stay dim outside them.
+  - Other cars have headlights and taillights, so they show up as lights before the car itself can be seen.
+- **Low & High Beams:** `H` turns the lights on and off as it does now, and `N` switches between low and high beams. On a phone, a high-beam button appears beside the lights button.
+  - Low beams light about 200 feet of road. High beams light about 400 feet.
+  - The usual blue high-beam symbol shows on the dashboard, and beside the speed on the screen.
+- **New Rules (Night Only):**
+  - **Headlights Off (-5 pts):** driving more than 5 seconds without headlights.
+  - **Failed to Dim (-3 pts):** high beams still on within 500 feet of an oncoming car, or within 300 feet behind a car ahead. Counted once for each car.
+  - High beams are never required, but using them on an empty road earns a **Beam use** line on the scorecard.
+- **Oncoming Glare:** Oncoming cars dim their lights for the student. If the student doesn't dim first, they flash theirs once as a reminder before points are lost.
+- **Deer at Night:** Deer are hard to see outside the beams. Their eyes shine back first, farther away with high beams than with low.
+- **Coaching & Voice:** Practice Mode gives tips such as `"Dim your high beams"` and `"Empty road. Use your high beams"`, and the examiner's voice reads them aloud.
+
+### Milestone 24 decisions
+- Night is free play only for now. Story Mode, the license and saved progress don't change.
+- The new rules never apply in the daytime tests. Using high beams in the daytime costs nothing.
+- The student starts with the headlights off, because turning them on is part of the test.
+- Driving faster than the headlights can show brings a coaching tip, not a deduction, because the posted limit still says 55.
+- The deer are fair: at the speed limit with low beams, a driver who is watching can always stop in time.
+- Dimming for a car hidden by a hill or a bend isn't judged until that car can be seen.
+- Mistake pictures, advice and **Practice This** cover the new rules, and practice stays at night. The pictures are drawn in daytime colors so they are easy to read.
+- Only the student's headlights really light the road. Other cars, windows and signs use glow effects that cost very little.
+- The daytime tests must run exactly as fast as before. If the night test can't hold a smooth frame rate on a device, it lowers its own detail (mirrors, stars and glow first), never the road or the hazards.
+- The dark parts must stay readable on a phone in a bright room, so night is never fully black.

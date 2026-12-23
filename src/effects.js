@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CrossingView } from './railroad.js';
+import { eyeShine } from './night.js';
+import { night, PAINT, reflective, whenNight } from './nightview.js';
 
 const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -35,17 +37,19 @@ function buildRain(scene) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   g.setAttribute('tail', new THREE.BufferAttribute(tail, 1));
-  const uniforms = { drift: { value: new THREE.Vector3() }, streak: { value: new THREE.Vector3() }, amount: { value: 0 }, size: { value: new THREE.Vector3(...RAIN.box) } };
+  const uniforms = { drift: { value: new THREE.Vector3() }, streak: { value: new THREE.Vector3() }, amount: { value: 0 }, size: { value: new THREE.Vector3(...RAIN.box) }, ...night };
   const material = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
     vertexShader: `
       attribute float tail;
       uniform vec3 drift, streak, size;
       varying float fade;
+      ${PAINT[0]}
       void main() {
         vec3 p = mod(position * size + drift - cameraPosition, size) - size * 0.5;
         float away = length(p.xz);
         fade = smoothstep(1.2, 3.0, away) * (1.0 - smoothstep(12.0, 17.0, away)) * (1.0 - tail * 0.8);
+        if (night > 0.0) fade *= 0.16 + 1.3 * beamAt(cameraPosition + p); // it shows in the beams
         gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + p + streak * tail, 1.0);
       }`,
     fragmentShader: `
@@ -93,6 +97,7 @@ function buildDeer(buck) {
 class DeerView {
   constructor(scene) {
     this.material = lambert('#ffffff', { vertexColors: true, flatShading: true });
+    whenNight((on) => this.material.color.setScalar(on ? 1.9 : 1)); // a pale shape once the beams reach it
     const leg = painted([[box(0.09, 0.78, 0.09, 0, -0.39, 0), '#6f4a2c']]);
     this.herd = [true, false].map((buck) => {
       const group = new THREE.Group();
@@ -109,6 +114,20 @@ class DeerView {
       scene.add(group);
       return { group, body, legs, stride: 0 };
     });
+  }
+
+  /** Two eyes for each animal, as far as the headlights find them. */
+  glow(glows) {
+    for (const { group } of this.herd) {
+      if (!group.visible || group.rotation.x) continue;
+      const { x, y, z } = group.position;
+      const pos = night.beamPos.value;
+      const shine = eyeShine(x - pos.x, z - pos.z, night.beamDir.value, night.beamReach.value);
+      if (!shine) continue;
+      const s = group.scale.x;
+      const [fx, fz] = [Math.cos(group.rotation.y), -Math.sin(group.rotation.y)];
+      for (const side of [-0.11, 0.11]) glows.add(x + (fx * 1.1 - fz * side) * s, y + 1.6 * s, z + (fz * 1.1 + fx * side) * s, '#c8ff8a', 1, shine * 2);
+    }
   }
 
   update({ deer, crossing }, alpha, dt) {
@@ -146,7 +165,9 @@ function paddleFace(text, fill, sides, turn) {
   ctx.fillText(text, 128, 134, 210);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  return lambert('#ffffff', { map, alphaTest: 0.5, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25 });
+  const material = lambert('#ffffff', { map, alphaTest: 0.5, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25 });
+  whenNight((on) => { material.emissiveIntensity = on ? 0.9 : 0.25; }); // lit from inside
+  return material;
 }
 
 /** A traffic cone and its material. */
@@ -158,7 +179,7 @@ export function coneModel() {
       [new THREE.CylinderGeometry(0.085, 0.12, 0.2, 12).translate(0, 0.38, 0), '#f6f6f2'],
       [new THREE.CylinderGeometry(0.035, 0.085, 0.24, 12).translate(0, 0.6, 0), '#ff6a13'],
     ]),
-    orange: lambert('#ffffff', { vertexColors: true, emissive: '#3a1400' }),
+    orange: reflective(lambert('#ffffff', { vertexColors: true, emissive: '#3a1400' }), 0.7),
   };
 }
 
@@ -173,7 +194,7 @@ class WorkView {
       [new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.62, 0), '#ffffff'],
       [box(0.4, 0.03, 0.32, 0.03, 1.63, 0), '#ffffff'],
     ]);
-    const material = lambert('#ffffff', { vertexColors: true });
+    const material = reflective(lambert('#ffffff', { vertexColors: true }), 0.7);
     const stop = paddleFace('STOP', '#b5121b', 8, Math.PI / 8);
     const slow = paddleFace('SLOW', '#ff8a1c', 4, 0);
     const pole = new THREE.CylinderGeometry(0.02, 0.02, 2.1, 6).translate(0, 1.05, 0);
@@ -199,7 +220,7 @@ class WorkView {
       group.add(body, paddle);
       group.userData.still = { x: at.x, z: at.z, r: 2 };
       scene.add(group);
-      return [{ zone, dir, paddle, angle: Math.PI }];
+      return [{ zone, dir, paddle, group, angle: Math.PI }];
     }));
 
     // One instanced mesh for each work zone, so that far ones are not drawn
@@ -219,6 +240,13 @@ class WorkView {
     this.matrix = new THREE.Matrix4();
     this.turn = new THREE.Euler();
     this.moving = true;
+  }
+
+  glow(glows, eye) {
+    for (const { zone, dir, group } of this.flaggers) {
+      const { x, y, z } = group.position;
+      if (Math.hypot(x - eye.x, z - eye.z) < 420) glows.add(x, y + 2.25, z, zone.go === dir ? '#ff9a2c' : '#ff4a3c', 1.7, 0.45);
+    }
   }
 
   update(dt) {
@@ -254,6 +282,12 @@ export class Effects {
     this.deer = new DeerView(scene);
     this.work = new WorkView(scene, net, hazards.cones);
     this.crossing = new CrossingView(scene, net);
+  }
+
+  glow(glows, eye) {
+    this.deer.glow(glows);
+    this.work.glow(glows, eye);
+    this.crossing.glow(glows);
   }
 
   /** velocity: the car's, as a THREE.Vector3; dt is 0 while paused. */

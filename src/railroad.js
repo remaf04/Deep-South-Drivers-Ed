@@ -1,6 +1,7 @@
 // Draws the Mississippi railroad crossing: track, gates, warning lights and the train.
 // When any of it moves is decided in hazards.js.
 import * as THREE from 'three';
+import { reflective } from './nightview.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addMesh, canvasTexture, lambert, signText } from './world.js';
 import { box, paint } from './vehicles.js';
@@ -63,7 +64,7 @@ function crossbuck() {
       ctx.restore();
     }
   });
-  return new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), lambert('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.2 }));
+  return new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), reflective(lambert('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.2 })));
 }
 
 /** One engine and eight cars, nose towards +x. */
@@ -93,7 +94,7 @@ export class CrossingView {
   constructor(scene, net) {
     this.rail = net.rail;
     const arm = net.rail.road.paved + POST - 0.35;
-    const metal = lambert('#ffffff', { vertexColors: true });
+    const metal = reflective(lambert('#ffffff', { vertexColors: true }), 0.45);
     const post = mergeGeometries([
       box(0.14, 4.4, 0.14, 0, 2.2, 0, '#b9bec1'), box(0.5, 1, 0.45, 0, 0.75, 0.05, '#9aa0a3'), box(0.1, 0.1, 1.3, 0, 2.75, 0, '#2a2d2f'),
       ...[-0.5, 0.5].map((z) => paint(new THREE.CylinderGeometry(0.3, 0.3, 0.08, 18).rotateZ(Math.PI / 2).translate(0, 2.75, z), '#15181a')),
@@ -149,6 +150,19 @@ export class CrossingView {
       return mesh;
     });
     this.clock = 0;
+    this.spot = new THREE.Vector3();
+  }
+
+  glow(glows) {
+    for (const { lamp } of this.lamps) {
+      if (lamp.material !== this.lit) continue;
+      const { x, y, z } = lamp.getWorldPosition(this.spot);
+      glows.add(x, y, z, '#ff2a1c', lamp.scale.x < 1 ? 0.9 : 2.2, 0.9);
+    }
+    const [engine] = this.cars;
+    if (!engine.visible) return;
+    const dir = Math.cos(engine.rotation.y);
+    glows.add(engine.position.x + dir * 7.9, engine.position.y + 4.2, engine.position.z, '#fff3c4', 7, 1.4);
   }
 
   update({ gate, trainCars }, alpha, dt) {

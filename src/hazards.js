@@ -3,7 +3,7 @@
 // Decides what happens and when. No rendering, and no grading (see rules.js).
 import { LANE } from './network.js';
 import { CAR, MPH } from './physics.js';
-import { OPPOSITE } from './traffic.js';
+import { KINDS, OPPOSITE } from './traffic.js';
 
 /** Storms cover a stretch of the route: [road, m] to [road, m]. */
 const STORMS = [
@@ -195,6 +195,15 @@ export class Hazards {
     const path = traffic.lane(net.road[encounter.road], 1, 0);
     for (const c of [...traffic.cars]) if (c.path === path && Math.abs(c.d - encounter.s) < 45) traffic.remove(c);
     traffic.addTruck(path, encounter.s, encounter.speed);
+  }
+
+  /** For practice at night: one car to dim for, coming or going. */
+  sendCar({ road, s, dir, speed }) {
+    const { traffic, net } = this;
+    const path = traffic.lane(net.road[road], dir, 0);
+    const d = dir > 0 ? s : path.length - s;
+    for (const c of [...traffic.cars]) if (c.path === path && Math.abs(c.d - d) < 40) traffic.remove(c);
+    traffic.add(path, d, speed, { ...KINDS[0], cap: speed });
   }
 
   /** For practice: a line of cars comes to the 4-way stop at this end of a road from the side. */

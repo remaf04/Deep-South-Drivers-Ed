@@ -55,7 +55,7 @@
 
   <section id="cluster">
     <svg class="arrow" id="left" viewBox="0 0 40 40" aria-label="Left signal"><path d="M4 20 20 5v9h16v12H20v9z"/></svg>
-    <div class="panel" id="speed"><b id="mph">0</b><span>MPH</span></div>
+    <div class="panel" id="speed"><b id="mph">0</b><span>MPH</span><svg id="beam" viewBox="0 0 40 40" role="img" aria-label="High beams"><path d="M20 8h4a13 12 0 0 1 0 24h-4zM3 10h12M3 17h12M3 24h12M3 31h12"/></svg></div>
     <svg class="arrow" id="right" viewBox="0 0 40 40" aria-label="Right signal"><path d="M36 20 20 5v9H4v12h16v9z"/></svg>
     <div id="limit"><span>SPEED<br>LIMIT</span><b id="posted">45</b></div>
     <button id="lights" type="button" aria-pressed="false" aria-label="Headlights and wipers (H)">
@@ -70,6 +70,7 @@
   <section id="touch" aria-label="Touch controls">
     <div class="keys" id="touch-aux">
       <button type="button" data-command="lights" aria-label="Headlights and wipers"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 9c-7 0-11 5-11 11s4 11 11 11c2-6 2-16 0-22zM23 11l8-2M24 20h9M23 29l8 2"/></svg></button>
+      <button type="button" data-command="beams" aria-label="High beams"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M21 8h3a12 12 0 0 1 0 24h-3zM4 10h11M4 17h11M4 24h11M4 31h11"/></svg></button>
       <button type="button" data-command="camera" aria-label="Change camera"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 12h7l3-4h10l3 4h7v20H5z"/><circle cx="20" cy="21" r="6"/></svg></button>
       <button type="button" data-command="reset" aria-label="Back to lane"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 14a13 13 0 1 1-2 9M8 6v9h9"/></svg></button>
       <button type="button" data-command="menu" aria-label="Menu"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 11h24M8 20h24M8 29h24"/></svg></button>
@@ -119,6 +120,10 @@
       <button type="button" id="story-over" hidden></button>
     </section>
     <h2 id="free-play">Free play: any test, any time</h2>
+    <fieldset id="daytime"><legend>Time of day</legend>
+      <label><input type="radio" name="daytime" value="day"><span>Day</span></label>
+      <label><input type="radio" name="daytime" value="night"><span>Night</span></label>
+    </fieldset>
     <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
     <ul id="scenarios"></ul>
     <p id="controls"></p>

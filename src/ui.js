@@ -32,7 +32,7 @@ export const ICONS = {
 const ARMS = { 'hand-left': ['M34 31H78', 'Arm straight out'], 'hand-right': ['M34 31H58V7', 'Arm bent up'], 'hand-stop': ['M34 31H58V55', 'Arm bent down'] };
 const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
 const CONTROLS = [
-  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights and wipers'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
+  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights and wipers'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
 /** Miles from 1,000 feet up, then every foot down to 0: [number, unit]. */
@@ -256,7 +256,7 @@ export class UI {
     this.story = story;
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
-        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings',
+        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -293,8 +293,11 @@ export class UI {
     this.el.coaching.checked = !remembered(EXAM_KEY);
     this.el.coaching.addEventListener('change', () => (this.coaching ? forget : remember)(EXAM_KEY));
     this.el['tip-close'].addEventListener('click', () => { this.el.tip.hidden = true; remember(TIP_KEY); });
+    this.el.daytime.addEventListener('change', ({ target }) => settings.set('night', target.value === 'night'));
     this.buildMenu(net, scenarios, onStart);
   }
+
+  get inMenu() { return !this.el.menu.hidden; }
 
   /** Practice Mode: tips before deductions. */
   get coaching() { return this.el.coaching.checked; }
@@ -369,6 +372,8 @@ export class UI {
       el[`set-${name}`].nextElementSibling.textContent = `${Math.round(values[name] * 100)}%`;
     }
     for (const radio of el.settings.querySelectorAll('[type="radio"]')) radio.checked = values[radio.name] === radio.value;
+    for (const radio of el.daytime.querySelectorAll('input')) radio.checked = values.night === (radio.value === 'night');
+    el.scenarios.classList.toggle('night', values.night);
     el['set-fps'].checked = values.fps;
     el.fps.hidden = !values.fps;
     if (document.body.classList.toggle('large', values.text === 'large') !== this.large) {
@@ -426,6 +431,7 @@ export class UI {
 
     for (const scenario of scenarios) {
       const button = document.createElement('button');
+      if (scenario.level) button.className = 'daytime';
       for (const [tag, text] of [['b', scenario.name], ['span', scenario.miles ? `${scenario.miles.toFixed(1)} mi` : 'Drill'], ['small', scenario.blurb]]) {
         const node = document.createElement(tag);
         node.textContent = text;
@@ -504,6 +510,7 @@ export class UI {
   /** score: what the student has left, when a chapter goes on in another place. */
   startExam(scenario, score = 100, practice = false) {
     document.body.classList.toggle('practice', practice);
+    document.body.classList.toggle('night', !!scenario.night);
     this.practice = practice;
     this.el['check-skip'].textContent = `Skip this step${practice ? '' : ' (-2 pts)'}`;
     document.body.classList.add('driving');
@@ -588,7 +595,7 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, parkBrake = false, defrost = false, check = null }) {
+  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, highBeams = false, parkBrake = false, defrost = false, check = null }) {
     const { el } = this;
     this.drawCheck(check);
     for (const [name, on] of [['park', parkBrake], ['defrost', defrost], ['hazards', signals.hazard]]) {
@@ -606,6 +613,10 @@ export class UI {
     this.set('lights', lightsOn, (v) => {
       el.lights.setAttribute('aria-pressed', v);
       el.touch.querySelector('[data-command="lights"]').setAttribute('aria-pressed', v);
+    });
+    this.set('beams', lightsOn && highBeams, (v) => {
+      el.beam.classList.toggle('lit', v);
+      el.touch.querySelector('[data-command="beams"]').setAttribute('aria-pressed', v);
     });
     const urgent = advice?.kind === 'stop' || advice?.urgent;
     if (urgent) tip = null; // it waits, and so does its countdown
@@ -686,7 +697,7 @@ export class UI {
 
     const lost = (kind) => exam.log.filter((e) => e.kind === kind).reduce((sum, e) => sum + e.points, 0);
     const times = (n) => (n === 1 ? 'once' : `${n} times`);
-    const { yields, stops, lights, turns, lanes, trucks, deer, storms, flaggers, walkers, redTurns, schools, vans, parking, looks, fourWays, trains, arrows, curves } = exam.tally;
+    const { yields, stops, lights, turns, lanes, trucks, deer, storms, flaggers, walkers, redTurns, schools, vans, parking, looks, fourWays, trains, arrows, curves, dims } = exam.tally;
     const { followed, missed } = exam.coach;
     const tips = followed + missed;
     const count = (kind) => exam.log.filter((e) => e.kind === kind).length;
@@ -694,6 +705,8 @@ export class UI {
     const of = ({ done, right }, what) => (done ? `${right} of ${done} ${what}` : 'Not tested on this drive');
     const signals = { done: turns.done + lanes.done, right: turns.right + lanes.right };
     const tipRow = ['Coach tips', exam.coach.on ? tips ? `Followed ${followed} of ${tips} coach tip${tips === 1 ? '' : 's'}` : 'None needed' : 'Off in Exam Mode', 0];
+    const share = Math.round((100 * exam.night.high) / Math.max(1, exam.night.metres));
+    const beams = trip.scenario.park ? (lost('beams') ? 'High beams on lit streets' : 'Low beams in town') : `${dims.done ? `Dimmed for ${dims.right} of ${dims.done} car${dims.done === 1 ? '' : 's'}` : 'No cars to dim for'}, high beams ${share}% of the way`;
     const crashRow = ['Collisions', lost('collision') ? exam.log.at(-1).message.replace('Collision with', 'Hit') : 'No contact', lost('collision')];
     const drills = trip.results?.map(({ name, note, state }, i) => [`${i + 1}. ${name}`, note, state ?? '–']) ?? [];
     const bonusRow = ['Readiness bonus', exam.earned ? `+${exam.earned} for a clean safety check, ${exam.earned - exam.bonus} used` : 'Only for a safety check without skips or mistakes', 0];
@@ -738,6 +751,8 @@ export class UI {
         ['Log trucks', trucks.done ? of(trucks, 'passed properly') : 'Unsafe passing or following', lost('tailgate') + lost('pass'), trucks.done],
         ['Deer crossings', of(deer, 'handled in lane'), 0, deer.done],
         ['Rain', lost('weather') ? 'Lights late or speed too high' : 'Lights on, speed down', lost('weather'), storms.done],
+        ['Headlights', lost('dark') ? 'Turned on late' : 'On in the dark', lost('dark'), trip.scenario.night],
+        ['Beam use', beams, lost('dim') + lost('beams'), trip.scenario.night],
         ['Work zones', lost('cone') ? `${of(flaggers, 'paddles obeyed')}, hit cones` : of(flaggers, 'paddles obeyed'), lost('paddle') + lost('cone'), flaggers.done],
         ['Crosswalks', `${walkers.done ? of(walkers, 'yields made') : 'No one in the way'}${count('block') ? ', blocked at a red' : ''}`, lost('yield') + lost('block'), walkers.done],
         ['Turns on red', of(redTurns, 'legal'), lost('redturn'), redTurns.done],

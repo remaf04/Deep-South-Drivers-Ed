@@ -1,6 +1,8 @@
 // The student's car: procedural low-poly sedan with working lamps and a dashboard.
 // Model axes match the physics chassis: +x forward, +y up, +z right.
 import * as THREE from 'three';
+import { REACH } from './night.js';
+import { isNight, night } from './nightview.js';
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
@@ -137,6 +139,7 @@ export class CarModel {
     const amber = lamp('#8a5312', '#ffa412');
     const white = lamp('#8d9296', '#ffffff');
     const glow = this.glowTexture();
+    const tail = new THREE.MeshBasicMaterial({ color: '#a01812' });
     const add = (type, parent, w, h, d, x, y, z, halo) => {
       const mesh = box(parent, type.off, w, h, d, x, y, z);
       mesh.castShadow = false;
@@ -147,9 +150,10 @@ export class CarModel {
       sprite.scale.setScalar(halo);
       sprite.visible = false;
       parent.add(sprite);
-      return (on) => {
-        mesh.material = on ? type.on : type.off;
-        sprite.visible = on;
+      return (on, dim = false) => { // dim: a tail light
+        mesh.material = on ? type.on : dim ? tail : type.off;
+        sprite.visible = on || dim;
+        sprite.material.opacity = on ? 0.75 : 0.3;
       };
     };
     this.brakeLamps = [-0.62, 0.62].map((z) => add(red, body, 0.06, 0.17, 0.34, -2.24, 0.82, z, 0.95));
@@ -255,7 +259,7 @@ export class CarModel {
   }
 
   /** alpha blends between the last two physics steps. weather: { rain, cloud }. */
-  update(car, signals, alpha, dt, lightsOn, weather) {
+  update(car, signals, alpha, dt, lightsOn, weather, high = false) {
     const { body, prevPosition: p, prevQuaternion: q } = car;
     this.root.position.set(
       p.x + (body.position.x - p.x) * alpha,
@@ -274,14 +278,20 @@ export class CarModel {
     this.glass.update(dt, lightsOn, 0);
     this.view.update(dt, lightsOn, weather.rain);
     for (const set of this.headLamps) set(lightsOn);
-    this.beam.intensity = lightsOn ? 26 + weather.cloud * 22 : 0;
-    this.haze.opacity = 0.03 + weather.cloud * 0.05;
-    for (const cone of this.cones) cone.visible = lightsOn;
+    const dark = isNight();
+    const reach = REACH[high ? 'high' : 'low'];
+    this.beam.intensity = !lightsOn ? 0 : dark ? (high ? 10 : 8) : 26 + weather.cloud * 22;
+    Object.assign(this.beam, dark ? { decay: 0, distance: reach, angle: 0.62, penumbra: 0.85 } : { decay: 1, distance: 75, angle: 0.42, penumbra: 0.7 });
+    this.haze.opacity = 0.03 + weather.cloud * 0.05 + (high ? 0.02 : 0);
+    for (const cone of this.cones) cone.visible = lightsOn && !(dark && this.plain);
     this.root.updateMatrixWorld();
     this.beam.position.set(2.1, 0.25, 0).applyMatrix4(this.root.matrixWorld);
-    this.beam.target.position.set(22, -0.75, 0).applyMatrix4(this.root.matrixWorld);
+    this.beam.target.position.set(22, dark && high ? 0.15 : -0.75, 0).applyMatrix4(this.root.matrixWorld);
+    night.beamPos.value.copy(this.beam.position);
+    night.beamDir.value.subVectors(this.beam.target.position, this.beam.position).normalize();
+    night.beamReach.value = lightsOn ? reach : 0;
 
-    for (const set of this.brakeLamps) set(car.braking);
+    for (const set of this.brakeLamps) set(car.braking, dark && lightsOn);
     for (const set of this.reverseLamps) set(car.reversing);
     for (const side of ['left', 'right']) {
       for (const set of this.blinkers[side]) set(signals.glows(side));

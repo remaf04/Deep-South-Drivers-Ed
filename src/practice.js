@@ -2,8 +2,8 @@
 // Pure logic; main.js drives it with an examiner of its own, so nothing here can count.
 import { turnDirection } from './rules.js';
 
-const LEAST = { stop: 80, turn: 100, arrow: 150, rail: 150, paddle: 140, tailgate: 150, pass: 150, weather: 100, collision: 90 }; // m of run-up
-const AFTER = { tailgate: 250, pass: 350, look: 250, signal: 250, speeding: 150, school: 60, weather: 220, collision: 60 }; // m past the spot
+const LEAST = { stop: 80, turn: 100, arrow: 150, rail: 150, paddle: 140, tailgate: 150, pass: 150, weather: 100, collision: 90, dim: 150 }; // m of run-up
+const AFTER = { tailgate: 250, pass: 350, look: 250, signal: 250, speeding: 150, school: 60, weather: 220, collision: 60, dark: 150, dim: 350, beams: 120 }; // m past the spot
 const CROSSINGS = ['stop', 'red', 'redturn', 'block', 'turn', 'arrow', 'yield']; // these happen at an intersection
 const AT_RED = ['red', 'redturn', 'block']; // practicing one of these, none of them is right
 const ROOM = 70; // m to an intersection from a start before it
@@ -22,7 +22,7 @@ function kindOf({ kind, message }) {
 /**
  * How to practice a deduction, or null if the same situation cannot be brought back:
  * { check } the safety check, { step } a step of a drill, or
- * { start: { leg, s }, end: { leg, s } | null, leg, red, people, fourWay, truck } on the route.
+ * { start: { leg, s }, end: { leg, s } | null, leg, red, people, fourWay, truck, car } on the route.
  */
 export function practicePlan(entry) {
   if (entry.kind === 'check') return { check: true };
@@ -70,6 +70,12 @@ export function practicePlan(entry) {
     plan.people = { node: road.ends[1].node, arms: [next.ends[0].arm, road.ends[1].arm] };
   }
   if (kind === 'turn') plan.fourWay = road.ends[1];
+  if (kind === 'dim') {
+    // Somebody to dim for, on the road the practice starts on
+    const from = roadOf(start.leg);
+    plan.car = /oncoming/.test(entry.message) ? { road: from.id, s: Math.min(from.length - 25, start.s + 480), dir: -1, speed: 21 } : { road: from.id, s: Math.min(from.length - 25, start.s + 80), dir: 1, speed: 15 };
+    plan.leg = start.leg;
+  }
   if (kind === 'tailgate' || kind === 'pass') {
     if (road.lanes > 1 || road.oneWay) return null;
     plan.truck = start.leg === leg ? { road: road.id, s: start.s + 75, speed: 8 } : { road: road.id, s: 45, speed: 3 };
@@ -94,7 +100,7 @@ function back(roadOf, leg, s, run, first) {
 /** What the examiner counts when the skill comes up, by kind; the rest always counts as tried. */
 const TESTED = {
   stop: ['stops'], red: ['lights'], redturn: ['redTurns', 'lights'], block: ['lights'], turn: ['fourWays', 'yields'], arrow: ['arrows'], rail: ['trains'],
-  paddle: ['flaggers'], yield: ['walkers', 'yields'], lotyield: ['yields'], look: ['looks'], signal: ['turns', 'lanes'], curve: ['curves'],
+  paddle: ['flaggers'], yield: ['walkers', 'yields'], lotyield: ['yields'], look: ['looks'], signal: ['turns', 'lanes'], curve: ['curves'], dim: ['dims'],
 };
 
 export class Practice {
@@ -111,7 +117,8 @@ export class Practice {
 
   /** Put the situation back in place, once everything else is reset. */
   stage({ hazards }) {
-    const { truck, people, fourWay } = this.plan;
+    const { truck, people, fourWay, car } = this.plan;
+    if (car) hazards.sendCar(car);
     if (truck) hazards.sendTruck(truck);
     if (people) hazards.gather(people);
     if (fourWay) hazards.sendCrossing(fourWay);

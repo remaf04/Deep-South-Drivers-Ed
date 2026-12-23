@@ -291,7 +291,7 @@ function buildSigns(scene, net, solids) {
 
 /** Same shape as buildWorld(): solids for the physics and an update for each frame. */
 export function buildDmv(scene, net) {
-  const updateSky = buildSky(scene);
+  const { update: updateSky } = buildSky(scene);
   const solids = net.solids();
   buildGround(scene);
   buildPaint(scene, net);

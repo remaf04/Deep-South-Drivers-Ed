@@ -1,7 +1,7 @@
 // Wires the simulation together: input, fixed-step loop, cameras and rendering.
 import * as THREE from 'three';
 import { setUpInstall } from './install.js';
-import { Vehicle, TurnSignals, Glance, HeadSpring, STEP } from './physics.js';
+import { CAR, Vehicle, TurnSignals, Glance, HeadSpring, STEP } from './physics.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
 import { CityNetwork, CityHazards } from './city.js';
 import { buildDowntown, DowntownEffects } from './downtown.js';
@@ -27,6 +27,8 @@ import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
 import { Sound } from './audio.js';
+import { NightWatch } from './night.js';
+import { Glows, isNight, setNight } from './nightview.js';
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
 const phone = matchMedia('(pointer: coarse)').matches;
@@ -39,14 +41,14 @@ function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic)
   const world = build(scene, net);
   const traffic = new TrafficType(net);
   const hazards = new HazardsType(net, traffic);
-  return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons) };
+  return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons), glows: world.glow ? new Glows(scene) : null, watch: new NightWatch(net) };
 }
 const country = buildLevel(new RoadNetwork(), buildWorld, Hazards, Effects);
 const cityNet = new CityNetwork();
 let downtown = null; // built the first time it is picked
 let lot = null;
 let dmv = null;
-let { net, scene, world, traffic, trafficView, hazards, effects } = country;
+let { net, scene, world, traffic, trafficView, hazards, effects, glows, watch } = country;
 
 const car = new Vehicle(net.height);
 car.onCollision = ({ what, id }) => {
@@ -63,7 +65,7 @@ const model = new CarModel();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.15, VIEW_DISTANCE);
 
 function enter(level) {
-  ({ net, scene, world, traffic, trafficView, hazards, effects } = level);
+  ({ net, scene, world, traffic, trafficView, hazards, effects, glows, watch } = level);
   scene.add(model.root, model.beam, model.beam.target, camera);
   car.height = net.height;
   car.setSolids(world.solids);
@@ -105,10 +107,10 @@ const settings = new Settings(store, applySettings);
 const speaker = new Speaker(undefined, () => applySettings());
 const narrator = new Narrator(speaker, (on) => sound.duck(on));
 const ui = new UI({ net, scenarios, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
-ready = true;
-applySettings();
 let running = false;
 let paused = null; // in Story Mode: 'part' between two places, 'drive' in the middle of one
+ready = true;
+applySettings();
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
 const CRASH_TIME = 1.6; // s of aftermath before the scorecard
 let practice = null; // one mistake from the scorecard, driven again
@@ -118,6 +120,7 @@ let advice = null; // hazard warning on show
 let trip = null;
 let limit = 55;
 let lightsOn = false; // headlights and wipers together
+let highBeams = false;
 let parkBrake = false;
 let defrost = false;
 /** The examiner's safety check, while it goes on; the car cannot move until it is over. */
@@ -126,7 +129,22 @@ const checking = () => (running && hazards.check?.active ? hazards.check : null)
 function toggleLights() {
   if (!running || crash !== null) return;
   lightsOn = !lightsOn;
+  highBeams = false;
   sound.relay(lightsOn);
+}
+
+/** High or low, once the headlights are on. */
+function toggleBeams() {
+  if (!lightsOn) return;
+  highBeams = !highBeams;
+  sound.relay(highBeams);
+}
+
+/** Day or night, for whatever is on the screen. */
+function turnDark(on) {
+  setNight(on);
+  renderer.shadowMap.autoUpdate = !on; // moonlight throws no shadows worth drawing
+  renderer.shadowMap.needsUpdate = true;
 }
 
 /** Settings take effect at once, even in the middle of a drive. */
@@ -138,6 +156,7 @@ function applySettings() {
   narrator.setOn(values.voice && !!speaker.voice && !sound.muted);
   car.keySteering = steering.keys;
   ui.touch.wheel.curve = steering.curve;
+  if (!running && !paused && ui.inMenu) turnDark(values.night && !!glows); // the menu shows the choice
   ui.drawSettings(speaker);
 }
 
@@ -279,6 +298,7 @@ function keepDriving() {
 
 /** goingOn: a chapter's next part, on the same score. */
 function startExam(scenario, goingOn = false) {
+  if (!story.active && ui.inMenu && settings.values.night && !scenario.level) scenario = { ...scenario, name: `${scenario.name} at Night`, night: true };
   practice = null;
   exam = graded;
   exam.coaching = ui.coaching;
@@ -289,6 +309,7 @@ function startExam(scenario, goingOn = false) {
 function setUp(scenario, plan, goingOn = false) {
   sound.start();
   speaker.unlock();
+  turnDark(!!scenario.night);
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
   else if (scenario.level === 'dmv') enter(dmv ??= buildLevel(new DmvNetwork(), buildDmv, DmvHazards, LotEffects, DmvTraffic));
   else if (scenario.level === 'lot') enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
@@ -299,7 +320,8 @@ function setUp(scenario, plan, goingOn = false) {
   crash = null;
   advice = null;
   net.lights.reset();
-  lightsOn = defrost = false;
+  lightsOn = !!plan && !!scenario.night && practice.kind !== 'dark'; // a practice starts with them on
+  highBeams = defrost = false;
   parkBrake = !!hazards.check; // the DMV's car is handed over parked
   if (plan?.start) Object.assign(trip, plan.start);
   let pose = plan?.start ? net.lanePose(trip.road, trip.s) : trip.startPose;
@@ -330,6 +352,7 @@ function openMenu() {
   narrator.reset();
   story.leave();
   ui.showMenu();
+  turnDark(settings.values.night && !!glows);
 }
 
 // ---------------------------------------------------------------- input
@@ -357,7 +380,7 @@ addEventListener('keydown', (e) => {
   command(COMMAND_KEYS[e.code]);
 });
 
-const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin' };
+const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin' };
 const CHECK_KEYS = { KeyX: 'hazards', Digit1: 'hand-left', Digit2: 'hand-right', Digit3: 'hand-stop' }; // only during the safety check
 const LOOK_KEYS = { KeyZ: 'left', KeyX: 'right' }; // held, not tapped
 const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
@@ -374,6 +397,7 @@ function command(name) {
   if (name === 'park') togglePark();
   if (name === 'left' || name === 'right') signals.toggle(name);
   if (name === 'lights') toggleLights();
+  if (name === 'beams') toggleBeams();
   if (name === 'gear') ui.touch.shift(Math.abs(car.speed) < GEAR_SPEED);
   if (name === 'camera') setCockpit(!cockpit);
   if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
@@ -482,6 +506,7 @@ function simulate() {
     place,
     where: net.region ?? STATE_NAMES[stateAt(x, z)],
     headlights: lightsOn,
+    night: isNight() ? { high: highBeams, town: !!net.bay, cars: watch.update(STEP, player, traffic.cars, lightsOn && highBeams) } : null,
     plan: trip.plan(place),
     alarm: advice?.kind === 'stop' || !!advice?.urgent,
     ...hazards.report(),
@@ -611,8 +636,26 @@ function easeLoad(dt) {
   load.frames++;
   if (load.time < 3) return;
   const ratio = renderer.getPixelRatio();
-  if (load.frames / load.time < 52 && ratio > 1) renderer.setPixelRatio(Math.max(1, ratio - 0.25));
+  const slow = load.frames / load.time < 52;
+  if (slow && isNight() && spare < 3) lowerDetail(++spare);
+  else if (slow && ratio > 1) renderer.setPixelRatio(Math.max(1, ratio - 0.25));
   Object.assign(load, { time: 0, frames: 0 });
+}
+
+/** What night can do without on a slow phone, one step at a time; never the road or the hazards. */
+let spare = 0;
+function lowerDetail(step) {
+  if (step === 1) mirrors.rest = true;
+  if (step === 2) { model.plain = true; for (const level of [country, downtown]) if (level) level.world.stars.shown = false; }
+}
+
+/** Every lamp in sight, once the scene has moved to this frame. */
+function drawGlows() {
+  if (!isNight() || !glows) return;
+  world.glow(glows, camera.position);
+  trafficView.glow(glows, camera.position, (id) => watch.flashes(id));
+  effects.glow(glows, camera.position);
+  glows.finish(camera.position, spare < 3 ? hazards.weather.wet : 0, model.root.position.y - CAR.rideHeight);
 }
 
 /** The next instruction with the distance from where the car is drawn, between two physics steps. */
@@ -648,21 +691,22 @@ function frame(now) {
   const alpha = running ? accumulator / STEP : 1;
   const moved = running ? dt : 0;
   const { weather } = hazards;
-  model.update(car, signals, alpha, moved, lightsOn, weather);
-  trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5);
+  model.update(car, signals, alpha, moved, lightsOn, weather, lightsOn && highBeams);
+  trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isNight());
   updateCamera(dt);
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity));
+  drawGlows();
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
-  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
+  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, highBeams, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
 
   if (running && crash === null) narrator.update(dt, { instruction: trip.instruction, place: trip.leg ?? hazards.drills?.index, course: !!trip.scenario.level, mph: car.mph, advice, tip: advice?.kind === 'stop' || advice?.urgent ? null : exam.coach.tip, check: checking() });
 
   mirror.visible = cockpit && upright && running && Math.abs(glance.angle) < MIRROR_LOOK;
   if (cockpit) {
-    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud });
+    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams });
     camera.updateMatrixWorld();
     const far = weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds
     mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror], mirror.visible);
@@ -676,4 +720,4 @@ ui.showMenu();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

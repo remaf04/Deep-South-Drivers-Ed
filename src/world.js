@@ -6,6 +6,7 @@ import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
 import { LANE, BAY, VERGE, STATES, STATE_NAMES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
 import { buildTrack } from './railroad.js';
+import { buildStars, isNight, litAtNight, MOON, night, PAINT, reflective, whenNight } from './nightview.js';
 
 export const YELLOW = '#f0b323';
 export const WHITE = '#eeeeea';
@@ -266,18 +267,21 @@ function asphalt(ctx, w, h, pxPerM, seed = 7) {
 
 /** Shared by every road surface: 0 dry .. 1 soaked. */
 const wet = { value: 0 };
-const wetSky = { value: new THREE.Color('#8f9ba3') };
+const WET_SKY = { day: new THREE.Color('#8f9ba3'), night: new THREE.Color('#0d131b') };
+const wetSky = { value: WET_SKY.day };
+whenNight((on) => { wetSky.value = on ? WET_SKY.night : WET_SKY.day; });
 
 /** Wet asphalt: darker, with sky glare that builds at low angles and breaks up into puddles. */
 export function wettable(material) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { wet, wetSky });
+    Object.assign(shader.uniforms, { wet, wetSky }, night);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float wet;\nuniform vec3 wetSky;\nvarying vec3 vRoad;')
+      .replace('#include <common>', `#include <common>\nuniform float wet;\nuniform vec3 wetSky;\nvarying vec3 vRoad;${PAINT[0]}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        ${PAINT[1]}
         if (wet > 0.0) {
           float graze = pow(1.0 - clamp(normalize(cameraPosition - vRoad).y, 0.0, 1.0), 4.0);
           float pool = 0.5 + 0.5 * sin(vRoad.x * 0.61 + 2.6 * sin(vRoad.z * 0.23 + 1.3 * sin(vRoad.x * 0.11))) * sin(vRoad.z * 0.47 + 2.2 * sin(vRoad.x * 0.19));
@@ -827,7 +831,7 @@ export function signKit(scene, net, solids) {
     if (!cache.has(def)) {
       const width = def.w > 2 ? 1024 : 512;
       const map = canvasTexture(width, Math.round((width * def.h) / def.w), def.draw);
-      const material = lambert('#ffffff', { map, alphaTest: 0.5, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.18 });
+      const material = reflective(lambert('#ffffff', { map, alphaTest: 0.5, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.18 }));
       const front = new THREE.PlaneGeometry(def.w, def.h);
       const rear = def.outline ? new THREE.CircleGeometry(def.w * 0.51, def.outline, def.outline === 8 ? Math.PI / 8 : 0) : front;
       cache.set(def, { material, front, rear });
@@ -1014,18 +1018,27 @@ function buildSignals(scene, net, solids) {
         scene.add(mesh);
         return { color, mesh };
       });
-      heads.push({ node, arm, move, lamps });
+      heads.push({ node, arm, move, lamps, f });
     }
   }
   addMesh(scene, mergeGeometries(housing), lambert('#1c1f21')).castShadow = true;
   addMesh(scene, mergeGeometries(steel), lambert('#8b9194')).castShadow = true;
-  return () => {
+  const glow = (glows, { x, z }) => {
+    for (const { lamps, f } of heads) {
+      for (const { color, mesh } of lamps) {
+        const p = mesh.position;
+        if (mesh.material !== dark && Math.hypot(p.x - x, p.z - z) < 420) glows.add(p.x, p.y, p.z, COLORS[color], 2.4, 0.9, -f.x, -f.z);
+      }
+    }
+  };
+  const refresh = () => {
     for (const { node, arm, move, lamps } of heads) {
       let now = net.lights.color(node, arm, move);
       if (now === 'flash' && !net.lights.blink(node)) now = null;
       for (const { color, mesh } of lamps) mesh.material = color === now ? lit[color][move] : dark;
     }
   };
+  return { refresh, glow };
 }
 
 // ---------------------------------------------------------------- vegetation
@@ -1226,11 +1239,13 @@ const STYLES = {
   house: { wall: '#eceae2', trim: '#4a5a66', roof: '#4d4a48' },
 };
 
-function facade(style, name, w, h) {
-  const { wall, trim } = STYLES[style];
-  return canvasTexture(1024, Math.round((1024 * h) / w), (ctx, W, H) => {
+/** lit: only the light that comes out of it at night. */
+function facade(style, name, w, h, lit = false) {
+  const { wall, trim } = lit ? { wall: '#000000', trim: '#000000' } : STYLES[style];
+  const wide = lit ? 512 : 1024;
+  return canvasTexture(wide, Math.round((wide * h) / w), (ctx, W, H) => {
     const m = W / w;
-    const glass = '#33454f';
+    const glass = lit ? '#ffc877' : '#33454f';
     ctx.fillStyle = wall;
     ctx.fillRect(0, 0, W, H);
     const box = (fill, x, y, bw, bh) => { ctx.fillStyle = fill; ctx.fillRect(x * m, H - (y + bh) * m, bw * m, bh * m); };
@@ -1251,10 +1266,10 @@ function facade(style, name, w, h) {
       return;
     }
     const bays = Math.round(w / 4.5);
-    for (let i = 0; i < bays; i++) box(glass, (i + 0.12) * (w / bays), 0.5, (w / bays) * 0.76, 2.2);
+    for (let i = 0; i < bays; i++) box(lit && (i * 7 + name.length) % 3 === 0 ? '#5a4022' : glass, (i + 0.12) * (w / bays), 0.5, (w / bays) * 0.76, 2.2);
     box(trim, 0, 3, w, 0.35);
     box(trim, 0, h - 0.4, w, 0.4);
-    ctx.fillStyle = trim;
+    ctx.fillStyle = lit ? '#ffe2b8' : trim;
     const size = Math.min(1.5, h - 4.1) * m;
     signText(ctx, name, W / 2, H - ((h - 0.4 + 3.35) / 2) * m, size, W * 0.85);
   });
@@ -1290,6 +1305,7 @@ function buildBuildings(scene, net, solids) {
     const roofMat = lambert(roof);
     const front = lambert('#ffffff', { map: facade(style, name, w, h) });
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), [wallMat, wallMat, roofMat, wallMat, front, wallMat]);
+    if (style !== 'barn') litAtNight(body, () => lambert('#ffffff', { map: front.map, emissive: '#ffffff', emissiveMap: facade(style, name, w, h, true), emissiveIntensity: 0.85 }), 4);
     const footing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, top - base + 1.2, d + 0.2).translate(0, -(top - base + 1.2) / 2, 0), lambert('#9a948a'));
     group.add(body, footing);
     if (style === 'barn' || style === 'house') {
@@ -1395,6 +1411,8 @@ function buildWorkSites(scene, net, solids) {
 
 const CLEAR = { fog: new THREE.Color(HAZE), near: 180, far: VIEW_DISTANCE - 40, sun: 2.6, sky: 1.5 };
 const STORM = { fog: new THREE.Color('#6d777d'), near: 40, far: 430, sun: 0.35, sky: 0.8 };
+const DARK = { fog: new THREE.Color('#0c1526'), near: 60, far: 700, sun: 0.75, sky: 0.42 };
+const DARK_STORM = { fog: new THREE.Color('#0a0f17'), near: 30, far: 400, sun: 0.05, sky: 0.5 };
 
 /** A ceiling of storm cloud that fades in over the blue sky. */
 function buildClouds(scene) {
@@ -1445,6 +1463,7 @@ function buildMountains(scene) {
     return material;
   });
   scene.add(group);
+  whenNight((on) => layers.forEach((m, i) => m.color.set(on ? ['#101b30', '#0c1524'][i] : ['#a9c3cf', '#8fb0bb'][i])));
   return (position, storm) => {
     const w = stateWeights(position.x, position.z);
     const strength = w.TN + 0.25 * (w.AL + w.GA);
@@ -1456,17 +1475,19 @@ function buildMountains(scene) {
   };
 }
 
-/** Sky, haze, storm clouds and sun. Returns update(position, { cloud, wet }). */
-export function buildSky(scene) {
-  scene.background = canvasTexture(16, 512, (ctx, w, h) => {
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#2f7dbd');
-    sky.addColorStop(0.3, '#77b2d6');
-    sky.addColorStop(0.5, HAZE);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, h);
+/** Sky, haze, storm clouds, and the sun or the moon. lit: streetlights brighten the night. Returns update(position, { cloud, wet }). */
+export function buildSky(scene, { lit = false } = {}) {
+  const [day, dark] = [['#2f7dbd', '#77b2d6', HAZE], ['#040813', '#070e1d', '#0c1526']].map((colors) => {
+    const texture = canvasTexture(16, 512, (ctx, w, h) => {
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      [0, 0.3, 0.5].forEach((at, i) => sky.addColorStop(at, colors[i]));
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+    });
+    texture.mapping = THREE.EquirectangularReflectionMapping;
+    return texture;
   });
-  scene.background.mapping = THREE.EquirectangularReflectionMapping;
+  const stars = buildStars(scene);
   scene.fog = new THREE.Fog(HAZE, 180, VIEW_DISTANCE - 40);
   const clouds = buildClouds(scene);
   const skylight = new THREE.HemisphereLight('#d8ecff', '#7d8a55', CLEAR.sky);
@@ -1477,21 +1498,35 @@ export function buildSky(scene) {
   Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 240 });
   sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
+  const hues = { day: ['#d8ecff', '#7d8a55', '#fff1d6'], dark: lit ? ['#d9cfc4', '#6f6a66', '#a9bfff'] : ['#8fa9e0', '#39456a', '#a9bfff'] };
+  whenNight((on) => {
+    scene.background = on ? dark : day;
+    const [above, below, disc] = on ? hues.dark : hues.day;
+    skylight.color.set(above);
+    skylight.groundColor.set(below);
+    sun.color.set(disc);
+    sun.shadow.intensity = on ? 0 : 1; // the moon's would not be worth their price
+    clouds.material.color.set(on ? '#20262e' : '#ffffff');
+  });
 
-  return (position, { cloud, wet: soaked }) => {
-    const mix = (key) => CLEAR[key] + (STORM[key] - CLEAR[key]) * cloud;
-    scene.fog.color.copy(CLEAR.fog).lerp(STORM.fog, cloud);
+  const update = (position, { cloud, wet: soaked }) => {
+    const [fair, foul] = isNight() ? [DARK, DARK_STORM] : [CLEAR, STORM];
+    const mix = (key) => fair[key] + (foul[key] - fair[key]) * cloud;
+    scene.fog.color.copy(fair.fog).lerp(foul.fog, cloud);
     scene.fog.near = mix('near');
     scene.fog.far = mix('far');
     sun.intensity = mix('sun');
-    skylight.intensity = mix('sky');
+    skylight.intensity = mix('sky') * (lit && isNight() ? 1.7 : 1);
     clouds.visible = cloud > 0;
     clouds.material.opacity = cloud;
     clouds.position.copy(position);
     wet.value = soaked;
-    sun.position.set(position.x - 60, position.y + 85, position.z + 45);
+    if (isNight()) sun.position.copy(MOON).multiplyScalar(110).add(position);
+    else sun.position.set(position.x - 60, position.y + 85, position.z + 45);
     sun.target.position.copy(position);
+    stars.update(position, cloud);
   };
+  return { update, stars };
 }
 
 /** Scenery never moves, so skip recomputing thousands of matrices per frame. */
@@ -1504,7 +1539,7 @@ export function freeze(scene) {
 
 /** Build all scenery; update(carPosition, weather) each frame moves the sun and refreshes the lights. */
 export function buildWorld(scene, net) {
-  const updateSky = buildSky(scene);
+  const { update: updateSky, stars } = buildSky(scene);
   const ground = lambert('#ffffff', { vertexColors: true, map: groundTexture() });
   buildTerrain(scene, net, ground);
   buildVerges(scene, net, ground);
@@ -1514,7 +1549,7 @@ export function buildWorld(scene, net) {
   buildPavement(scene, net);
   const solids = []; // everything a car can hit, for the physics
   buildSigns(scene, net, solids);
-  const refreshSignals = buildSignals(scene, net, solids);
+  const signals = buildSignals(scene, net, solids);
   const blocked = buildBuildings(scene, net, solids);
   buildTrees(scene, net, blocked, solids);
   buildTrack(scene, net, solids);
@@ -1526,11 +1561,11 @@ export function buildWorld(scene, net) {
   freeze(scene);
 
   return {
-    solids,
+    solids, stars, glow: signals.glow,
     /** weather: { cloud, wet }, both 0..1. */
     update(position, weather) {
       updateSky(position, weather);
-      refreshSignals();
+      signals.refresh();
       still ??= scene.children.filter((o) => o.userData.still);
       for (const o of still) {
         const { x, z, r } = o.userData.still;

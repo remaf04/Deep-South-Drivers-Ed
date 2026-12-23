@@ -1,5 +1,6 @@
 // The rearview mirror and both side mirrors: cameras that look back, drawn to small textures.
 import * as THREE from 'three';
+import { isNight } from './nightview.js';
 import { CAR } from './physics.js';
 import { EYE } from './cabin.js';
 
@@ -87,6 +88,8 @@ export class Mirrors {
     stalk.position.set(0.305, 1.365, 0);
     this.root.add(stalk);
     this.point = new THREE.Vector3();
+    this.rest = false; // draw them a third as often
+    this.waited = 0;
   }
 
   /** Is this mirror's glass on the screen? */
@@ -97,6 +100,7 @@ export class Mirrors {
 
   /** Redraw the mirrors that are due. pinned: the center one is also shown on the screen itself. */
   update(renderer, scene, view, car, far, hide, pinned) {
+    if (this.rest && isNight() && ++this.waited % 3) return; // a slow phone at night
     this.turn++;
     const { center, left, right } = this.all;
     const sides = [left, right].filter((m) => this.seen(m, view));
@@ -106,6 +110,7 @@ export class Mirrors {
     if (!due.length) return;
     const shown = hide.map((o) => o.visible);
     for (const o of hide) o.visible = false;
+    const { autoUpdate } = renderer.shadowMap;
     renderer.shadowMap.autoUpdate = false; // the shadows of the last frame will do
     for (const mirror of due) {
       const { camera, target, eye, aim } = mirror;
@@ -117,7 +122,7 @@ export class Mirrors {
       renderer.render(scene, camera);
     }
     renderer.setRenderTarget(null);
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.autoUpdate = autoUpdate;
     hide.forEach((o, i) => { o.visible = shown[i]; });
   }
 }

@@ -9,6 +9,7 @@ import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
 import { box, buildModel, paint } from './vehicles.js';
 import { KINDS } from './traffic.js';
+import { lightPools, litAtNight, reflective, whenNight } from './nightview.js';
 
 const HALF = 13;
 const EDGE = HALF + STUB; // where the closed-off streets end
@@ -96,7 +97,7 @@ function buildStreets(scene, net) {
   }
   const { bay } = net;
   for (const [s0, s1, a, b] of [[bay.from, bay.from + 0.2, bay.left, bay.right], [bay.to - 0.2, bay.to, bay.left, bay.right], [bay.from, bay.to, bay.left, bay.left + 0.2], [bay.from, bay.to, bay.right - 0.2, bay.right]]) quad(bay.road, s0, s1, a, b, '#39c6ff');
-  addMesh(scene, mergeGeometries(parts), lambert('#ffffff', { vertexColors: true, ...DECAL }));
+  addMesh(scene, mergeGeometries(parts), reflective(lambert('#ffffff', { vertexColors: true, ...DECAL }), 0.35));
 
   const slabs = [];
   for (const { x0, x1, z0, z1 } of blocks()) {
@@ -156,6 +157,40 @@ function buildBuildings(scene, solids) {
     });
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     return t;
+  });
+  // The light that comes out of them at night: some windows upstairs, most shops
+  const upstairs = (style) => {
+    const t = canvasTexture(1024, 896, (ctx, W, H) => {
+      const pick = random(40 + style);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 64; i++) {
+        for (const x of style ? [14, 72] : [30]) {
+          if (pick() > 0.3) continue;
+          const ww = style ? 42 : 68;
+          ctx.fillStyle = ['#ffcf87', '#ffe0ae', '#e8b46a', '#bcd0e8'][Math.floor(pick() * 4)];
+          ctx.fillRect((i % 8) * 128 + x, (i >> 3) * 112 + 22, ww, 60);
+          ctx.fillStyle = '#000';
+          ctx.fillRect((i % 8) * 128 + x + ww / 2 - 2, (i >> 3) * 112 + 22, 4, 60);
+        }
+      }
+    });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(1 / 8, 1 / 8);
+    return t;
+  };
+  const shopLights = () => canvasTexture(1024, 512, (ctx, W, H) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.scale(0.5, 0.5);
+    SHOPS.forEach((name, i) => {
+      const x = (i % 4) * 512;
+      const y = Math.floor(i / 4) * 256;
+      ctx.fillStyle = i % 5 === 3 ? '#4a3216' : '#ffcf8c';
+      for (const [a, b] of [[14, 190], [308, 190], [220, 72]]) ctx.fillRect(x + a, y + 110, b, 116);
+      ctx.fillStyle = '#ffe9c0';
+      signText(ctx, name, x + 256, y + 35, 46, 470);
+    });
   });
   const shops = canvasTexture(2048, 1024, (ctx, W, H) => {
     SHOPS.forEach((name, i) => {
@@ -246,15 +281,17 @@ function buildBuildings(scene, solids) {
   for (const [p, q] of lots(x0, x1)) { building(p, q, z0 - 20, z0, tall(), ['S']); building(p, q, z1, z1 + 20, tall(), ['N']); }
   for (const [p, q] of lots(z0, z1)) { building(x0 - 20, x0, p, q, tall(), ['E']); building(x1, x1 + 20, p, q, tall(), ['W']); }
 
-  const put = (b, material) => {
+  const put = (b, material, lit = null) => {
     const g = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(b[name], size));
     g.setIndex(b.index);
-    addMesh(scene, g, material).castShadow = true;
+    const mesh = addMesh(scene, g, material);
+    mesh.castShadow = true;
+    if (lit) litAtNight(mesh, (day) => lambert('#ffffff', { vertexColors: true, map: day.map, emissive: '#ffffff', emissiveMap: lit(), emissiveIntensity: 0.8 }));
   };
-  put(plainA, lambert('#ffffff', { vertexColors: true, map: windows[0] }));
-  put(plainB, lambert('#ffffff', { vertexColors: true, map: windows[1] }));
-  put(shopB, lambert('#ffffff', { vertexColors: true, map: shops }));
+  put(plainA, lambert('#ffffff', { vertexColors: true, map: windows[0] }), () => upstairs(0));
+  put(plainB, lambert('#ffffff', { vertexColors: true, map: windows[1] }), () => upstairs(1));
+  put(shopB, lambert('#ffffff', { vertexColors: true, map: shops }), shopLights);
   put(flat, lambert('#ffffff', { vertexColors: true }));
 }
 
@@ -298,6 +335,7 @@ function buildCurbside(scene, net, solids) {
   ]);
   instances(scene, lamp, lambert('#ffffff', { vertexColors: true }), lamps.map((p) => ({ ...p, y: LEVEL + CURB })));
   for (const p of lamps) solids.push({ x: p.x, z: p.z, hx: 0.11, hz: 0.11, what: 'a street light' });
+  return lamps;
 }
 
 // ---------------------------------------------------------------- signs
@@ -397,6 +435,7 @@ const DARK = new THREE.Color('#171a1c');
 function buildSignals(scene, net, solids) {
   const steel = [];
   const lamps = []; // { node, arm, color, matrix }
+  const posts = []; // lamps on top of the poles, over the crosswalks
   const signs = []; // { node, arm, matrix }
   const frame = new THREE.Object3D();
   const place = (g, color) => paint(g, color).applyMatrix4(frame.matrixWorld);
@@ -414,6 +453,8 @@ function buildSignals(scene, net, solids) {
     steel.push(place(new THREE.CylinderGeometry(0.06, 0.08, pole - xsHere[0] + 0.5, 6).rotateZ(Math.PI / 2).translate((pole + xsHere[0] - 0.5) / 2, 6.1, 0), '#2b3a34'));
     const foot = new THREE.Vector3(pole, 0, 0).applyMatrix4(frame.matrixWorld);
     solids.push({ x: foot.x, z: foot.z, hx: 0.15, hz: 0.15, what: 'a traffic light pole' });
+    steel.push(place(new THREE.BoxGeometry(0.9, 0.12, 0.34).translate(pole - 0.4, 6.5, 0), '#2b3a34'));
+    posts.push({ x: foot.x, y: LEVEL + 6.4, z: foot.z });
     for (const x of xsHere) {
       steel.push(place(new THREE.BoxGeometry(0.62, 1.7, 0.22).translate(x, 5.4, 0.12), '#1c1f21'));
       ['red', 'yellow', 'green'].forEach((color, i) => lamps.push({
@@ -460,7 +501,14 @@ function buildSignals(scene, net, solids) {
   const stay = walkSign(["DON'T", 'WALK'], '#ff7a1c');
   let shown = '';
   let clock = 0;
-  return (dt) => {
+  for (const l of lamps) {
+    const e = l.matrix.elements;
+    Object.assign(l, { x: e[12], y: e[13], z: e[14], fx: e[8], fz: e[10] });
+  }
+  const glow = (glows, { x, z }) => {
+    for (const l of lamps) if (Math.hypot(l.x - x, l.z - z) < 260 && net.lights.color(l.node, l.arm, 'through') === l.color) glows.add(l.x, l.y, l.z, LAMPS[l.color], 1.7, 0.8, l.fx, l.fz);
+  };
+  const refresh = (dt) => {
     clock += dt;
     const flash = clock % 1 < 0.5;
     const key = net.nodes.map((n) => ['N', 'E'].map((arm) => net.lights.color(n, arm, 'through') + net.lights.walk(n, arm)).join()).join() + flash;
@@ -475,17 +523,22 @@ function buildSignals(scene, net, solids) {
     });
     walk.instanceMatrix.needsUpdate = stay.instanceMatrix.needsUpdate = true;
   };
+  return { refresh, glow, posts };
 }
 
 /** Same shape as buildWorld(): solids for the physics and an update for each frame. */
 export function buildDowntown(scene, net) {
-  const updateSky = buildSky(scene);
+  const { update: updateSky, stars } = buildSky(scene, { lit: true });
   const solids = [];
   buildStreets(scene, net);
   buildBuildings(scene, solids);
-  buildCurbside(scene, net, solids);
+  const lamps = buildCurbside(scene, net, solids).map(({ x, z }) => ({ x, y: LEVEL + CURB + 4.6, z }));
   const beacons = buildSigns(scene, net, solids);
-  const refresh = buildSignals(scene, net, solids);
+  const signals = buildSignals(scene, net, solids);
+  // Light under every lamp, and over every crosswalk
+  const crossings = net.nodes.flatMap((node) => [...'NESW'].map((arm) => crosswalkPoint(node, arm, 0, 2.8)));
+  lightPools(scene, [...lamps.map(({ x, z }) => ({ x, y: LEVEL + CURB + 0.03, z, r: 8 })), ...crossings.map(({ x, z }) => ({ x, y: LEVEL + 0.03, z, r: 9 }))]);
+  const lights = [...lamps, ...signals.posts];
   for (const road of net.roads) {
     for (const v of road.vans ?? []) {
       const p = net.lanePose(road, v.s, 1, v.lane);
@@ -495,12 +548,16 @@ export function buildDowntown(scene, net) {
   freeze(scene);
   let last = null;
   return {
-    solids,
+    solids, stars,
     beacons,
+    glow(glows, eye) {
+      for (const { x, y, z } of lights) if (Math.hypot(x - eye.x, z - eye.z) < 240) glows.add(x, y, z, '#ffd79a', 2.6, 0.7);
+      signals.glow(glows, eye);
+    },
     update(position, weather) {
       const now = performance.now() / 1000;
       updateSky(position, weather);
-      refresh(last === null ? 0 : Math.min(0.1, now - last));
+      signals.refresh(last === null ? 0 : Math.min(0.1, now - last));
       last = now;
     },
   };
@@ -530,6 +587,7 @@ export class DowntownEffects {
     const count = hazards.peds.length;
     const make = (g, copies, palette, shift = 0) => {
       const mesh = new THREE.InstancedMesh(g, lambert('#ffffff', { vertexColors: true }), count * copies);
+      whenNight((on) => mesh.material.color.setScalar(on ? 1.9 : 1)); // never lost in the dark
       for (let i = 0; i < count * copies; i++) mesh.setColorAt(i, new THREE.Color(palette[(Math.floor(i / copies) * 5 + shift) % palette.length]));
       mesh.frustumCulled = false; // people are spread over the whole map
       mesh.castShadow = true;
@@ -571,6 +629,16 @@ export class DowntownEffects {
       scene.add(mesh);
       return { mesh, side };
     });
+  }
+
+  glow(glows) {
+    const lamp = (x, y, z, size) => glows.add(x, y, z, '#ffa412', size, 0.8);
+    for (const lights of this.hazard) {
+      if (lights.material !== this.amber.on) continue;
+      const { position: p, rotation: { y } } = lights.parent;
+      for (const [along, side] of [[-VAN.length / 2, -0.9], [-VAN.length / 2, 0.9], [VAN.length / 2, -0.9], [VAN.length / 2, 0.9]]) lamp(p.x + Math.cos(y) * along + Math.sin(y) * side, p.y + 0.95, p.z - Math.sin(y) * along + Math.cos(y) * side, 1.4);
+    }
+    for (const { mesh } of this.beacons) if (mesh.material === this.amber.on) lamp(mesh.position.x, mesh.position.y, mesh.position.z, 1.6);
   }
 
   update(alpha, dt) {

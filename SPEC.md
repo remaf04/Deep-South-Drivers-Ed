@@ -457,7 +457,6 @@
 - On a phone held sideways, the speed, score and speed limit in the top strip stay at their normal size.
 
 ## Milestone 24 (Night driving)
-Status: draft, not built yet.
 
 - **Day / Night Switch:** A switch above the free-play tests on the main menu. Night works on every road route: the four-state road trip, Mississippi, Alabama, Tennessee, Georgia and Downtown Georgia. The choice is remembered on the device.
 - **How Night Looks:** A dark blue sky with stars and a moon, lit house and store windows, and just enough moonlight to see the shape of the land.
@@ -494,3 +493,9 @@ Status: draft, not built yet.
 - The daytime tests must run exactly as fast as before. If night can't hold a smooth frame rate on a device, it lowers its own detail (mirrors, stars and glow first), never the road or the hazards.
 - The dark parts must stay readable on a phone in a bright room, so night is never fully black.
 - It is built in this order, with tests at each step: Mississippi and Tennessee, then Alabama and Georgia with rain, then downtown. It goes live when all of them are done.
+- Downtown uses only the High Beams in Town rule. The dimming rule doesn't apply there, so one mistake is never charged twice.
+- Points for not dimming come after about 2 seconds of high beams in the other driver's eyes. An oncoming car flashes well before that.
+- The headlight rule starts over once the lights are turned on, so turning them off again later counts as a new mistake.
+- The lot, DMV and safety check entries say "(daytime only)" while the switch is on Night.
+- Practice from the scorecard starts with the low beams on, except when practicing the headlight rule itself.
+- When night can't hold a smooth frame rate, the mirrors refresh less often first, then the stars and beam haze go, then the reflections on wet roads, and only then the picture gets softer.

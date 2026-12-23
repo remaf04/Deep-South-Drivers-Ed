@@ -1,6 +1,7 @@
 // Exam grading. Pure logic: no rendering, DOM or physics imports.
 import { CAR } from './physics.js';
 import { Coach } from './coach.js';
+import { DIM, GLARE_TIME } from './night.js';
 
 export const START_SCORE = 100;
 export const PASS_SCORE = 70;
@@ -15,6 +16,7 @@ export const POINTS = {
   collision: 50,
   lotspeed: 2, jerk: 2, line: 2, bar: 2, softCurb: 2, cut: 5, lotyield: 8, // the parking lot
   check: 2, legs: 2, pullover: 2, // the DMV road test
+  dark: 5, dim: 3, beams: 3, // at night
 };
 const SPEED_TOLERANCE = 5; // mph over the limit before points are lost
 const STOP_ZONE = 12; // m: a full stop counts within this distance of the line
@@ -36,6 +38,10 @@ const TRUCK_GRACE = 3; // s allowed to open the gap again
 const FOLLOW_SPEED = 20; // mph; below this traffic is bunching up at a stop
 const PASS_RANGE = 80; // m: this close to a truck, using the oncoming lane is passing it
 const LIGHTS_TIME = 5; // s of rain before headlights and wipers must be on
+const TOWN_BEAMS = 5; // s of high beams downtown
+const BEHIND_TIME = 5; // s behind a car that show whether the beams are down
+const EMPTY_TIME = 3; // s of empty road before high beams are suggested
+const LOW_BEAM_SPEED = 60; // mph; faster than this, low beams do not show enough road
 const WET_MARGIN = 10; // mph under the limit in the rain
 const WET_TIME = 4; // s allowed to slow down to that
 const CONE_REPEAT = 3; // s; a run of cones is one mistake
@@ -101,9 +107,10 @@ export class Exam {
     this.topSpeed = 0;
     this.distance = 0; // m
     // What the driver was tested on, right or wrong
-    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers', 'walkers', 'redTurns', 'schools', 'vans', 'parking', 'looks', 'fourWays', 'trains', 'arrows', 'curves', 'yields'].map((k) => [k, { done: 0, right: 0 }]));
+    this.tally = Object.fromEntries(['stops', 'lights', 'turns', 'lanes', 'trucks', 'deer', 'storms', 'flaggers', 'walkers', 'redTurns', 'schools', 'vans', 'parking', 'looks', 'fourWays', 'trains', 'arrows', 'curves', 'yields', 'dims'].map((k) => [k, { done: 0, right: 0 }]));
     this.speedingFor = 0;
     this.storm = null;
+    this.night = { unlit: 0, dark: false, town: 0, met: new Map(), empty: 0, high: 0, metres: 0 };
     this.deer = null;
     this.lastCone = this.lastCurb = this.lastBumper = -Infinity;
     this.drill = null; // in the parking lot
@@ -251,6 +258,7 @@ export class Exam {
     this.checkRail(state);
     this.checkCurve(state);
     this.checkTruck(dt, state);
+    this.checkNight(dt, state);
     this.checkWeather(dt, state);
     this.checkDeer(state);
     this.checkCones(state);
@@ -578,14 +586,76 @@ export class Exam {
     }
   }
 
-  checkWeather(dt, { mph, limit, rain, headlights }) {
+  /**
+   * night: null in the daytime, or { high: the high beams are on, town: the streets are lit,
+   * cars: NightWatch.update() }.
+   */
+  checkNight(dt, { mph, headlights, night = null, rain, place }) {
+    if (!night) return;
+    const n = this.night;
+    const { coach } = this;
+    const high = headlights && night.high;
+    const metres = (mph / 2.236936) * dt;
+    n.metres += metres;
+    if (high) n.high += metres;
+
+    if (headlights) Object.assign(n, { unlit: 0, dark: false });
+    else if (mph >= 1 && !n.dark) {
+      if (coach.need('lights:night', { text: 'Turn on your headlights', keys: ['H'], tone: 'do', seconds: TIP_LONG })) n.unlit = LIGHTS_TIME;
+      else n.unlit += dt;
+      if (n.unlit > LIGHTS_TIME) {
+        n.dark = true;
+        this.deduct('dark', POINTS.dark, 'Drove at night without headlights');
+      }
+    }
+
+    if (night.town) { // the streets are lit: high beams are out of place, whoever is there
+      if (!high || n.town > TOWN_BEAMS) return;
+      n.town += dt;
+      if (coach.need('beams:town', { text: 'Lit streets. Use your low beams', keys: ['N'], tone: 'do', seconds: TIP_LONG })) n.town = Math.min(n.town, TOWN_BEAMS - 0.1);
+      else if (n.town > TOWN_BEAMS) this.deduct('beams', POINTS.beams, 'High beams on lit city streets');
+      return;
+    }
+
+    for (const { id, kind, gap, seen, glare } of night.cars) {
+      let met = n.met.get(id);
+      if (!met && seen && gap < DIM[kind]) n.met.set(id, met = { time: 0, charged: false, counted: false });
+      if (met && kind === 'ahead' && gap < DIM.ahead && !met.counted && (met.time += dt) > BEHIND_TIME) this.countBeams(met);
+      if (!high || !seen || !glare || (kind === 'ahead' && gap > DIM.ahead)) continue;
+      if (coach.need(`dim:${id}`, { text: 'Dim your high beams', keys: ['N'], tone: 'do', seconds: TIP_SHORT })) continue;
+      if (!met || met.charged || glare < GLARE_TIME || gap > DIM[kind]) continue;
+      met.charged = true;
+      this.deduct('dim', POINTS.dim, kind === 'oncoming' ? 'Failed to dim high beams for an oncoming car' : 'Failed to dim high beams behind another car');
+      if (met.counted) this.tally.dims.right--; else this.countBeams(met);
+    }
+    for (const [id, met] of n.met) {
+      if (night.cars.some((c) => c.id === id)) continue;
+      this.countBeams(met);
+      n.met.delete(id);
+    }
+
+    // Nothing is charged for these.
+    if (high && rain) coach.need('beams:rain', { text: 'Rain reflects high beams. Use low beams', keys: ['N'], tone: 'do', seconds: TIP_LONG });
+    const empty = headlights && !high && !rain && place?.type === 'road' && !night.cars.some((c) => c.seen);
+    n.empty = empty && mph > 40 ? n.empty + dt : 0;
+    if (n.empty > EMPTY_TIME && !n.high) coach.need(`beams:${place.road}`, { text: 'Empty road. Use your high beams', keys: ['N'], tone: 'do', seconds: TIP_LONG });
+    else if (headlights && !high && mph > LOW_BEAM_SPEED) coach.need('beams:fast', { text: 'Slow down. Low beams show only 200 feet', keys: [], tone: 'slow', seconds: TIP_LONG });
+  }
+
+  countBeams(met) {
+    if (!met.counted) this.count('dims', !met.charged);
+    met.counted = true;
+  }
+
+  checkWeather(dt, { mph, limit, rain, headlights, night = null }) {
     if (!rain) {
       if (this.storm) this.count('storms', this.storm.clean);
       this.storm = null;
       return;
     }
     const s = this.storm ??= { id: this.tally.storms.done, unlit: 0, dark: false, fast: 0, slow: 0, tooFast: false, limit, clean: true };
-    if (headlights) Object.assign(s, { unlit: 0, dark: false });
+    if (this.night.dark) s.clean = false;
+    if (headlights || night) Object.assign(s, { unlit: 0, dark: false }); // checkNight() has already seen to it
     else if (this.coach.need(`lights:${s.id}`, { text: 'Turn on headlights & wipers', keys: ['H'], tone: 'do', seconds: TIP_LONG })) s.unlit = LIGHTS_TIME;
     else s.unlit += dt;
     if (s.unlit > LIGHTS_TIME && !s.dark) {

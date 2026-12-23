@@ -115,6 +115,7 @@ export class TrafficView {
     const lamp = (off, on) => ({ off: new THREE.MeshLambertMaterial({ color: off }), on: new THREE.MeshBasicMaterial({ color: on, toneMapped: false }) });
     this.red = lamp('#5e1014', '#ff2418');
     this.amber = lamp('#7c4a12', '#ffa412');
+    this.tail = new THREE.MeshBasicMaterial({ color: '#8f1610' }); // lights on, not braking
     this.head = new THREE.MeshBasicMaterial({ color: '#c9d0d4' }); // shared: everyone's go on together
     this.meshes = new Map(); // car id -> { group, brake, left, right }
     this.clock = 0;
@@ -155,15 +156,38 @@ export class TrafficView {
       const turn = car.heading - prev.heading;
       group.position.set(mix('x'), mix('y'), mix('z'));
       group.rotation.set(0, -(prev.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha), mix('pitch'));
-      brake.material = car.braking ? this.red.on : this.red.off;
+      brake.material = car.braking ? this.red.on : headlights ? this.tail : this.red.off;
       const flash = (this.clock + car.id * 0.13) % 0.7 < 0.35;
       left.material = car.signal === 'left' && flash ? this.amber.on : this.amber.off;
       right.material = car.signal === 'right' && flash ? this.amber.on : this.amber.off;
     }
+    this.cars = cars;
     for (const [id, { group }] of this.meshes) {
       if (seen.has(id)) continue;
       this.scene.remove(group); // geometry and materials are shared, nothing to free
       this.meshes.delete(id);
+    }
+  }
+
+  /** Everyone's lamps in the dark. flashes(id): is this driver flashing the student? */
+  glow(glows, eye, flashes) {
+    for (const { id, kind, length, width, braking } of this.cars) {
+      const { group, left, right } = this.meshes.get(id);
+      const p = group.position;
+      const far = Math.hypot(p.x - eye.x, p.z - eye.z);
+      if (far > 650) continue;
+      const [fx, fz] = [Math.cos(group.rotation.y), -Math.sin(group.rotation.y)];
+      const lamp = (along, side, up, tint, size, power, facing) => {
+        glows.add(p.x + fx * along - fz * side, p.y + up + Math.sin(group.rotation.z) * along, p.z + fz * along + fx * side, tint, size, power, fx * facing, fz * facing);
+      };
+      const up = kind === 'truck' ? 1.05 : 0.7;
+      const flash = flashes(id);
+      for (const side of [-1, 1]) {
+        lamp(length / 2, side * (width / 2 - 0.27), up, '#fff0d0', flash ? 4.5 : far > 160 ? 2.6 : 1.7, flash ? 1.6 : 0.9, 1);
+        lamp(-length / 2, side * (width / 2 - 0.3), 0.8, '#ff2418', braking ? 1.4 : 0.8, braking ? 1 : 0.5, -1);
+      }
+      if (left.material === this.amber.on) lamp(-length / 2, -width / 2, 0.8, '#ffa412', 1.1, 0.9, -1);
+      if (right.material === this.amber.on) lamp(-length / 2, width / 2, 0.8, '#ffa412', 1.1, 0.9, -1);
     }
   }
 }

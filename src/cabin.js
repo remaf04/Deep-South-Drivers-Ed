@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAR, MPH } from './physics.js';
 import { ICONS } from './ui.js';
+import { isNight } from './nightview.js';
 import { paint } from './vehicles.js';
 
 export const SEAT = -0.38;
@@ -250,7 +251,12 @@ export class Cabin {
     this.lamps = {
       left: lamp(arrow(-1), '#3dfc7a', 226, 40),
       right: lamp(arrow(1), '#3dfc7a', 286, 40),
-      lights: lamp(new THREE.CircleGeometry(0.007, 14), '#5aa9ff', 256, 100),
+      lights: lamp(new THREE.CircleGeometry(0.007, 14), '#3dfc7a', 256, 100),
+      // The high beams' symbol: a lamp and its level rays
+      high: lamp(mergeGeometries([
+        new THREE.CircleGeometry(0.0075, 14, -Math.PI / 2, Math.PI).translate(0.002, 0, 0),
+        ...[-1, 0, 1].map((i) => new THREE.PlaneGeometry(0.009, 0.0016).translate(-0.0055, i * 0.0045, 0)),
+      ]), '#3f8cff', 256, 72),
       park: lamp(new THREE.CircleGeometry(0.007, 14), '#ff3b30', 232, 128),
       defrost: lamp(new THREE.CircleGeometry(0.007, 14), '#ffb020', 280, 128),
     };
@@ -330,8 +336,8 @@ export class Cabin {
   }
 
   /** cloud: 0..1, how dark the storm makes it. */
-  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud }) {
-    inside.color.setScalar(1 - 0.45 * cloud);
+  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false }) {
+    inside.color.setScalar(isNight() ? 0.16 : 1 - 0.45 * cloud);
     this.wheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
     const ease = 1 - Math.exp(-10 * dt);
     [car.mph / DIAL.max, revs(car) / 8].forEach((value, i) => {
@@ -341,6 +347,7 @@ export class Cabin {
     this.lamps.left.visible = signals.glows('left');
     this.lamps.right.visible = signals.glows('right');
     this.lamps.lights.visible = lightsOn;
+    this.lamps.high.visible = high;
     this.lamps.park.visible = parkBrake;
     this.lamps.defrost.visible = defrost;
     this.shifter.rotation.z += ((car.reversing ? -0.3 : 0.2) - this.shifter.rotation.z) * ease;

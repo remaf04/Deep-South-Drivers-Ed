@@ -500,3 +500,30 @@
 - The lot, DMV and safety check entries say "(daytime only)" while the switch is on Night.
 - Practice from the scorecard starts with the low beams on, except when practicing the headlight rule itself.
 - When night can't hold a smooth frame rate, the mirrors refresh less often first, then the stars and beam haze go, then the reflections on wet roads, and only then the picture gets softer.
+
+## Milestone 25 (Bigger dashboard screen & reverse camera)
+Status: draft, not built yet.
+
+- **Bigger Dashboard Screen:** The center screen grows from 22 x 11 cm to about 26 x 15 cm: a little wider and clearly taller, the shape of a modern car's screen.
+  - It should look like part of the car: a thin, even dark frame with rounded corners, set into the dashboard instead of floating above it. The air vents and center console around it are resized to fit.
+  - It grows downward and toward the passenger side. Its top edge stays no higher than now, so it never covers the road, and it doesn't touch the steering wheel or gauges.
+  - It keeps its 18-degree turn toward the driver. Directions get a bigger arrow and larger words in the new space.
+- **Reverse Camera:** Shifting to `R` in the driver's seat view switches the screen from directions to a wide view from the back of the car. Shifting to `D` brings the directions back.
+  - The picture is mirrored, as in a real car, so things on the car's left show on the left of the screen.
+  - The rear bumper shows along the bottom edge, so the driver can judge the last few feet.
+- **Guide Lines:** Lines on the picture show where the car will go, as wide as the car.
+  - Red reaches 1.5 feet behind the bumper, yellow 3 feet and green 10 feet.
+  - The lines bend as the steering wheel turns, using the same turning circle as the car itself.
+- **Bigger Picture on Phones:** On a phone, the dashboard screen is partly behind the gear button and pedals. While in `R`, a larger copy of the picture shows near the top of the screen, in the space the center mirror uses.
+- **Night & Rain:** The reverse lights come on in `R` and light the area behind the car, so the picture is readable at night. In rain, a few drops show on the lens.
+- **Scoring:** The camera never counts as looking. The shoulder checks when backing up are still required, and a tip says so the first time: `"The camera helps, but look over your shoulder too"`.
+
+### Milestone 25 decisions
+- It works in every mode, day and night: the parking lot, the DMV road test, Story Mode, free play and practice.
+- The outside view stays as it is now when reversing. The camera is only for the driver's seat view.
+- The guide lines show the car's path only. They don't mark the parking space or steer for the student.
+- There are no beeps or automatic braking, because the student is learning to judge distance.
+- Looking over the shoulder hides the larger picture on a phone, so it never covers the view behind.
+- A short message that matters more, such as "Pedestrian crossing", always shows above the picture.
+- The camera draws only while the car is in `R` and in the driver's seat view, so driving forward costs nothing extra. Meanwhile the mirrors refresh less often. If a phone still can't keep up, the camera picture gets softer first.
+- The bigger screen must be checked in screenshots before it goes live: day, night and rain, on a computer and on every phone size, sideways and upright, with Large text on.

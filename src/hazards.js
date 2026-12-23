@@ -23,6 +23,7 @@ const DEER_PACE = 5.5; // m/s
 const DEER_BOLT = 7.5;
 const DEER_FREEZE = 5.4; // s after stepping out that it stops staring and runs
 
+const CREEP = 5; // m/s: a truck this slow is stopping or has just started
 /** Log trucks the student is sure to meet. */
 const TRUCKS = [
   { road: 'us82', s: 925, speed: 16, onStart: true },
@@ -226,7 +227,7 @@ export class Hazards {
     for (const c of same) {
       if (c.kind !== 'truck') continue;
       const gap = c.d - d - CAR.front - c.length / 2;
-      if (gap > -120 && gap < 130 && (!best || Math.abs(gap) < Math.abs(best.gap))) best = { id: c.id, gap, length: c.length, d: c.d };
+      if (gap > -120 && gap < 130 && (!best || Math.abs(gap) < Math.abs(best.gap))) best = { id: c.id, gap, length: c.length, d: c.d, slowing: c.braking || c.v < CREEP };
     }
     if (best) best.between = same.some((c) => c.kind !== 'truck' && c.d > d && c.d < best.d);
     return best;

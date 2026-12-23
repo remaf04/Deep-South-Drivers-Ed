@@ -35,6 +35,7 @@ const DEPARTURE_TIME = 0.15; // s over the line before it counts
 const DEPARTURE_REPEAT = 4; // s until staying there costs again
 const TRUCK_GAP = 3; // s to keep behind a log truck
 const TRUCK_GRACE = 3; // s allowed to open the gap again
+const EASING = 0.3; // m/s²: losing speed this fast is dropping back, even with no pedal pressed
 const FOLLOW_SPEED = 20; // mph; below this traffic is bunching up at a stop
 const PASS_RANGE = 80; // m: this close to a truck, using the oncoming lane is passing it
 const LIGHTS_TIME = 5; // s of rain before headlights and wipers must be on
@@ -148,7 +149,7 @@ export class Exam {
     this.curve = null;
     this.wrongWay = { time: 0, charged: false };
     this.pass = null; // a log truck being overtaken
-    this.following = { close: 0, clear: 0, charged: false };
+    this.following = { close: 0, clear: 0, charged: false, tipped: false, mph: null, gain: 0 };
     this.departure = { over: 0, clear: DEPARTURE_CLEAR, next: DEPARTURE_TIME };
   }
 
@@ -223,7 +224,7 @@ export class Exam {
    * state: { mph, limit, signal: 'left'|'right'|null, look: 'left'|'right'|null, place, where, headlights, rain, truck, deer, cone }
    * and, downtown, crosswalk, van and parking from CityHazards.report().
    * rain, truck, deer and cone come from Hazards.report(): rain and cone are booleans, deer an id while
-   * animals are crossing, truck { id, gap, length, between } the nearest log truck ahead or alongside.
+   * animals are crossing, truck { id, gap, length, between, slowing } the nearest log truck ahead or alongside.
    * cutOff names whose turn the driver has just taken, 'oncoming' or 'fourWay'; waiting is true at
    * a 4-way stop while another car goes first.
    * plan is Trip.plan(), the next signal the route calls for; alarm is true while a more urgent warning shows.
@@ -546,15 +547,22 @@ export class Exam {
 
   /** Log trucks: keep a 3-second gap, and overtake only over a broken line with a signal. */
   checkTruck(dt, { mph, place, truck }) {
+    const f = this.following;
+    f.gain += ((mph - (f.mph ?? mph)) / 2.236936 / dt - f.gain) * Math.min(1, dt * 5); // m/s², smoothed
+    f.mph = mph;
     if (place?.type !== 'road' || !truck) { this.pass = null; return; }
     const dashed = place.roadway?.line === 'passing';
     const pullingOut = dashed && this.recentlySignaled('left');
-    const f = this.following;
     if (truck.gap > 0 && !truck.between && place.lateral > 0 && !pullingOut && mph >= FOLLOW_SPEED && truck.gap / (mph / 2.236936) < TRUCK_GAP) {
       f.clear = 0;
+      // Any gap in seconds shrinks behind a truck that is stopping: braking for it is all one can do
+      if (truck.slowing && f.gain < -EASING) {
+        if (f.tipped) Object.assign(f, { close: 0, tipped: false }); // the tip was followed
+        return;
+      }
       f.close += dt;
       const tip = { text: 'Increase following distance', keys: [], tone: 'slow', seconds: TIP_LONG };
-      if (!f.charged && this.coach.need(`truck:${truck.id}`, tip)) f.close = TRUCK_GRACE;
+      if (!f.charged && this.coach.need(`truck:${truck.id}`, tip)) Object.assign(f, { close: TRUCK_GRACE, tipped: true });
       else if (f.close > TRUCK_GRACE && !f.charged) {
         f.charged = true;
         this.deduct('tailgate', POINTS.tailgate, 'Tailgating commercial vehicle');

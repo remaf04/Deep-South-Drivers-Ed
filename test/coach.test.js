@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Coach } from '../src/coach.js';
 import { Exam } from '../src/rules.js';
-import { STEP } from '../src/physics.js';
+import { MPH, STEP, Vehicle } from '../src/physics.js';
 
 const rural = { type: 'road', road: 'a', zone: 'a:0', dir: 1, arm: 'a', inbound: false, lane: null, lateral: 1.85, roadway: { left: 0, right: 4.8, line: 'yellow' } };
 /** An exam in Practice Mode (or not) and a way to drive it for some seconds. */
@@ -90,6 +90,44 @@ test('tailgating: 4 seconds to drop back', () => {
   assert.deepEqual([tips, lost()], [['Increase following distance'], []]);
   go(1, close);
   assert.deepEqual(lost(), [5]);
+});
+
+test('behind a log truck that is stopping, slowing down costs nothing', () => {
+  // [seconds, mph, gap in seconds] read off a real drive that was charged 5 points
+  const real = [[0, 47, 3.6], [1.5, 46, 3.4], [2.2, 45, 3.0], [3, 42, 2.6], [3.7, 41, 2.3], [4.5, 39, 1.6], [5.2, 28, 2.0], [6, 15, 2.4]];
+  const run = (points, slowing, coaching) => {
+    const s = student(coaching);
+    for (let i = 1; i < points.length; i++) {
+      const [[t0, v0, g0], [t1, v1, g1]] = [points[i - 1], points[i]];
+      for (let t = t0; t < t1; t += STEP) {
+        const k = (t - t0) / (t1 - t0);
+        const mph = v0 + (v1 - v0) * k;
+        s.go(STEP, { mph, truck: { id: 1, gap: (g0 + (g1 - g0) * k) * mph / MPH, length: 12, between: false, slowing } });
+      }
+    }
+    return s.lost();
+  };
+  for (const coaching of [true, false]) assert.deepEqual(run(real, true, coaching), []);
+  const steady = [[0, 45, 1.5], [9, 45, 1.5]];
+  assert.deepEqual(run(steady, true, false), [5], 'not slowing down for it');
+  assert.deepEqual(run(steady, false, false), [5]);
+  assert.deepEqual(run([[0, 50, 1], [6, 36, 1]], false, false), [5], 'the truck keeps its speed');
+  assert.deepEqual(run([[0, 47, 2.5], [1, 47, 2.4], [3, 35, 2], [4.5, 35, 2]], true, true), [], 'a moment more after braking');
+  assert.deepEqual(run([[0, 47, 2.5], [1, 47, 2.4], [3, 35, 2], [7.5, 35, 2]], true, true), [5], 'then it counts again');
+});
+
+test('no gas at all counts as slowing down, from 25 to 55 mph', () => {
+  for (const mph of [25, 35, 45, 55]) {
+    const car = new Vehicle(() => 0);
+    car.reset(0, 0, 1, 0);
+    car.body.velocity.set(mph / MPH, 0, 0);
+    const s = student(false);
+    for (let t = 0; t < 5; t += STEP) {
+      car.step({ gas: 0, brake: 0, steer: 0 });
+      s.go(STEP, { mph: car.speed * MPH, limit: 55, truck: { id: 1, gap: (car.speed * 2), length: 12, between: false, slowing: true } });
+    }
+    assert.deepEqual(s.lost(), [], `${mph} mph`);
+  }
 });
 
 test('a slower zone or curve ahead: the tip comes 4 seconds early, 50 m at least', () => {

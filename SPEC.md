@@ -84,7 +84,7 @@
 ### Milestone 5 decisions
 - Passing on a double yellow costs 15 in total, with no lane-departure charge on top. Crossing the line without passing a truck costs the usual 5.
 - The oncoming lane is free to use in a dashed passing zone, or when a flagger sends you around a closed lane.
-- Tailgating allows 3 seconds to open the gap again, and does not apply below 20 mph or while signaling left to pass in a passing zone.
+- Tailgating allows 3 seconds to open the gap again, and does not apply below 20 mph or while signaling left to pass in a passing zone. The time doesn't count while the student is slowing down for a truck that is slowing or stopped.
 - Tailgating and rain charges apply once, and again only after the mistake is corrected and repeated.
 - Rain speed means at least 10 mph under the posted limit, with 4 seconds to slow down.
 - `H` controls lights and wipers together, so the message reads "Rain: headlights and wipers not on".

@@ -420,3 +420,31 @@
 - If the situation never came up, the card says so instead of calling it right.
 - The menu button and Esc during practice go back to the scorecard. Practicing from a chapter report does not end a single-sitting run.
 - The far-side STOP sign comes and goes out of the student's view, like the other two, so it is never a bare pole seen from Oak St.
+
+## Milestone 23 (Examiner's voice & settings)
+- **Examiner's Voice:** The device's built-in voice reads the examiner's directions aloud, with no audio files.
+  - Each turn is spoken twice: once early with the distance (`"In 500 feet, turn left at the stop sign"`), and once close (`"Turn left at the stop sign"`).
+  - In the parking lot and DMV test, each step is spoken once when it starts, including the safety check.
+  - Urgent warnings (deer, train, flagger, pedestrian) are spoken at once and interrupt anything else.
+  - Coaching tips are spoken in Practice Mode only.
+  - Deductions are not spoken. The chime and the message on screen stay as they are.
+- **Settings Screen:** A **Settings** button on the main menu, and one on the pause card. It has:
+  - **Voice:** on or off, with a **Test voice** button.
+  - **Volume:** separate sliders for game sounds and voice.
+  - **Steering:** Gentle, Normal or Quick, for both the on-screen wheel and the keyboard. Normal is exactly today's feel.
+  - **Text Size:** Normal or Large, for the signs, messages, menus and scorecard.
+  - **Show Frame Rate:** moved here from the main menu.
+  - **Reset Settings:** back to the defaults, without touching story progress.
+- **Pause:** In every mode, Esc or the menu button pauses the drive with **Keep Driving**, **Settings** and **Leave**. Today only Story Mode asks first.
+
+### Milestone 23 decisions
+- The voice starts turned on. `M` mutes the voice as well as the game sounds.
+- Game sounds get quieter while the voice is speaking.
+- The voice uses plain words: no key names, and "miles per hour" instead of "mph".
+- A direction that is out of date is dropped, never spoken late.
+- If the device has no English voice, the voice setting is turned off and says why. Everything spoken is also on screen, so nothing is lost.
+- Settings are saved on the device and apply right away, even in the middle of a drive.
+- Steering and text size don't change the scoring or what counts toward the license.
+- Large text must not cover the road, mirror or controls on a phone. Where it can't fit, that one item stays at its normal size.
+- Coaching Tips stays on the main menu, because it changes how a test is graded.
+- During practice from the scorecard, **Leave** goes back to the scorecard.

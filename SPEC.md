@@ -387,3 +387,8 @@
 
 ### Milestone 21 decisions
 - Keep the raised Chapter 2 curb solid (`-5 pts` curb touch penalty per Milestone 19) and contrast its light concrete color against the dark asphalt road and green grass verge so distance to the curb can be judged reliably from the driver's seat and right side mirror.
+- The stop signs in Chapter 2 stand 1.86 m high at the center, lower than on a real street, so the rearview mirror doesn't cover them on the way to the bar. Two of them would be seen edge-on from the other street, as a bare pole, so they stand only while the student is on their own street.
+- The curb is 24 cm wide with a 3.5 cm bevel. Its foot is where it was, so distances and the curb penalty are unchanged, and the car can still climb it.
+- The center screen turns 18° toward the driver. It used to be turned 10° the other way.
+- The wipers are 0.6 m long, and `src/wipers.js` works out how far they may swing before a tip would leave the glass.
+- The screen and wipers are part of the car, so they change in every chapter.

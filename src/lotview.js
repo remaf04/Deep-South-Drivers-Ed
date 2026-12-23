@@ -63,7 +63,7 @@ export function painter() {
   /** A painted strip from a to b, w wide. */
   const strip = ([x0, n0], [x1, n1], w, color = WHITE) => {
     const l = Math.hypot(x1 - x0, n1 - n0);
-    parts.push(paint(new THREE.PlaneGeometry(l, w).rotateX(-Math.PI / 2).rotateY(Math.atan2(n1 - n0, x1 - x0)).translate((x0 + x1) / 2, 0.02, -(n0 + n1) / 2), color));
+    parts.push(paint(new THREE.PlaneGeometry(l, w, Math.ceil(l / 8), 1).rotateX(-Math.PI / 2).rotateY(Math.atan2(n1 - n0, x1 - x0)).translate((x0 + x1) / 2, 0.02, -(n0 + n1) / 2), color));
   };
   const outline = ({ x0, x1, n0, n1 }, color, w = 0.14) => {
     for (const [a, b] of [[[x0, n0], [x1, n0]], [[x0, n1], [x1, n1]], [[x0, n0], [x0, n1]], [[x1, n0], [x1, n1]]]) strip(a, b, w, color);

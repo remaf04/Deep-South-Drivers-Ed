@@ -139,11 +139,11 @@ export class Vehicle {
     }
   }
 
-  /** Give scenery around the car a body, and drop what is left behind. */
+  /** Give scenery around the car a body, and drop what is left behind or gone. */
   syncSolids() {
     if (!this.solids.size) return;
     const { x, z } = this.body.position;
-    const near = (s) => Math.hypot(s.x - x, s.z - z) - Math.hypot(s.hx, s.hz) < 12;
+    const near = (s) => !s.gone && Math.hypot(s.x - x, s.z - z) - Math.hypot(s.hx, s.hz) < 12;
     const cx = Math.floor(x / SOLID_CELL);
     const cz = Math.floor(z / SOLID_CELL);
     for (let i = cx - 1; i <= cx + 1; i++) {

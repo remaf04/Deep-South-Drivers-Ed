@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
+import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
 
 const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -17,17 +18,19 @@ function profile(points) {
 /** Two wipers and the raindrops they clear, on a windshield plane. */
 class Windshield {
   /** foot: base of the glass; lean: unit vector up the glass, both in the x-y plane of the car. */
-  constructor(foot, lean, { half, reach, drops, tall = 0.92, rest = 0.06 }) {
+  constructor(foot, lean, wipers, { half, drops, tall = 0.92 }) {
+    const { pivots, reach, rest } = wipers;
     this.rest = rest; // angle of the parked arms
+    this.swing = swingLimit(wipers.glass, wipers) - rest;
     this.root = new THREE.Group();
     this.root.position.set(foot[0], foot[1], 0);
     // Local x runs to the car's right, y up the glass.
     this.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
       new THREE.Vector3(0, 0, 1), new THREE.Vector3(lean[0], lean[1], 0), new THREE.Vector3(-lean[1], lean[0], 0)));
     this.reach = reach;
-    this.arms = [-0.66, 0.04].map((x) => {
+    this.arms = pivots.map((x) => {
       const arm = new THREE.Group();
-      arm.position.set(x, 0.03, 0.015);
+      arm.position.set(x, PIVOT_Y, 0.015);
       const blade = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.72, 0.022, 0.012).translate(reach * 0.64, 0, 0), mat('#0d0f10'));
       const rod = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.62, 0.012, 0.012).translate(reach * 0.31, 0, 0.012), mat('#17191b'));
       arm.add(blade, rod);
@@ -52,7 +55,7 @@ class Windshield {
     // Finish the sweep before parking.
     if (on || this.phase > 0) this.phase += dt / 1.25;
     if (this.phase >= 1) this.phase = on ? this.phase % 1 : 0;
-    this.angle = this.rest + (0.5 - 0.5 * Math.cos(this.phase * Math.PI * 2)) * 1.75;
+    this.angle = this.rest + (0.5 - 0.5 * Math.cos(this.phase * Math.PI * 2)) * this.swing;
     for (const arm of this.arms) arm.rotation.z = this.angle;
     if (!this.mesh) return;
     const low = Math.min(before, this.angle) - 0.03;
@@ -196,7 +199,7 @@ export class CarModel {
       return { steer, spin };
     });
 
-    this.glass = new Windshield([0.985, 0.955], [-0.873, 0.487], { half: 0.7, reach: 0.56, drops: 0 });
+    this.glass = new Windshield([0.985, 0.955], [-0.873, 0.487], OUTSIDE_WIPERS, { half: 0.7, drops: 0 });
     this.cabin.add(this.glass.root);
     // What the driver sees from the seat, in place of the cabin and the nose
     this.inside = new Cabin();
@@ -204,7 +207,7 @@ export class CarModel {
     const [x, y] = GLASS.foot;
     const up = [GLASS.top[0] - x, GLASS.top[1] - y];
     const length = Math.hypot(...up);
-    this.view = new Windshield(GLASS.foot, up.map((v) => v / length), { half: 0.74, reach: 0.68, drops: 420, tall: length - 0.04, rest: 0.01 });
+    this.view = new Windshield(GLASS.foot, up.map((v) => v / length), DRIVER_WIPERS, { half: 0.74, drops: 420, tall: length - 0.04 });
     this.interior.add(this.view.root);
     body.add(this.interior);
     this.setCockpit(false);

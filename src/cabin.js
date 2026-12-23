@@ -15,6 +15,7 @@ export const EYE = { x: -0.22, y: EYE_HEIGHT - CAR.rideHeight, z: SEAT };
 export const GLASS = { foot: [0.955, 0.765], top: [0.3, 1.36] };
 
 const SHELL = '#f4f5f2', DASH = '#2b2e32', SOFT = '#3a3e43', DARK = '#17191b', LINING = '#b3afa6', FRAME = '#4a4e52', CLOTH = '#5b6068', CLOTH_EDGE = '#454a51', METAL = '#a9b0b5';
+export const SCREEN_TURN = (18 * Math.PI) / 180; // the center screen, toward the driver
 const DIAL = { max: 120, sweep: 1.5 * Math.PI, start: 1.25 * Math.PI };
 
 const vec = (p) => new THREE.Vector3(...p);
@@ -86,7 +87,7 @@ function panel(w, h, px, draw) {
   return { mesh, redraw: (again) => { again(ctx, canvas.width, canvas.height); map.needsUpdate = true; } };
 }
 
-/** A group whose +z faces back to the driver, leaning back by lean and turned by yaw. */
+/** A group whose +z faces back along the car, leaning back by lean; a negative yaw turns it to the driver's side. */
 function facing(x, y, z, lean, yaw = 0) {
   const group = new THREE.Group();
   group.position.set(x, y, z);
@@ -258,7 +259,7 @@ export class Cabin {
   }
 
   buildScreen() {
-    const stand = facing(0.515, 0.862, 0, 0.18, 0.18);
+    const stand = facing(0.515, 0.862, 0, 0.18, -SCREEN_TURN);
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.235, 0.125, 0.018).translate(0, 0, -0.011), new THREE.MeshLambertMaterial({ color: DARK }));
     this.screen = panel(0.22, 0.11, 384, () => {});
     this.shown = null;

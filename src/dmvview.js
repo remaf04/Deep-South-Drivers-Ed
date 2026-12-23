@@ -1,7 +1,7 @@
 // Draws the DMV road test: its streets, shops and houses, and the marks for the three maneuvers.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addMesh, buildSky, DECAL, freeze, geometry, lambert, limitSign, plaque, random, ROAD_CLOSED, signKit, SIGNS, TREES, YELLOW } from './world.js';
+import { addMesh, buildSky, canvasTexture, DECAL, freeze, geometry, lambert, limitSign, plaque, random, ROAD_CLOSED, signKit, SIGNS, TREES, YELLOW } from './world.js';
 import { instances } from './downtown.js';
 import { BLUE, buildParked, buildStores, drillSign, FACES, painter, speckled } from './lotview.js';
 import { box, paint } from './vehicles.js';
@@ -10,19 +10,86 @@ import { CURB } from './lot.js';
 
 const { maple: MAPLE, oak: OAK } = STREETS;
 const FAR = 750; // how far the grass reaches
+const TOP = 0.24; // m, width of the curb
+const BEVEL = 0.035; // m
 const WALK = [1.2, 2.8]; // the sidewalk on the residential streets, m from the curb
 
 /** The outline of a block, with the corners at intersections rounded. */
-function blockShape([x0, x1, n0, n1], round) {
+function blockShape([x0, x1, n0, n1], round, radius = RADIUS) {
   const far = (v) => (Math.abs(v) >= 300 ? Math.sign(v) * FAR : v);
   const shape = new THREE.Shape();
   const corners = [['sw', x0, n0, Math.PI], ['se', x1, n0, -Math.PI / 2], ['ne', x1, n1, 0], ['nw', x0, n1, Math.PI / 2]];
   corners.forEach(([name, x, n, from], i) => {
-    if (round.includes(name)) shape.absarc(x + (name[1] === 'e' ? -RADIUS : RADIUS), n + (name[0] === 'n' ? -RADIUS : RADIUS), RADIUS, from, from + Math.PI / 2);
+    if (round.includes(name)) shape.absarc(x + (name[1] === 'e' ? -radius : radius), n + (name[0] === 'n' ? -radius : radius), radius, from, from + Math.PI / 2);
     else if (i) shape.lineTo(far(x), far(n));
     else shape.moveTo(far(x), far(n));
   });
   return shape;
+}
+
+const PIECE = 8; // m: long thin triangles are cut up, or their depth is too rough and they show through the car
+
+/** A level rectangle whose picture repeats every tile metres. */
+function ground(x0, x1, n0, n1, y, tile) {
+  const thin = Math.min(x1 - x0, n1 - n0) < 6;
+  const g = new THREE.PlaneGeometry(x1 - x0, n1 - n0, thin ? Math.ceil((x1 - x0) / PIECE) : 1, thin ? Math.ceil((n1 - n0) / PIECE) : 1)
+    .rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, -(n0 + n1) / 2);
+  const { position, uv } = g.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / tile, position.getZ(i) / tile);
+  return g;
+}
+
+/** The foot of every curb: lines of { x, n, ix, in }, where (ix, in) points into the block. */
+function curbLines() {
+  const [w, e, s, t] = [OAK - NARROW, OAK + NARROW, MAPLE - NARROW, MAPLE + NARROW];
+  // Each goes round its block with the block on the left.
+  const routes = [
+    [[w, -80], [w, -WIDE], [-90, -WIDE]], [[220, -WIDE], [e, -WIDE], [e, -80]],
+    [[-90, WIDE], [w, WIDE], [w, s], [-50, s]], [[220, s], [e, s], [e, WIDE], [220, WIDE]],
+    [[-50, t], [220, t]],
+    [[-85, -WIDE], [-85, WIDE]], [[215, WIDE], [215, -WIDE]], [[-45, s], [-45, t]], [[215, t], [215, s]], [[e, -75], [w, -75]],
+  ];
+  return routes.map((corners) => {
+    const line = [];
+    const run = (a, b) => {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [dx, dn] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+      const pieces = Math.ceil(l / PIECE);
+      for (let i = 0; i <= pieces; i++) line.push({ x: a[0] + (dx * l * i) / pieces, n: a[1] + (dn * l * i) / pieces, ix: -dn, in: dx });
+    };
+    let from = corners[0];
+    corners.slice(1).forEach((c, i) => {
+      const next = corners[i + 2];
+      const u = [Math.sign(c[0] - corners[i][0]), Math.sign(c[1] - corners[i][1])];
+      if (!next) { run(from, c); return; }
+      const v = [Math.sign(next[0] - c[0]), Math.sign(next[1] - c[1])];
+      const start = [c[0] - u[0] * RADIUS, c[1] - u[1] * RADIUS];
+      run(from, start);
+      const center = [start[0] + v[0] * RADIUS, start[1] + v[1] * RADIUS];
+      for (let k = 1; k < 8; k++) {
+        const a = (k / 8) * (Math.PI / 2);
+        const out = [u[0] * Math.sin(a) - v[0] * Math.cos(a), u[1] * Math.sin(a) - v[1] * Math.cos(a)];
+        line.push({ x: center[0] + out[0] * RADIUS, n: center[1] + out[1] * RADIUS, ix: -out[0], in: -out[1] });
+      }
+      from = [c[0] + v[0] * RADIUS, c[1] + v[1] * RADIUS];
+    });
+    return line;
+  });
+}
+
+/** A profile of [metres into the block, height] drawn along a line, with flat faces. */
+function sweep(line, profile) {
+  const position = [];
+  const at = (p, [d, y]) => [p.x + p.ix * d, y, -(p.n + p.in * d)];
+  for (let i = 1; i < line.length; i++) for (let j = 1; j < profile.length; j++) {
+    const [a, b, c, d] = [at(line[i - 1], profile[j - 1]), at(line[i], profile[j - 1]), at(line[i], profile[j]), at(line[i - 1], profile[j])];
+    position.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: position.length / 3 }, (_, i) => [position[i * 3] / 1.5, position[i * 3 + 2] / 1.5]).flat(), 2));
+  g.computeVertexNormals();
+  return g;
 }
 
 function buildGround(scene) {
@@ -30,17 +97,36 @@ function buildGround(scene) {
   road.repeat.set(300 / 12, 190 / 12);
   addMesh(scene, new THREE.PlaneGeometry(300, 190).rotateX(-Math.PI / 2), lambert('#ffffff', { map: road })).position.set(65, 0, -20);
 
-  // Blocks are concrete, with the curb as their edge; the lawns lie on top.
-  const slabs = BLOCKS.map(({ at, round }) => new THREE.ExtrudeGeometry(blockShape(at, round), { depth: CURB, bevelEnabled: false, curveSegments: 8 }));
-  addMesh(scene, mergeGeometries(slabs).rotateX(-Math.PI / 2), lambert('#c3c0b6'));
+  // What shows between the lawns far away
+  const bases = BLOCKS.map(({ at: [x0, x1, n0, n1], round }) => new THREE.ShapeGeometry(blockShape([x0 + 0.1, x1 - 0.1, n0 + 0.1, n1 - 0.1], round, RADIUS - 0.1), 8));
+  addMesh(scene, mergeGeometries(bases).rotateX(-Math.PI / 2).translate(0, CURB - 0.04, 0), lambert('#aaa79d'));
+
+  // Light curbs with a beveled edge, and a darker sidewalk behind them
+  const edges = curbLines();
+  addMesh(scene, mergeGeometries(edges.map((line) => sweep(line, [[0, -0.02], [0, CURB - BEVEL], [BEVEL * 0.3, CURB - BEVEL * 0.3], [BEVEL, CURB], [TOP, CURB]]))), lambert('#e9e6dc', { emissive: '#4a4944' })); // light in its own shade too
+  const joints = canvasTexture(256, 256, (ctx, w, h) => {
+    const rnd = random(12);
+    ctx.fillStyle = '#aaa79d';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1500; i++) {
+      ctx.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${rnd() * 0.1})`;
+      ctx.fillRect(rnd() * w, rnd() * h, 2, 2);
+    }
+    ctx.fillStyle = '#7d7a72';
+    ctx.fillRect(0, 0, w, 5);
+    ctx.fillRect(0, 0, 5, h);
+  });
+  joints.wrapS = joints.wrapT = THREE.RepeatWrapping;
+  const walks = edges.map((line) => sweep(line, [[TOP, CURB - 0.002], [WALK[1] + 0.05, CURB - 0.002]]));
+  for (const side of [-1, 1]) for (const [a, b] of [[-90, OAK - NARROW - 2], [OAK + NARROW + 2, 220]]) { // wider in front of the shops
+    walks.push(ground(a, b, side * (WIDE + 3.5) - 0.9, side * (WIDE + 3.5) + 0.9, CURB - 0.002, 1.5).toNonIndexed());
+  }
+  addMesh(scene, mergeGeometries(walks), lambert('#ffffff', { map: joints }));
 
   const lawns = [];
   const lawn = (x0, x1, n0, n1) => {
     if (x1 - x0 < 0.2 || n1 - n0 < 0.2) return;
-    const g = new THREE.PlaneGeometry(x1 - x0, n1 - n0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, CURB + 0.012, -(n0 + n1) / 2);
-    const { position, uv } = g.attributes;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 9, position.getZ(i) / 9);
-    lawns.push(g);
+    lawns.push(ground(x0, x1, n0, n1, CURB + 0.012, 9));
   };
   const shops = SHOP.from - WIDE;
   const [w, e] = [OAK - NARROW, OAK + NARROW];
@@ -51,7 +137,7 @@ function buildGround(scene) {
   lawn(e + WALK[1], FAR, WIDE + shops, MAPLE - NARROW - WALK[1]);
   lawn(-FAR, FAR, MAPLE + NARROW + WALK[1], FAR);
   // Between the sidewalk and the curb
-  const [near, wide] = [0.22, WALK[0]];
+  const [near, wide] = [TOP, WALK[0]];
   for (const [a, b] of [[-45, w - 9], [e + 9, 215]]) lawn(a, b, MAPLE - NARROW - wide, MAPLE - NARROW - near);
   lawn(-45, 215, MAPLE + NARROW + near, MAPLE + NARROW + wide);
   for (const [a, b] of [[WIDE + 9, MAPLE - NARROW - 9], [-75, -WIDE - 9]]) {
@@ -158,12 +244,29 @@ function buildTrees(scene, net) {
 function buildSigns(scene, net, solids) {
   const kit = signKit(scene, net, solids);
   const add = (signs, x, n, dx, dn) => kit.add(signs, { x, z: -n, dx, dz: -dn });
-  const all = [SIGNS.stop, plaque('ALL WAY', '#c1121f', '#fff')];
-  add(all, 118.6, -7.1, 1, 0);
-  add(all, 141.4, 7.1, -1, 0);
-  add(all, OAK - 5.6, 13.4, 0, -1);
-  add(all, OAK + 5.6, -13.4, 0, 1);
-  add([SIGNS.stop], OAK + 5.6, 98.2, 0, 1);
+  // Low enough for the driver to see the whole sign under the mirror, all the way to the bar.
+  const stop = { ...SIGNS.stop, w: 0.92, h: 0.92, y: 1.86 };
+  const all = [stop, { ...plaque('ALL WAY', '#c1121f', '#fff'), w: 0.8, h: 0.28, y: 1.2 }];
+  add(all, 118.3, -(WIDE + 0.75), 1, 0);
+  // Seen from the other street these two are edge-on, just a pole, so they stand only while the
+  // student is on their own street. They are out of view when they come and go.
+  const own = (signs, x, n, dn, comes, goes) => {
+    const group = new THREE.Group();
+    scene.add(group);
+    const poles = [];
+    const alone = signKit(group, net, poles);
+    alone.add(signs, { x, z: -n, dx: 0, dz: -dn });
+    alone.finish();
+    solids.push(...poles);
+    return (px, pn) => {
+      if (goes(px, pn)) group.visible = false; else if (comes(px, pn)) group.visible = true;
+      for (const pole of poles) pole.gone = !group.visible; // nothing to hit while it is hidden
+    };
+  };
+  const standing = [
+    own(all, OAK - NARROW - 0.75, 13.1, -1, (x, n) => n > 24, (x, n) => x < 105 && n < 10),
+    own([stop], OAK + NARROW + 0.75, 98.2, 1, (x, n) => n < 60, (x, n) => x < 112 && n > 100),
+  ];
   const slow = limitSign(25);
   add([slow], -26, -7.1, 1, 0);
   add([slow], 104, 7.1, -1, 0);
@@ -181,6 +284,7 @@ function buildSigns(scene, net, solids) {
   add([ROAD_CLOSED], 213, MAPLE, 1, 0);
   add([ROAD_CLOSED], OAK, -73, 0, -1);
   kit.finish();
+  return (x, n) => { for (const check of standing) check(x, n); };
 }
 
 /** Same shape as buildWorld(): solids for the physics and an update for each frame. */
@@ -193,7 +297,7 @@ export function buildDmv(scene, net) {
   for (const side of [1, -1]) buildStores(scene, SHOPS.filter((s) => s[3] === side).map(([name, x0, x1, , color]) => ({ name, color, x0, width: x1 - x0 })), side * SHOP.from, side, SHOP.deep);
   buildHouses(scene, net);
   solids.push(...buildTrees(scene, net));
-  buildSigns(scene, net, solids);
+  const showSigns = buildSigns(scene, net, solids);
   freeze(scene);
-  return { solids, beacons: [], update: updateSky };
+  return { solids, beacons: [], update(position, weather) { updateSky(position, weather); showSigns(position.x, -position.z); } };
 }

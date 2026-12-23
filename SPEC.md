@@ -378,3 +378,12 @@
 - A chapter that was passed can be retried from its report. A better score replaces the saved one; a worse one or a failure changes nothing.
 - "Start over" asks once more, goes back to Chapter 1 and keeps the best scores and the license. A license with the badge is not replaced by one without it.
 - Free play does not count for the story. Progress is saved on the device only.
+
+## Milestone 21 (Chapter 2 signage/curb & cabin detail polish)
+- **Chapter 2 Stop Sign Placement:** Ensure every stop-controlled turn in Chapter 2 (DMV Road Test) displays a visible red octagonal `STOP` sign mounted on the right-hand side of the lane next to the white limit bar, removing any orphaned bare poles.
+- **Visible 3D Curbs & Sidewalks:** Render raised 3D concrete curbs (`0.15m` height with a beveled edge) and adjacent sidewalks along the Chapter 2 residential and commercial streets—including the blue curbside pull-over zone and parallel parking bay—so the `12-inch` pull-over distance is clearly visible.
+- **Driver-Canted Infotainment Screen:** Angle the center dashboard infotainment display `15°–20°` toward the left driver's seat (`x = -0.38m`) so the navigation arrow and prompt text face the driver cleanly.
+- **Contained Windshield Wipers:** Shorten the wiper blades and constrain their sweep arc so they stay strictly within the front windshield glass below the hood cowl without extending across the A-pillars or exterior side-view mirrors.
+
+### Milestone 21 decisions
+- Keep the raised Chapter 2 curb solid (`-5 pts` curb touch penalty per Milestone 19) and contrast its light concrete color against the dark asphalt road and green grass verge so distance to the curb can be judged reliably from the driver's seat and right side mirror.

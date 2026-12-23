@@ -567,6 +567,12 @@ export class LotHazards {
   strike(id) { const ped = this.peds.find((p) => p.id === id); if (ped) ped.struck = true; }
   noise() { return {}; }
 
+  /** For practice: start at one step of the course. */
+  rehearse(step) {
+    this.drills.begin(step);
+    return this.retry();
+  }
+
   /** Put the course back in order for another go. */
   retry() {
     const pose = this.drills.retry();

@@ -4,6 +4,8 @@ import { CHAPTERS, summary } from './story.js';
 import { STATE_NAMES, stateAt } from './network.js';
 import { wheelSteer } from './physics.js';
 import { CHECKS } from './predrive.js';
+import { feedback } from './feedback.js';
+import { drawShot } from './picture.js';
 
 const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
@@ -248,7 +250,8 @@ class TouchControls {
 }
 
 export class UI {
-  constructor({ net, scenarios, story, onStart, onStory, onAgain, onNext, onMenu, onCommand, glance, view }) {
+  constructor({ net, scenarios, story, onStart, onStory, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, glance, view }) {
+    Object.assign(this, { onPractice, canPractice });
     this.story = story;
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
@@ -403,7 +406,7 @@ export class UI {
 
   showMenu() {
     this.touch.release();
-    document.body.classList.remove('driving', 'checking');
+    document.body.classList.remove('driving', 'checking', 'practice');
     this.el.check.hidden = true;
     this.el.card.hidden = this.el.license.hidden = true;
     this.el.menu.hidden = false;
@@ -452,7 +455,10 @@ export class UI {
   }
 
   /** score: what the student has left, when a chapter goes on in another place. */
-  startExam(scenario, score = 100) {
+  startExam(scenario, score = 100, practice = false) {
+    document.body.classList.toggle('practice', practice);
+    this.practice = practice;
+    this.el['check-skip'].textContent = `Skip this step${practice ? '' : ' (-2 pts)'}`;
     document.body.classList.add('driving');
     this.showTip();
     this.el.card.hidden = this.el.menu.hidden = true;
@@ -587,7 +593,7 @@ export class UI {
   deduction({ kind, points, message, soaked = 0, score, failed }) {
     const major = points >= MAJOR;
     if (major) this.major = true;
-    this.setScore(score, failed);
+    if (!this.practice) this.setScore(score, failed);
     let toast = this.toasts.get(kind);
     if (!toast || !PER_SECOND.includes(kind)) { // continuous speeding adds up in one toast
       const li = document.createElement('li');
@@ -599,7 +605,7 @@ export class UI {
       while (this.el.toasts.children.length > 5) this.el.toasts.lastChild.remove();
     }
     toast.total += points;
-    toast.li.firstChild.textContent = `-${toast.total} pts: `;
+    toast.li.firstChild.textContent = this.practice ? `Costs ${toast.total} in a test: ` : `-${toast.total} pts: `;
     toast.li.lastChild.textContent = soaked ? `${message}. Your bonus covers ${soaked === points ? 'it' : soaked}.` : message;
     clearTimeout(toast.timer);
     const { li } = toast;
@@ -698,10 +704,72 @@ export class UI {
 
     const entries = violations(exam.log);
     el['card-log-title'].hidden = !entries.length;
-    rows(el['card-log'], entries.map((e) => [['time', clock(e.time)], ['span', `${e.message} (${e.where})`], ['i', `-${e.points}`, 'lost']]), 'li');
+    this.drawLog(entries, clock);
 
     el.card.firstElementChild.scrollTop = 0;
     el[chapter?.next ? 'next' : passed ? 'to-menu' : 'again'].focus({ preventScroll: true });
+  }
+
+  /** Every deduction, each a button that opens its picture and advice. */
+  drawLog(entries, clock) {
+    this.openEntry = null;
+    this.el['card-log'].replaceChildren(...entries.map((entry) => {
+      const li = document.createElement('li');
+      const button = Object.assign(document.createElement('button'), { type: 'button' });
+      button.setAttribute('aria-expanded', 'false');
+      for (const [tag, text] of [['time', clock(entry.time)], ['span', `${entry.message} (${entry.where})`], ['i', `-${entry.points}`]]) button.append(Object.assign(document.createElement(tag), { textContent: text }));
+      button.addEventListener('click', () => this.toggleEntry(li, entry));
+      li.append(button);
+      return li;
+    }));
+  }
+
+  /** Open one deduction, and shut the one that was open. */
+  toggleEntry(li, entry) {
+    const was = this.openEntry;
+    if (was) {
+      was.querySelector('.replay').remove();
+      was.firstElementChild.setAttribute('aria-expanded', 'false');
+      this.openEntry = null;
+    }
+    if (was === li) return;
+    const make = (tag, props) => Object.assign(document.createElement(tag), props);
+    const { what, todo } = feedback(entry.message);
+    const words = make('div');
+    words.append(make('p', { textContent: what }), make('p', { textContent: todo, className: 'todo' }));
+    const box = make('div', { className: 'replay' });
+    if (entry.shot && entry.kind !== 'check') {
+      const canvas = make('canvas', { width: 640, height: 560 });
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', `The scene from above. ${what}`);
+      drawShot(canvas, entry.shot);
+      box.append(canvas);
+      const key = make('small', { className: 'key' });
+      key.append(make('i'), 'Your path ', make('i', { className: 'spot' }), 'Where it happened');
+      words.append(key);
+    } else box.classList.add('plain');
+    if (this.canPractice(entry)) {
+      const go = make('button', { type: 'button', className: 'go', textContent: 'Practice this' });
+      go.addEventListener('click', () => {
+        const all = [...this.el['card-log'].children];
+        this.practiced = { at: all.indexOf(li), scroll: this.el.card.firstElementChild.scrollTop };
+        this.onPractice(entry);
+      });
+      words.append(go);
+    }
+    box.append(words);
+    li.append(box);
+    li.firstElementChild.setAttribute('aria-expanded', 'true');
+    this.openEntry = li;
+    li.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Back from practice: the scorecard as it was left, with the same deduction open. */
+  restoreCard() {
+    const { at, scroll } = this.practiced;
+    this.el['card-log'].children[at].firstElementChild.click();
+    this.el.card.firstElementChild.scrollTop = scroll;
+    this.el['card-log'].children[at].querySelector('.go').focus({ preventScroll: true });
   }
 
   /** A pause in a chapter: { kind, title, text, next, menu }, without a scorecard. */
@@ -716,12 +784,13 @@ export class UI {
   }
 
   /** The card with its buttons; those without a label stay away. */
-  openCard({ kind, next, again, menu, title, brief = false }) {
+  openCard({ kind, next, again, menu, title, brief = false, practice = false }) {
     const { el } = this;
     this.touch.release();
     document.body.classList.remove('driving', 'checking');
     el.check.hidden = true;
     el.card.classList.toggle('brief', brief);
+    el.card.classList.toggle('practiced', practice);
     el['card-kind'].textContent = kind;
     for (const [id, label] of [['next', next], ['again', again], ['to-menu', menu]]) {
       el[id].hidden = !label;

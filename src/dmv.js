@@ -368,6 +368,11 @@ export class DmvHazards extends LotHazards {
     return pose;
   }
 
+  rehearse(step) {
+    while (this.check.active) this.check.advance();
+    return super.rehearse(step);
+  }
+
   get done() { return this.only ? !this.check.active : this.drills.done; }
   get results() { return this.only ? this.check.results : [...this.check.results, ...this.drills.results]; }
   get easy() { return this.drills.maneuver; }

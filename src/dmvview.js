@@ -248,14 +248,14 @@ function buildSigns(scene, net, solids) {
   const stop = { ...SIGNS.stop, w: 0.92, h: 0.92, y: 1.86 };
   const all = [stop, { ...plaque('ALL WAY', '#c1121f', '#fff'), w: 0.8, h: 0.28, y: 1.2 }];
   add(all, 118.3, -(WIDE + 0.75), 1, 0);
-  // Seen from the other street these two are edge-on, just a pole, so they stand only while the
+  // Seen from the other street these are edge-on, just a pole, so they stand only while the
   // student is on their own street. They are out of view when they come and go.
-  const own = (signs, x, n, dn, comes, goes) => {
+  const own = (signs, x, n, [dx, dn], comes, goes) => {
     const group = new THREE.Group();
     scene.add(group);
     const poles = [];
     const alone = signKit(group, net, poles);
-    alone.add(signs, { x, z: -n, dx: 0, dz: -dn });
+    alone.add(signs, { x, z: -n, dx, dz: -dn });
     alone.finish();
     solids.push(...poles);
     return (px, pn) => {
@@ -264,8 +264,10 @@ function buildSigns(scene, net, solids) {
     };
   };
   const standing = [
-    own(all, OAK - NARROW - 0.75, 13.1, -1, (x, n) => n > 24, (x, n) => x < 105 && n < 10),
-    own([stop], OAK + NARROW + 0.75, 98.2, 1, (x, n) => n < 60, (x, n) => x < 112 && n > 100),
+    // Across the first intersection, in view while the driver waits at the bar
+    own(all, OAK + NARROW + 1.6, -(WIDE + 0.75), [1, 0], (x, n) => x < 100 && n < 10, (x, n) => n > 24),
+    own(all, OAK - NARROW - 0.75, 13.1, [0, -1], (x, n) => n > 24, (x, n) => x < 105 && n < 10),
+    own([stop], OAK + NARROW + 0.75, 98.2, [0, 1], (x, n) => n < 60, (x, n) => x < 112 && n > 100),
   ];
   const slow = limitSign(25);
   add([slow], -26, -7.1, 1, 0);

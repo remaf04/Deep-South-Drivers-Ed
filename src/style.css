@@ -29,6 +29,9 @@ body.driving, body.driving * { touch-action: none; -webkit-user-select: none; us
 #meter::after { content: ""; position: absolute; left: 70%; top: 0; bottom: 0; width: 2px; background: var(--amber); }
 #fill { display: block; height: 100%; background: var(--white); transition: width .3s; }
 #exam small { font-size: 14px; }
+body.practice #exam { background: #0e4d8f; box-shadow: inset 0 0 0 2px #0e4d8f, inset 0 0 0 4px var(--white); }
+body.practice #exam > :not(#rehearsal), body:not(.practice) #rehearsal { display: none; }
+#rehearsal small { display: block; font-weight: 400; }
 #exam.failed { background: var(--red); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 4px var(--white); }
 
 #feedback { z-index: 1; position: absolute; top: 16px; right: 16px; width: min(310px, calc(33vw - 26px)); }
@@ -139,8 +142,24 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card li i.lost { color: var(--red); }
 #card h2 { font-size: 17px; padding: 14px 28px 2px; }
 #card h2[hidden] { display: none; }
-#card-log { max-height: 148px; overflow-y: auto; }
-#card #card-log li { grid-template-columns: 44px minmax(0, 1fr) auto; font-size: 15px; padding: 5px 0; }
+#card h2 small { font-size: 14px; font-weight: 400; margin-left: 6px; }
+/* Each deduction is a button; open, it shows the scene from above */
+#card #card-log { border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
+#card #card-log li { display: block; padding: 0; }
+#card #card-log li > button { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 14px; gap: 12px; align-items: center; width: 100%; min-height: 44px; padding: 5px 0; background: none; color: var(--ink); border-radius: 4px; font-size: 15px; font-weight: 400; text-align: left; }
+#card #card-log li > button:hover { background: #eef3f0; }
+#card #card-log li > button i { color: var(--red); }
+#card #card-log li > button::after { content: ""; width: 9px; height: 9px; border: solid var(--green); border-width: 0 3px 3px 0; transform: translateY(-3px) rotate(45deg); }
+#card #card-log li > button[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+.replay { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: 16px; align-items: center; padding: 4px 0 14px; }
+.replay.plain { grid-template-columns: 1fr; }
+.replay canvas { display: block; width: 100%; border-radius: 10px; }
+.replay p { font-size: 17px; line-height: 1.3; }
+.replay .todo { margin-top: 8px; font-weight: 700; color: var(--green); }
+.replay .key { display: block; margin-top: 10px; font-size: 14px; }
+#card .replay .key i { display: inline-block; width: 18px; min-width: 0; height: 5px; margin-right: 5px; border-radius: 3px; background: #1f9fd0; vertical-align: middle; }
+#card .replay .key .spot { width: 14px; height: 14px; margin-left: 10px; border-radius: 50%; background: none; border: 3px solid var(--red); }
+#card .replay .go { margin-top: 12px; }
 #card footer { position: sticky; bottom: 0; background: var(--white); display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 18px 28px 24px; }
 #card button { margin: 0; background: var(--green); color: var(--white); }
 #card button:hover { background: #0e7049; }
@@ -150,7 +169,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card.chapter h1 { font-size: 30px; }
 #card #next { background: var(--amber); color: var(--ink); }
 #card #next:hover { background: #ffc04d; }
-#card.brief :is(#card-stats, #card-skills, #card-log, #card-log-title) { display: none; }
+#card.brief :is(#card-stats, #card-skills, #card-log, #card-log-title), #card.practiced #card-total { display: none; }
 
 /* The license: a plastic card with the grade where the photo would be */
 #license > div { width: min(680px, 100%); padding: 0 24px 22px; display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 14px 20px; background: linear-gradient(160deg, #f6f0dc, #dbe9ee); color: var(--ink); box-shadow: 0 20px 60px #0008; overflow: hidden; }
@@ -180,6 +199,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   #story-over { grid-row: 3; grid-column: 1 / -1; width: 100%; max-width: none; min-height: 44px; }
 }
 @media (max-width: 480px) {
+  .replay { grid-template-columns: 1fr; }
   #license > div { padding: 0 16px 16px; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
   #license header { margin: 0 -16px; padding: 12px 16px; }
   #license h1 { font-size: 24px; }
@@ -262,6 +282,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 
 @media (max-width: 760px) {
   #card-stats { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .replay { gap: 12px; }
   #card li { grid-template-columns: minmax(0, 1fr) auto; }
   #card-skills span { grid-row: 2; grid-column: 1; }
   #card footer { grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -288,9 +309,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   #card-total b { font-size: 56px; }
   #card-stats { padding: 8px 28px; }
   #card li { padding: 4px 0; }
-  #card #card-log li { padding: 3px 0; }
   #card h2 { padding-top: 8px; }
-  #card-log { max-height: 92px; }
   #card footer { padding: 12px 28px 16px; }
 }
 
@@ -354,6 +373,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   .touch #exam small { display: none; }
   .touch #meter { height: 5px; margin: 3px 0 0; }
   .touch #exam.failed, .touch #speed.over { background: var(--red); box-shadow: 0 0 0 6px var(--red); border-radius: 2px; }
+  body.touch.practice #exam { background: #0e4d8f; box-shadow: 0 0 0 6px #0e4d8f; border-radius: 2px; }
   .touch #nav.warn { padding: 4px 8px; background: #ffc20e; border-radius: 6px; }
   .touch #nav svg { width: 24px; }
   .touch #nav p { min-width: 0; font-size: 14px; line-height: 1.15; }

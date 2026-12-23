@@ -178,6 +178,16 @@ export class CityHazards {
     return { crosswalk: this.event, van: this.van?.id ?? null, parking: this.parking };
   }
 
+  /** For practice: everyone at this intersection keeps to these two crosswalks, one on each side. */
+  gather({ node, arms }) {
+    this.peds.filter((p) => p.node === node).forEach((ped, i) => {
+      Object.assign(ped, { arm: arms[i >> 1], side: i % 2 ? 1 : -1, state: 'wait', going: null, stays: true });
+      ped.lat = ped.side * WAIT_AT;
+      this.move(ped);
+      ped.prev = { x: ped.x, y: ped.y, z: ped.z };
+    });
+  }
+
   // -------------------------------------------------------------- people
 
   move(ped) {
@@ -215,7 +225,7 @@ export class CityHazards {
     ped.state = 'wait';
     ped.going = Infinity;
     this.move(ped);
-    if (this.rng() < 0.4) this.startCorner(ped);
+    if (!ped.stays && this.rng() < 0.4) this.startCorner(ped);
   }
 
   /** Go round the corner to the crosswalk of the other street. */

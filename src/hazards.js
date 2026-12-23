@@ -3,6 +3,7 @@
 // Decides what happens and when. No rendering, and no grading (see rules.js).
 import { LANE } from './network.js';
 import { CAR, MPH } from './physics.js';
+import { OPPOSITE } from './traffic.js';
 
 /** Storms cover a stretch of the route: [road, m] to [road, m]. */
 const STORMS = [
@@ -194,6 +195,16 @@ export class Hazards {
     const path = traffic.lane(net.road[encounter.road], 1, 0);
     for (const c of [...traffic.cars]) if (c.path === path && Math.abs(c.d - encounter.s) < 45) traffic.remove(c);
     traffic.addTruck(path, encounter.s, encounter.speed);
+  }
+
+  /** For practice: a line of cars comes to the 4-way stop at this end of a road from the side. */
+  sendCrossing({ node, arm }) {
+    const { traffic } = this;
+    const side = Object.keys(node.arms).find((a) => a !== arm && a !== OPPOSITE[arm]);
+    const { road, end } = node.arms[side];
+    const path = traffic.lane(road, end ? 1 : -1, 0);
+    for (const c of [...traffic.cars]) if (c.path === path) traffic.remove(c);
+    for (let i = 0; i < 8; i++) traffic.add(path, path.length - 50 - i * 24, 8);
   }
 
   /** gap runs from our front bumper to the truck's tail, negative once alongside. */

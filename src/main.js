@@ -13,6 +13,9 @@ import { buildScenarios, cityScenario, Trip } from './route.js';
 import { buildWorld, VIEW_DISTANCE } from './world.js';
 import { Exam, violations } from './rules.js';
 import { CHAPTERS, Story } from './story.js';
+import { Recorder } from './replay.js';
+import { Practice, practicePlan } from './practice.js';
+import { feedback } from './feedback.js';
 import { UI, WHEEL_CENTERED } from './ui.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
@@ -68,7 +71,9 @@ enter(country);
 
 const sound = new Sound();
 const signals = new TurnSignals((tick) => sound.relay(tick));
-const exam = new Exam((event) => {
+const recorder = new Recorder();
+const newExam = () => new Exam((event) => {
+  if (!practice) event.shot = { ...recorder.shoot({ net, traffic, hazards, trip }, playerNow()), scenario: trip.scenario }; // for the scorecard
   ui.deduction(event);
   sound.chime();
   if (event.failed) {
@@ -84,16 +89,22 @@ const exam = new Exam((event) => {
   const turning = place.toStopLine <= 120 && trip.instruction.move === side;
   if (place.lane !== -1 && !turning) signals.laneChanged(side);
 });
-exam.onTip = () => sound.nudge();
+const graded = newExam();
+const rehearsal = newExam(); // for practice from the scorecard, which never counts
+rehearsal.coaching = true;
+for (const examiner of [graded, rehearsal]) examiner.onTip = () => sound.nudge();
+let exam = graded;
 const scenarios = [...buildScenarios(country.net), cityScenario(cityNet), lotScenario(), dmvScenario(), checkScenario()];
 const glance = new Glance();
 const store = (() => { try { return localStorage; } catch { return null; } })(); // it can be switched off
 const story = new Story(store);
-const ui = new UI({ net, scenarios, story, onStart: startExam, onStory: startStory, onAgain: again, onNext: onward, onMenu: openMenu, onCommand: command, glance, view: renderer.domElement });
+const ui = new UI({ net, scenarios, story, onStart: startExam, onStory: startStory, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
 let running = false;
 let paused = null; // in Story Mode: 'part' between two places, 'drive' in the middle of one
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
 const CRASH_TIME = 1.6; // s of aftermath before the scorecard
+let practice = null; // one mistake from the scorecard, driven again
+let report = null; // the scorecard to come back to: { scenario, show }
 let crash = null;
 let advice = null; // hazard warning on show
 let trip = null;
@@ -116,6 +127,7 @@ function placeCar(pose) {
   glance.reset();
   ui.touch.setGear('D');
   exam.clearApproach();
+  recorder.reset();
   chaseYaw = null;
   traffic.clearAround(pose.x, pose.z); // never drop the student onto another car
   car.syncTraffic([...traffic.cars, ...hazards.movers]);
@@ -123,9 +135,48 @@ function placeCar(pose) {
 
 function finish() {
   running = false;
-  if (story.active) finishPart(); else ui.showScorecard(exam, trip);
+  if (practice) { endPractice(); return; }
+  if (story.active) finishPart(); else showReport();
   // For whatever chains the tests together
   dispatchEvent(new CustomEvent('examfinished', { detail: { id: trip.scenario.id, passed: !exam.failed, score: exam.score } }));
+}
+
+/** The scorecard, kept as it is now so that it can come back after some practice. */
+function showReport(chapter) {
+  const { scenario, results } = trip;
+  const kept = { scenario, results: results?.map((r) => ({ ...r })) };
+  report = { scenario, show: () => ui.showScorecard(graded, kept, chapter) };
+  report.show();
+}
+
+// ---------------------------------------------------------------- practice
+
+/** Drive one deduction from the scorecard again. */
+function startPractice(entry) {
+  const plan = practicePlan(entry);
+  if (!plan) return;
+  practice = new Practice(entry, plan);
+  exam = rehearsal;
+  setUp(plan.check ? scenarios.find((s) => s.id === 'CHECK') : entry.shot.scenario, plan);
+}
+
+function endPractice() {
+  practice.judge(exam);
+  const { what, todo } = feedback(practice.entry.message);
+  const [title, text] = {
+    right: ['Got it', 'You did it right this time.'],
+    wrong: ['Not yet', todo],
+    untried: ['It did not come up', `Try again. ${todo}`],
+  }[practice.outcome];
+  ui.showPause(exam, { brief: true, practice: true, kind: `Practice: ${what}`, title, text, next: 'Try Again', menu: 'Back to Scorecard' });
+}
+
+function backToReport() {
+  running = false;
+  practice = null;
+  exam = graded;
+  report.show();
+  ui.restoreCard();
 }
 
 // ---------------------------------------------------------------- story mode
@@ -152,7 +203,7 @@ function finishPart() {
   const single = !!story.sessionRun;
   story.record(passed, { score: exam.score, violations: violations(exam.log).length, practice: exam.coach.on });
   const last = chapter === CHAPTERS.length - 1;
-  ui.showScorecard(exam, trip, {
+  showReport({
     kind: 'Examiner Chapter Report', name: CHAPTERS[chapter].name, title: `${number} ${passed ? 'passed' : 'failed'}`,
     text: !passed && single ? 'This ends your single-sitting run.' : '',
     next: last ? story.graduation && 'See your license' : story.cleared && `Continue to Chapter ${chapter + 2}`, again: 'Retry Chapter', menu: LEAVE,
@@ -160,13 +211,14 @@ function finishPart() {
 }
 
 function again() {
-  if (!story.active) { startExam(trip.scenario); return; }
+  if (!story.active) { startExam(report.scenario); return; }
   story.retry();
   startExam(chapterScenario());
 }
 
 /** The card's main button in Story Mode. */
 function onward() {
+  if (practice) { startPractice(practice.entry); return; }
   if (paused === 'drive') {
     paused = null;
     ui.resume();
@@ -192,13 +244,20 @@ function askToLeave() {
 
 /** goingOn: a chapter's next part, on the same score. */
 function startExam(scenario, goingOn = false) {
+  practice = null;
+  exam = graded;
+  exam.coaching = ui.coaching;
+  setUp(scenario, null, goingOn);
+}
+
+/** Put the student at the start of a test, or where a practice plan says. */
+function setUp(scenario, plan, goingOn = false) {
   sound.start();
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
   else if (scenario.level === 'dmv') enter(dmv ??= buildLevel(new DmvNetwork(), buildDmv, DmvHazards, LotEffects, DmvTraffic));
   else if (scenario.level === 'lot') enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
   else enter(country);
   paused = null;
-  exam.coaching = ui.coaching;
   if (goingOn) exam.nextPart(); else exam.restart();
   trip = scenario.level ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
   crash = null;
@@ -206,14 +265,28 @@ function startExam(scenario, goingOn = false) {
   net.lights.reset();
   lightsOn = defrost = false;
   parkBrake = !!hazards.check; // the DMV's car is handed over parked
-  traffic.populate(trip.startPose);
-  placeCar(trip.startPose);
+  if (plan?.start) Object.assign(trip, plan.start);
+  let pose = plan?.start ? net.lanePose(trip.road, trip.s) : trip.startPose;
+  traffic.populate(pose);
+  placeCar(pose);
   hazards.reset({ road: trip.road.id, s: trip.s });
+  if (plan) {
+    if (plan.start) traffic.clearAround(pose.x, pose.z, 100); // the car starts from rest, on a road that may be fast
+    if (plan.step !== undefined) {
+      parkBrake = false;
+      pose = hazards.rehearse(plan.step);
+      placeCar(pose);
+    }
+    practice.stage({ hazards });
+  }
   car.setGrip(1);
-  ui.startExam(scenario, exam.score);
+  ui.startExam(scenario, exam.score, !!plan);
   frameView(); // the signs have moved into place
   running = true;
 }
+
+/** The scorecard's or the license's last button. */
+function menu() { if (practice) backToReport(); else openMenu(); }
 
 function openMenu() {
   running = false;
@@ -263,7 +336,7 @@ function command(name) {
   if (name === 'gear') ui.touch.shift(Math.abs(car.speed) < GEAR_SPEED);
   if (name === 'camera') setCockpit(!cockpit);
   if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
-  if (name === 'menu') { if (story.active) askToLeave(); else openMenu(); }
+  if (name === 'menu') { if (practice) backToReport(); else if (story.active) askToLeave(); else openMenu(); }
 }
 function toggleDefrost() { defrost = !defrost; sound.relay(defrost); }
 function togglePark() { parkBrake = !parkBrake; sound.relay(!parkBrake); }
@@ -296,7 +369,7 @@ function endStep() {
   signals.cancel();
   lightsOn = defrost = false;
   if (checking()) return;
-  if (hazards.check.clean) { exam.ready(); ui.praise(exam.earned); sound.nudge(); }
+  if (hazards.check.clean && !practice) { exam.ready(); ui.praise(exam.earned); sound.nudge(); }
   ui.toggleDrawer(false);
 }
 
@@ -310,6 +383,12 @@ addEventListener('blur', () => {
 });
 
 // ---------------------------------------------------------------- simulation
+
+function playerNow() {
+  const { x, z } = car.body.position;
+  const f = car.forward;
+  return { x, z, dx: f.x, dz: f.z, speed: car.speed };
+}
 
 function simulate() {
   const input = {
@@ -336,6 +415,8 @@ function simulate() {
   net.lights.update(STEP, net, place, traffic.occupiedBays);
   const { x, z } = car.body.position;
   const player = { x, z, dx: f.x, dz: f.z, speed: car.speed, place, signal: signals.side, parkBrake };
+  recorder.step = hazards.drills?.index ?? null;
+  recorder.update(STEP, player);
   hazards.update(STEP, player);
   car.setGrip(hazards.grip);
   traffic.update(STEP, player);
@@ -366,7 +447,8 @@ function simulate() {
   advice = check ? null : hazards.advice(place, limit, car.mph);
   if (stuck && advice?.kind !== 'stop') advice = { kind: 'work', text: 'Release the parking brake (P)' };
   signals.update(STEP, Math.atan2(f.z, f.x), steer, input.wheel ? WHEEL_CENTERED : undefined);
-  if ((trip.finished || hazards.done) && running && crash === null) finish();
+  if (!running || crash !== null) return;
+  if (practice ? practice.update(STEP, { exam, trip, hazards, net, place, speed: car.speed }) : trip.finished || hazards.done) finish();
 }
 
 // ---------------------------------------------------------------- cameras
@@ -550,4 +632,4 @@ ui.showMenu();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { story, model, camera, mirrors, get scene() { return scene; }, car, exam, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get practice() { return practice; }, recorder, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

@@ -623,6 +623,17 @@ export class TrafficLights {
     this.state = new Map(this.nodes.map((n, i) => [n, { phase: i % 2 ? 0 : 2, time: i * 3 }]));
   }
 
+  /**
+   * Call each step to have the road that comes in at this end wait: a green turns yellow now, then
+   * red, and the cross street stays open until the calls end.
+   */
+  close({ node, arm }) {
+    const st = this.state.get(node);
+    const [axis, move] = PHASES[st.phase];
+    if (axis === TrafficLights.axis(arm)) st.time = Math.max(st.time, TIMES[move].green);
+    else if (move === 'through' && st.time < TIMES.through.green) st.time = Math.min(st.time, TIMES.through.green - 3);
+  }
+
   static axis(arm) { return arm === 'N' || arm === 'S' ? 'NS' : 'EW'; }
 
   /** place: the driver's RoadNetwork.locate() result; others: [{ node, arm }] more cars in turn bays. */

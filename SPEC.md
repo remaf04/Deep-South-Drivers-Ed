@@ -414,3 +414,9 @@
 - Skipped safety-check steps have no picture. Their button opens the safety check practice.
 - Pictures last until the next test starts and aren't saved on the device.
 - Recording must not lower the frame rate.
+- The button is hidden for a pedestrian mistake where the route goes straight on (nobody has to cross in front of the student there), and for a log-truck mistake with too little road left to meet the truck again.
+- At 55 to 70 mph, 5 seconds of path is longer than the picture, so it shows the last part of it.
+- Practice for a red-light mistake holds the light red until the student is close, then lets it change as usual. Rolling a right turn on red or stopping on the crosswalk is not a pass there either.
+- If the situation never came up, the card says so instead of calling it right.
+- The menu button and Esc during practice go back to the scorecard. Practicing from a chapter report does not end a single-sitting run.
+- The far-side STOP sign comes and goes out of the student's view, like the other two, so it is never a bare pole seen from Oak St.

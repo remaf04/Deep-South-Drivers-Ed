@@ -448,3 +448,10 @@
 - Large text must not cover the road, mirror or controls on a phone. Where it can't fit, that one item stays at its normal size.
 - Coaching Tips stays on the main menu, because it changes how a test is graded.
 - During practice from the scorecard, **Leave** goes back to the scorecard.
+- The early call comes at 500 feet in town and 1,000 feet at 45 mph and up. The close one comes about 4.5 seconds before the line, and at least 150 feet from it. Where streets are too short for both, only the close one is spoken.
+- Directions that aren't turns, such as merging or driving to the finish, are spoken once.
+- Every warning that asks the driver to stop now is spoken, such as "The other car goes first". Milder advice, such as a school zone, stays on screen only.
+- A sentence cut off by a warning is spoken again afterward, if it still holds.
+- Steering changes how fast the wheels turn for keys, and how the on-screen wheel answers near its middle. Full lock is the same for all three.
+- Esc on the pause card keeps driving, and Esc closes the settings.
+- On a phone held sideways, the speed, score and speed limit in the top strip stay at their normal size.

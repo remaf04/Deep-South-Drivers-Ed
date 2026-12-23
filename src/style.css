@@ -95,7 +95,7 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; text-align: cent
 .overlay > div { width: min(460px, 100%); padding: 30px; background: var(--green); border-radius: 18px; box-shadow: inset 0 0 0 4px var(--green), inset 0 0 0 8px var(--white), 0 20px 60px #0006; }
 .overlay h1 { font-size: 34px; line-height: 1.05; margin-bottom: 8px; text-wrap: balance; }
 #menu > div { width: min(860px, 100%); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px 28px; align-items: center; }
-#menu header, #story, #free-play, #controls, #swipe-help, #install, #install-help, #mode, #fps-choice { grid-column: 1 / -1; }
+#menu header, #story, #free-play, #controls, #swipe-help, #install, #install-help, #mode { grid-column: 1 / -1; }
 #story { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 14px; border-radius: 12px; background: #06351f; }
 #story-go { grid-column: 1; margin: 0; padding: 10px 16px; background: var(--amber); color: var(--ink); text-align: left; }
 #story-go:only-of-type, #story-go:has(~ #story-over[hidden]) { grid-column: 1 / -1; }
@@ -224,7 +224,6 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #glances svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 #fps { position: absolute; bottom: max(3px, var(--safe-b)); left: max(4px, var(--safe-l)); padding: 0 4px; font-size: 10px; font-weight: 700; line-height: 1.35; background: #14181ab0; border-radius: 4px; }
 #fps[hidden] { display: none; }
-#fps-choice { font-size: 14px; cursor: pointer; }
 #mode { font-size: 15px; line-height: 1.35; cursor: pointer; }
 #mode input { width: 20px; height: 20px; margin: 0 6px 0 0; vertical-align: -4px; accent-color: var(--amber); }
 #install { min-height: 44px; margin: 0; padding: 8px 18px; background: var(--amber); color: var(--ink); }
@@ -515,3 +514,63 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   #touch { --stack: 150px; }
   .touch #toasts li:nth-child(n + 2) { display: none; }
 }
+
+/* Settings, over the menu or the pause card */
+#settings { z-index: 3; background: #0a1f16b0; }
+#settings > div { width: min(480px, 100%); max-height: calc((100dvh - 32px) / var(--zoom, 1)); padding: 0 24px; overflow: auto; background: var(--white); color: var(--ink); box-shadow: 0 20px 60px #0008; }
+#settings header { margin: 0 -24px 6px; padding: 12px 24px; background: var(--green); color: var(--white); }
+#settings h1 { font-size: 28px; margin: 0; }
+#settings :is(h2, legend) { padding: 0; font-size: 17px; font-weight: 700; }
+#settings section { padding: 8px 0 12px; border-bottom: 1px solid #cfd6d2; }
+#settings small { display: block; margin: 2px 0 8px; font-size: 14px; }
+#settings .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+#settings .tick { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 17px; cursor: pointer; }
+#settings .tick input { width: 24px; height: 24px; margin: 0; accent-color: var(--green); }
+#settings .slide { display: grid; grid-template-columns: 112px minmax(0, 1fr) 48px; gap: 10px; align-items: center; min-height: 44px; font-size: 16px; }
+#settings .slide input { width: 100%; height: 44px; margin: 0; accent-color: var(--green); }
+#settings .slide output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+#settings fieldset { min-width: 0; margin: 0; padding: 0 0 12px; border: 0; border-bottom: 1px solid #cfd6d2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+#settings legend { padding-top: 10px; margin-bottom: 6px; }
+#settings fieldset label { position: relative; }
+#settings fieldset input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#settings fieldset span { display: grid; place-items: center; min-height: 46px; border-radius: 9px; font-size: 17px; box-shadow: inset 0 0 0 2px #9fb3a9; }
+#settings fieldset input:checked + span { background: var(--green); color: var(--white); font-weight: 700; box-shadow: none; }
+#settings fieldset input:focus-visible + span { outline: 3px solid var(--amber); outline-offset: 2px; }
+#settings button { margin: 0; background: var(--green); color: var(--white); }
+#settings button:hover { background: #0e7049; }
+#settings button:disabled { background: #dfe5e2; color: #5a6b63; cursor: default; }
+#settings #test-voice { width: auto; padding: 0 18px; min-height: 44px; font-size: 16px; }
+#settings footer { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 -24px; padding: 12px 24px 18px; background: var(--white); }
+#settings #reset-settings { background: var(--white); color: var(--green); box-shadow: inset 0 0 0 2px var(--green); }
+#menu header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; }
+#menu header p { grid-column: 1; }
+#open-settings { grid-column: 2; grid-row: 1 / 3; width: auto; margin: 0; padding: 0 20px; }
+@media (max-width: 480px) {
+  #open-settings { grid-row: 1; padding: 0 14px; font-size: 16px; }
+  #menu h1 { font-size: 25px; }
+  #settings #reset-settings { padding: 0 6px; font-size: 16px; }
+  #menu header p { grid-column: 1 / -1; }
+}
+#card.brief.three footer { grid-template-columns: 1.3fr 1fr 1fr; }
+@media (max-width: 480px) { #card.brief.three footer { grid-template-columns: 1fr 1fr; } }
+
+/* Large text. The cards grow as a whole; over the road only the words do, where there is room */
+.large { --zoom: 1.18; }
+.large .overlay > div { zoom: var(--zoom); }
+.large #card > div { max-height: calc((100dvh - 32px) / var(--zoom)); }
+.large #nav p { font-size: 18px; }
+.large #nav b { font-size: 24px; }
+.large #exam small, .large #speed span { font-size: 16px; }
+.large :is(#advice, #coach) { font-size: 19px; }
+.large #toasts li { font-size: 19px; }
+.large:not(.touch) #feedback h2 { font-size: 18px; }
+.large.touch #nav p, .large.touch #nav b, .large.touch :is(#advice, #coach), .large.touch #toasts li { font-size: 17px; }
+.large .lever span { font-size: 17px; }
+@media (min-width: 1000px) { .large:not(.touch) #side { width: 250px; } .large:not(.touch) #check { zoom: 1.12; } }
+@media (orientation: landscape) and (max-height: 500px) {
+  .large.touch #nav p, .large.touch #nav b { font-size: 16px; line-height: 1.1; }
+}
+@media (orientation: landscape) and (max-height: 400px) { .large.touch #coach { width: min(330px, 50vw); font-size: 16px; } }
+@media (orientation: landscape) and (max-height: 340px) { .large.touch #coach { font-size: 13px; } } /* no room for more */
+/* The coach has something more useful to say */
+body:has(#coach:not([hidden])) #tip { display: none; }

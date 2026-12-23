@@ -3,6 +3,8 @@ export class Sound {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.volume = 1; // from the settings
+    this.ducked = false; // the examiner is speaking
   }
 
   /** Must be called from a user gesture; safe to call repeatedly. */
@@ -12,7 +14,7 @@ export class Sound {
       return;
     }
     const ctx = this.ctx = new AudioContext();
-    this.master = new GainNode(ctx, { gain: this.muted ? 0 : 0.8 });
+    this.master = new GainNode(ctx, { gain: this.level });
     this.master.connect(ctx.destination);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -66,10 +68,12 @@ export class Sound {
     }
   }
 
-  setMuted(muted) {
-    this.muted = muted;
-    this.master?.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.02);
-  }
+  get level() { return this.muted ? 0 : 0.8 * this.volume * (this.ducked ? 0.35 : 1); }
+
+  setMuted(muted) { this.muted = muted; this.fade(0.02); }
+  setVolume(volume) { this.volume = volume; this.fade(0.02); }
+  duck(on) { this.ducked = on; this.fade(on ? 0.06 : 0.25); }
+  fade(time) { this.master?.gain.setTargetAtTime(this.level, this.ctx.currentTime, time); }
 
   /** Relay click: a sharp noise burst; the "tock" is lower and softer. */
   relay(tick) {

@@ -107,6 +107,7 @@
     <header>
       <h1>Deep South Driver's Ed</h1>
       <p>Pick a test. You start with 100 points and need 70 to pass.</p>
+      <button type="button" id="open-settings">Settings</button>
     </header>
     <p id="swipe-help">Swipe the road view left or right, and hold, to check your blind spots.</p>
     <label id="mode"><input type="checkbox" id="coaching" checked> <b>Coaching Tips (Practice Mode)</b> <span>Tips give you a moment to fix mistakes. Turn off for Exam Mode.</span></label>
@@ -121,7 +122,6 @@
     <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
     <ul id="scenarios"></ul>
     <p id="controls"></p>
-    <label id="fps-choice"><input type="checkbox" id="show-fps"> Show frame rate</label>
   </div>
 </main>
 
@@ -142,7 +142,40 @@
     <footer>
       <button id="next"></button>
       <button id="again"></button>
+      <button type="button" id="pause-settings" hidden>Settings</button>
       <button id="to-menu"></button>
+    </footer>
+  </div>
+</main>
+
+<main class="overlay" id="settings" aria-label="Settings" hidden>
+  <div>
+    <header><h1>Settings</h1></header>
+    <section>
+      <h2>Examiner's voice</h2>
+      <div class="row">
+        <label class="tick"><input type="checkbox" id="set-voice"> Voice</label>
+        <button type="button" id="test-voice">Test voice</button>
+      </div>
+      <small id="voice-note"></small>
+      <label class="slide"><span>Voice volume</span><input type="range" id="set-speech" min="0" max="100" step="5"><output></output></label>
+      <label class="slide"><span>Game sounds</span><input type="range" id="set-sounds" min="0" max="100" step="5"><output></output></label>
+    </section>
+    <fieldset>
+      <legend>Steering</legend>
+      <label><input type="radio" name="steering" value="gentle"><span>Gentle</span></label>
+      <label><input type="radio" name="steering" value="normal"><span>Normal</span></label>
+      <label><input type="radio" name="steering" value="quick"><span>Quick</span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Text size</legend>
+      <label><input type="radio" name="text" value="normal"><span>Normal</span></label>
+      <label><input type="radio" name="text" value="large"><span>Large</span></label>
+    </fieldset>
+    <label class="tick"><input type="checkbox" id="set-fps"> Show frame rate</label>
+    <footer>
+      <button type="button" id="reset-settings">Reset Settings</button>
+      <button type="button" id="close-settings">Done</button>
     </footer>
   </div>
 </main>

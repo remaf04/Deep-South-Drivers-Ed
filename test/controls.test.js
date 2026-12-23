@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HeadSpring, Vehicle, TurnSignals, STEP } from '../src/physics.js';
-import { distance, Lever, SteeringWheel, WHEEL_CENTERED } from '../src/ui.js';
+import { distance, Lever, SteeringWheel } from '../src/ui.js';
 
 /** Move a finger round the wheel from one angle to another, in degrees clockwise. */
 function sweep(wheel, from, to, radius = 0.4) {
@@ -202,7 +202,7 @@ test('a light touch of the brake holds the stopped car on a hill', () => {
 test('after a turn the blinker stays on until the touch wheel is within 15° of center', () => {
   const w = new SteeringWheel();
   const s = new TurnSignals();
-  const at = (angle, heading) => { w.angle = angle; s.update(STEP, heading, w.steer, WHEEL_CENTERED); return s.side; };
+  const at = (angle, heading) => { w.angle = angle; s.update(STEP, heading, w.steer, w.centered); return s.side; };
   s.toggle('right');
   assert.equal(at(5, 0), 'right');
   assert.equal(at(5, 0.5), 'right', 'a bend is not a turn');

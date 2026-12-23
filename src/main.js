@@ -16,7 +16,9 @@ import { CHAPTERS, Story } from './story.js';
 import { Recorder } from './replay.js';
 import { Practice, practicePlan } from './practice.js';
 import { feedback } from './feedback.js';
-import { UI, WHEEL_CENTERED } from './ui.js';
+import { UI } from './ui.js';
+import { Settings } from './settings.js';
+import { Narrator, Speaker } from './voice.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
 import { Effects } from './effects.js';
@@ -98,7 +100,13 @@ const scenarios = [...buildScenarios(country.net), cityScenario(cityNet), lotSce
 const glance = new Glance();
 const store = (() => { try { return localStorage; } catch { return null; } })(); // it can be switched off
 const story = new Story(store);
-const ui = new UI({ net, scenarios, story, onStart: startExam, onStory: startStory, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
+let ready = false;
+const settings = new Settings(store, applySettings);
+const speaker = new Speaker(undefined, () => applySettings());
+const narrator = new Narrator(speaker, (on) => sound.duck(on));
+const ui = new UI({ net, scenarios, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
+ready = true;
+applySettings();
 let running = false;
 let paused = null; // in Story Mode: 'part' between two places, 'drive' in the middle of one
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
@@ -121,6 +129,24 @@ function toggleLights() {
   sound.relay(lightsOn);
 }
 
+/** Settings take effect at once, even in the middle of a drive. */
+function applySettings() {
+  if (!ready) return; // voices can turn up before the rest is there
+  const { values, steering } = settings;
+  sound.setVolume(values.sounds);
+  speaker.volume = values.speech;
+  narrator.setOn(values.voice && !!speaker.voice && !sound.muted);
+  car.keySteering = steering.keys;
+  ui.touch.wheel.curve = steering.curve;
+  ui.drawSettings(speaker);
+}
+
+function testVoice() {
+  if (!settings.values.voice) return;
+  speaker.stop();
+  speaker.say('In 500 feet, turn left at the stop sign');
+}
+
 function placeCar(pose) {
   car.reset(pose.x, pose.z, pose.dx, pose.dz);
   signals.cancel();
@@ -128,6 +154,7 @@ function placeCar(pose) {
   ui.touch.setGear('D');
   exam.clearApproach();
   recorder.reset();
+  narrator.reset();
   chaseYaw = null;
   traffic.clearAround(pose.x, pose.z); // never drop the student onto another car
   car.syncTraffic([...traffic.cars, ...hazards.movers]);
@@ -135,6 +162,7 @@ function placeCar(pose) {
 
 function finish() {
   running = false;
+  narrator.reset();
   if (practice) { endPractice(); return; }
   if (story.active) finishPart(); else showReport();
   // For whatever chains the tests together
@@ -173,6 +201,7 @@ function endPractice() {
 
 function backToReport() {
   running = false;
+  paused = null;
   practice = null;
   exam = graded;
   report.show();
@@ -218,13 +247,9 @@ function again() {
 
 /** The card's main button in Story Mode. */
 function onward() {
+  if (paused === 'drive') { keepDriving(); return; }
   if (practice) { startPractice(practice.entry); return; }
-  if (paused === 'drive') {
-    paused = null;
-    ui.resume();
-    frameView();
-    running = true;
-  } else if (paused === 'part') {
+  if (paused === 'part') {
     story.nextPart();
     startExam(chapterScenario(), true);
   } else if (story.graduation) ui.showLicense(story.graduation);
@@ -234,12 +259,22 @@ function onward() {
   }
 }
 
-/** The menu ends a chapter and a single-sitting run, so ask first. */
-function askToLeave() {
+/** Stop the clock, with a way to the settings. The card says what leaving would mean. */
+function pauseDrive() {
   running = false;
   paused = 'drive';
-  ui.showPause(exam, { brief: true, kind: `Chapter ${story.active.chapter + 1}: ${CHAPTERS[story.active.chapter].name}`, title: 'Leave this chapter?',
-    text: `You would start it again next time.${story.sessionRun ? ' Your single-sitting run would end.' : ''}`, next: 'Keep driving', menu: LEAVE });
+  narrator.hush();
+  const [kind, text] = practice ? ['Practice', 'Leaving takes you back to your scorecard.']
+    : story.active ? [`Chapter ${story.active.chapter + 1}: ${CHAPTERS[story.active.chapter].name}`, `If you leave, you start this chapter again next time.${story.sessionRun ? ' Your single-sitting run would end.' : ''}`]
+      : [trip.scenario.name, 'Leaving ends this test.'];
+  ui.showPause(exam, { brief: true, practice: !!practice, kind, title: 'Paused', text, next: 'Keep Driving', settings: true, menu: 'Leave' });
+}
+
+function keepDriving() {
+  paused = null;
+  ui.resume();
+  frameView();
+  running = true;
 }
 
 /** goingOn: a chapter's next part, on the same score. */
@@ -253,6 +288,7 @@ function startExam(scenario, goingOn = false) {
 /** Put the student at the start of a test, or where a practice plan says. */
 function setUp(scenario, plan, goingOn = false) {
   sound.start();
+  speaker.unlock();
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
   else if (scenario.level === 'dmv') enter(dmv ??= buildLevel(new DmvNetwork(), buildDmv, DmvHazards, LotEffects, DmvTraffic));
   else if (scenario.level === 'lot') enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
@@ -291,6 +327,7 @@ function menu() { if (practice) backToReport(); else openMenu(); }
 function openMenu() {
   running = false;
   paused = null;
+  narrator.reset();
   story.leave();
   ui.showMenu();
 }
@@ -310,9 +347,13 @@ addEventListener('keydown', (e) => {
   }
   if (e.repeat) return;
   if (checking() && CHECK_KEYS[e.code]) { command(CHECK_KEYS[e.code]); return; }
+  if (e.code === 'Escape' && !running) {
+    if (ui.inSettings) ui.closeSettings(); else if (paused === 'drive') keepDriving();
+    return;
+  }
   if (LOOK_KEYS[e.code]) glance.press(LOOK_KEYS[e.code]);
-  if (e.code === 'KeyF') ui.toggleFps();
-  if (e.code === 'KeyM') sound.setMuted(!sound.muted);
+  if (e.code === 'KeyF') settings.set('fps', !settings.values.fps);
+  if (e.code === 'KeyM') { sound.setMuted(!sound.muted); applySettings(); }
   command(COMMAND_KEYS[e.code]);
 });
 
@@ -336,7 +377,7 @@ function command(name) {
   if (name === 'gear') ui.touch.shift(Math.abs(car.speed) < GEAR_SPEED);
   if (name === 'camera') setCockpit(!cockpit);
   if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
-  if (name === 'menu') { if (practice) backToReport(); else if (story.active) askToLeave(); else openMenu(); }
+  if (name === 'menu') pauseDrive();
 }
 function toggleDefrost() { defrost = !defrost; sound.relay(defrost); }
 function togglePark() { parkBrake = !parkBrake; sound.relay(!parkBrake); }
@@ -377,6 +418,7 @@ addEventListener('keyup', (e) => {
   keys.delete(e.code);
   if (LOOK_KEYS[e.code]) glance.release(LOOK_KEYS[e.code]);
 });
+document.addEventListener('visibilitychange', () => { if (document.hidden) narrator.hush(); });
 addEventListener('blur', () => {
   keys.clear();
   for (const side of Object.values(LOOK_KEYS)) glance.release(side);
@@ -446,7 +488,7 @@ function simulate() {
   });
   advice = check ? null : hazards.advice(place, limit, car.mph);
   if (stuck && advice?.kind !== 'stop') advice = { kind: 'work', text: 'Release the parking brake (P)' };
-  signals.update(STEP, Math.atan2(f.z, f.x), steer, input.wheel ? WHEEL_CENTERED : undefined);
+  signals.update(STEP, Math.atan2(f.z, f.x), steer, input.wheel ? ui.touch.wheel.centered : undefined);
   if (!running || crash !== null) return;
   if (practice ? practice.update(STEP, { exam, trip, hazards, net, place, speed: car.speed }) : trip.finished || hazards.done) finish();
 }
@@ -616,6 +658,8 @@ function frame(now) {
   const instruction = running ? instructionNow() : null;
   ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
 
+  if (running && crash === null) narrator.update(dt, { instruction: trip.instruction, place: trip.leg ?? hazards.drills?.index, course: !!trip.scenario.level, mph: car.mph, advice, tip: advice?.kind === 'stop' || advice?.urgent ? null : exam.coach.tip, check: checking() });
+
   mirror.visible = cockpit && upright && running && Math.abs(glance.angle) < MIRROR_LOOK;
   if (cockpit) {
     model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud });
@@ -632,4 +676,4 @@ ui.showMenu();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get practice() { return practice; }, recorder, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

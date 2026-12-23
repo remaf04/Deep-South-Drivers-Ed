@@ -1,6 +1,6 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 22: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. Story Mode links it all in six graded chapters, saves your progress and ends with a driver's license. Tap a deduction on the scorecard to see the moment from above, read what to do instead and practice just that skill, which never counts. See `SPEC.md` for the full plan.
+Milestone 23: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. Story Mode links it all in six graded chapters, saves your progress and ends with a driver's license. Tap a deduction on the scorecard to see the moment from above, read what to do instead and practice just that skill, which never counts. The examiner speaks directions, warnings and coaching tips with the device's own voice, and Settings has the volumes, steering feel and text size. See `SPEC.md` for the full plan.
 
 ```
 npm install
@@ -41,6 +41,8 @@ It then runs full screen and without a connection. New versions download by them
 | `src/feedback.js` | What happened and what to do next time, for every deduction (text only) |
 | `src/practice.js` | Practicing one mistake: where to start, what to bring back, when it is over (pure logic) |
 | `src/picture.js` | Draws the scorecard's pictures from above |
+| `src/voice.js` | What the examiner says and when, and the device's voice that says it |
+| `src/settings.js` | Voice, volumes, steering feel and text size, kept on the device (pure logic) |
 | `src/story.js` | Story Mode: chapters, saved progress, the single sitting and the license |
 | `src/predrive.js` | The examiner's safety check before the drive |
 | `src/dmv.js` | The DMV road test: its streets, people, cars and maneuvers |

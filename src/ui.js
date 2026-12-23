@@ -13,7 +13,6 @@ const TIP_MS = 8000;
 const DRAWER_MS = 4000; // the drawer shuts itself this long after the last button, once the car moves
 const TIP_KEY = 'rotate-tip-dismissed';
 const EXAM_KEY = 'coaching-off';
-const FPS_KEY = 'show-frame-rate';
 // Storage can be switched off, in private windows for instance
 const remember = (key) => { try { localStorage.setItem(key, '1'); } catch { /* it will show again */ } };
 const forget = (key) => { try { localStorage.removeItem(key); } catch { /* nothing was kept */ } };
@@ -44,15 +43,17 @@ export function distance(feet) {
 // ---------------------------------------------------------------- touch controls
 
 const WHEEL_LOCK = 135; // degrees each way
-export const WHEEL_CENTERED = wheelSteer(15 / WHEEL_LOCK); // within 15° of center the blinkers may cancel
 const WHEEL_RETURN = 0.07; // s, time constant of the self-centering
 const HUB = 0.16; // of the wheel's size; angles this close to the center mean nothing
 
 /** Follows a finger round the wheel. Points are relative to the wheel's center, in wheel sizes. */
 export class SteeringWheel {
-  constructor() { this.release(); this.angle = 0; }
+  constructor() { this.release(); this.angle = 0; this.curve = undefined; } // curve: from the settings
 
-  get steer() { return wheelSteer(this.angle / WHEEL_LOCK); }
+  get steer() { return wheelSteer(this.angle / WHEEL_LOCK, this.curve); }
+
+  /** Within 15° of center the blinkers may cancel. */
+  get centered() { return wheelSteer(15 / WHEEL_LOCK, this.curve); }
 
   get locked() { return Math.abs(this.angle) > WHEEL_LOCK - 0.5; }
 
@@ -250,12 +251,12 @@ class TouchControls {
 }
 
 export class UI {
-  constructor({ net, scenarios, story, onStart, onStory, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, glance, view }) {
-    Object.assign(this, { onPractice, canPractice });
+  constructor({ net, scenarios, story, settings, onStart, onStory, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, onSettings, onTestVoice, glance, view }) {
+    Object.assign(this, { onPractice, canPractice, settings });
     this.story = story;
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'show-fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
-        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
+        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -288,8 +289,7 @@ export class UI {
     });
     this.drawer = this.el.touch.querySelector('#touch-drawer');
     this.frames = { count: 0, since: 0 };
-    this.el['show-fps'].addEventListener('change', () => this.toggleFps(this.el['show-fps'].checked));
-    if (remembered(FPS_KEY)) this.toggleFps(true);
+    this.watchSettings(onSettings, onTestVoice);
     this.el.coaching.checked = !remembered(EXAM_KEY);
     this.el.coaching.addEventListener('change', () => (this.coaching ? forget : remember)(EXAM_KEY));
     this.el['tip-close'].addEventListener('click', () => { this.el.tip.hidden = true; remember(TIP_KEY); });
@@ -324,10 +324,57 @@ export class UI {
     this.el.glances.style.setProperty('--middle', `${Math.round(middle)}px`);
   }
 
-  toggleFps(on = this.el.fps.hidden) {
-    this.el.fps.hidden = !on;
-    this.el['show-fps'].checked = on;
-    if (on) remember(FPS_KEY); else forget(FPS_KEY);
+  // -------------------------------------------------------------- settings
+
+  watchSettings(onSettings, onTestVoice) {
+    const { el, settings } = this;
+    const on = (id, type, act) => el[id].addEventListener(type, act);
+    for (const id of ['open-settings', 'pause-settings']) on(id, 'click', () => this.openSettings(id, onSettings));
+    on('close-settings', 'click', () => this.closeSettings());
+    on('test-voice', 'click', onTestVoice);
+    on('reset-settings', 'click', () => settings.reset());
+    on('set-voice', 'change', () => settings.set('voice', el['set-voice'].checked));
+    on('set-fps', 'change', () => settings.set('fps', el['set-fps'].checked));
+    for (const name of ['sounds', 'speech']) {
+      on(`set-${name}`, 'input', () => settings.set(name, el[`set-${name}`].value / 100));
+    }
+    on('set-speech', 'change', onTestVoice); // hear the new volume
+    on('settings', 'change', ({ target }) => { if (target.type === 'radio') settings.set(target.name, target.value); });
+  }
+
+  get inSettings() { return !this.el.settings.hidden; }
+
+  openSettings(from, onOpen) {
+    this.settingsFrom = from;
+    onOpen();
+    this.el.settings.hidden = false;
+    this.el.settings.firstElementChild.scrollTop = 0;
+    this.el['close-settings'].focus({ preventScroll: true });
+  }
+
+  closeSettings() {
+    this.el.settings.hidden = true;
+    this.el[this.settingsFrom].focus({ preventScroll: true });
+  }
+
+  /** Show what is set. voice: { available, missing }. */
+  drawSettings({ missing }) {
+    const { el, settings: { values } } = this;
+    el['set-voice'].checked = values.voice && !missing;
+    el['set-voice'].disabled = missing;
+    el['test-voice'].disabled = el['set-speech'].disabled = missing || !values.voice;
+    el['voice-note'].textContent = missing ? 'This device has no English voice. Every direction is also on the screen.' : 'Reads directions, warnings and coaching tips aloud.';
+    for (const name of ['sounds', 'speech']) {
+      el[`set-${name}`].value = Math.round(values[name] * 100);
+      el[`set-${name}`].nextElementSibling.textContent = `${Math.round(values[name] * 100)}%`;
+    }
+    for (const radio of el.settings.querySelectorAll('[type="radio"]')) radio.checked = values[radio.name] === radio.value;
+    el['set-fps'].checked = values.fps;
+    el.fps.hidden = !values.fps;
+    if (document.body.classList.toggle('large', values.text === 'large') !== this.large) {
+      this.large = values.text === 'large';
+      dispatchEvent(new Event('resize')); // the layout changed
+    }
   }
 
   /** Average over half a second. */
@@ -784,7 +831,7 @@ export class UI {
   }
 
   /** The card with its buttons; those without a label stay away. */
-  openCard({ kind, next, again, menu, title, brief = false, practice = false }) {
+  openCard({ kind, next, again, menu, title, brief = false, practice = false, settings = false }) {
     const { el } = this;
     this.touch.release();
     document.body.classList.remove('driving', 'checking');
@@ -796,7 +843,8 @@ export class UI {
       el[id].hidden = !label;
       el[id].textContent = label ?? '';
     }
-    el.card.classList.toggle('three', !!(next && again && menu));
+    el['pause-settings'].hidden = !settings;
+    el.card.classList.toggle('three', !!(next && (again || settings) && menu));
     el.card.classList.toggle('chapter', !!title);
     el.card.hidden = false;
   }

@@ -39,12 +39,13 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const approach = (v, target, step) => v + clamp(target - v, -step, step);
 
 /** Steering, -1..1, for a touch wheel turned by that share of its lock: steady near the center, all of it at the lock. */
-export const wheelSteer = (turn) => Math.sign(turn) * Math.abs(turn) ** 1.25;
+export const wheelSteer = (turn, curve = 1.25) => Math.sign(turn) * Math.abs(turn) ** curve;
 
 export class Vehicle {
   /** height(x, z) gives the ground surface; flat by default. */
   constructor(height = () => 0) {
     this.height = height;
+    this.keySteering = 1; // how fast a held key turns the wheels, from the settings
     this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -G, 0) });
     this.ground = new CANNON.Body({ mass: 0 });
     // Wheel rays meet the road surface directly instead of a huge collision mesh.
@@ -284,7 +285,7 @@ export class Vehicle {
 
     // Steering eases in and self-centres faster; available lock shrinks with speed.
     const returning = input.steer === 0 || input.steer * this.steer < 0;
-    this.steer = approach(this.steer, input.steer, STEP * (input.wheel ? 9 : returning ? 3.6 : 1.9));
+    this.steer = approach(this.steer, input.steer, STEP * (input.wheel ? 9 : returning ? 3.6 : 1.9 * this.keySteering));
     const lock = Math.min(MAX_STEER, Math.atan((CAR.wheelbase * MAX_LATERAL * this.grip) / Math.max(v * v, 1)));
     this.steerAngle = this.steer * lock;
     this.vehicle.setSteeringValue(-this.steerAngle, 0);

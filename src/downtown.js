@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  addMesh, approaches, buildSky, canvasTexture, DECAL, freeze, lambert, limitSign, plaque, plate, polygon, random,
+  addMesh, approaches, buildSky, canvasTexture, DECAL, freeze, lambert, limitSign, plaque, plate, polygon, random, rebuilt,
   ROAD_CLOSED, signKit, signText, TREES, WHITE, words, YELLOW, yawTowards,
 } from './world.js';
 import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
-import { box, buildModel, paint } from './vehicles.js';
-import { KINDS } from './traffic.js';
+import { bodyOf, box, buildModel, paint } from './vehicles.js';
+import { PAINTS, trafficKind, VEHICLES } from './garage.js';
 import { lightPools, litAtNight, reflective, whenNight } from './nightview.js';
 
 const HALF = 13;
@@ -32,6 +32,22 @@ export function instances(scene, g, material, poses) {
   mesh.computeBoundingSphere();
   scene.add(mesh);
   return mesh;
+}
+
+/** Parked cars: { x, y, z, kind, yaw, color }. */
+export function buildParked(scene, parked) {
+  for (const vehicle of VEHICLES) {
+    const poses = parked.filter((c) => c.kind === vehicle.slug);
+    if (!poses.length) continue;
+    const body = bodyOf(vehicle.slug);
+    if (body) {
+      for (const { geometry, material, tinted } of body.whole) instances(scene, geometry, material, tinted ? poses : poses.map(({ color, ...p }) => p));
+      continue;
+    }
+    const { shell, fixed, brake, head } = buildModel(vehicle);
+    instances(scene, shell, lambert('#ffffff'), poses);
+    instances(scene, mergeGeometries([fixed, paint(brake, '#5e1014'), paint(head, '#aeb6ba')]), lambert('#ffffff', { vertexColors: true }), poses.map(({ color, ...p }) => p));
+  }
 }
 
 // ---------------------------------------------------------------- streets
@@ -75,7 +91,7 @@ function buildStreets(scene, net) {
     if (road.oneWay) for (let s = from + 2; s < to - 2; s += 9) quad(road, s, s + 3, -0.06, 0.06);
     else for (const lat of [-0.13, 0.13]) quad(road, from, to, lat - 0.05, lat + 0.05, YELLOW);
     for (let s = 17; s < L - 15 && !road.stub; s += 7) for (const side of [-1, 1]) { // parking spaces
-      if (road === net.bay.road && side > 0 && s > net.bay.from - 5 && s < net.bay.to + 5) continue;
+      if (road === net.bay.road && side > 0 && s > net.bay.from - 5 && s < net.bay.to + 6) continue;
       quad(road, s, s + 0.1, side * LANE, side * PAVED);
     }
     road.ends.forEach((end, i) => {
@@ -95,9 +111,14 @@ function buildStreets(scene, net) {
       }
     }
   }
-  const { bay } = net;
-  for (const [s0, s1, a, b] of [[bay.from, bay.from + 0.2, bay.left, bay.right], [bay.to - 0.2, bay.to, bay.left, bay.right], [bay.from, bay.to, bay.left, bay.left + 0.2], [bay.from, bay.to, bay.right - 0.2, bay.right]]) quad(bay.road, s0, s1, a, b, '#39c6ff');
-  addMesh(scene, mergeGeometries(parts), reflective(lambert('#ffffff', { vertexColors: true, ...DECAL }), 0.35));
+  const white = reflective(lambert('#ffffff', { vertexColors: true, ...DECAL }), 0.35);
+  addMesh(scene, mergeGeometries(parts), white);
+  const fitBay = rebuilt(scene, (group) => {
+    const { bay } = net;
+    parts.length = 0;
+    for (const [s0, s1, a, b] of [[bay.from, bay.from + 0.2, bay.left, bay.right], [bay.to - 0.2, bay.to, bay.left, bay.right], [bay.from, bay.to, bay.left, bay.left + 0.2], [bay.from, bay.to, bay.right - 0.2, bay.right]]) quad(bay.road, s0, s1, a, b, '#39c6ff');
+    addMesh(group, mergeGeometries(parts), white);
+  });
 
   const slabs = [];
   for (const { x0, x1, z0, z1 } of blocks()) {
@@ -118,6 +139,7 @@ function buildStreets(scene, net) {
   slab.wrapS = slab.wrapT = THREE.RepeatWrapping;
   slab.repeat.set(1 / 1.6, 1 / 1.6);
   addMesh(scene, mergeGeometries(slabs), lambert('#ffffff', { map: slab }));
+  return fitBay;
 }
 
 /** Every block, curb to curb: nine inside the grid and a ring round it. */
@@ -297,22 +319,20 @@ function buildBuildings(scene, solids) {
 
 // ---------------------------------------------------------------- along the curbs
 
-const PAINTS = ['#b8bcc0', '#2d3136', '#f2f2ee', '#8c1f24', '#27476e', '#5d6b58', '#c9b48a', '#6f7a83'];
-
 function buildCurbside(scene, net, solids) {
   const rnd = random(9);
-  const cars = Object.fromEntries(KINDS.map((k) => [k.kind, []]));
+  const cars = [];
   const trees = [];
   const lamps = [];
   const { bay } = net;
   const at = (road, s, lat) => { const p = net.sample(road, s); return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, yaw: -Math.atan2(p.dz, p.dx) }; };
-  const park = (road, s, side, kind = KINDS[Math.floor(rnd() * KINDS.length)], lat = LANE + 1.35) => {
+  const park = (road, s, side, vehicle = VEHICLES[Math.floor(rnd() * VEHICLES.length)], lat = PAVED - 0.2 - vehicle.half) => {
+    const kind = trafficKind(vehicle);
     const pose = at(road, s, side * lat);
     if (side < 0 && !road.oneWay) pose.yaw += Math.PI;
-    cars[kind.kind].push({ ...pose, color: PAINTS[Math.floor(rnd() * PAINTS.length)] });
+    cars.push({ ...pose, y: LEVEL, kind: vehicle.slug, color: PAINTS[Math.floor(rnd() * PAINTS.length)] });
     solids.push({ x: pose.x, z: pose.z, hx: kind.length / 2, hz: kind.width / 2, yaw: pose.yaw, height: 1.4, what: 'a parked car' });
   };
-  for (const s of bay.cars) park(bay.road, s, 1, KINDS[0], bay.lat);
   for (const road of net.roads) {
     if (road.stub) continue;
     for (const side of [-1, 1]) {
@@ -321,12 +341,16 @@ function buildCurbside(scene, net, solids) {
       for (const s of [34, 48, 62]) trees.push({ ...at(road, s, side * (PAVED + 1.5)), y: LEVEL + CURB - 0.1, scale: 0.75 + rnd() * 0.3, yaw: rnd() * 6 });
     }
   }
-  for (const k of KINDS) {
-    const { shell, fixed, brake, head } = buildModel(k);
-    const poses = cars[k.kind];
-    instances(scene, shell, lambert('#ffffff'), poses);
-    instances(scene, mergeGeometries([fixed, paint(brake, '#5e1014'), paint(head, '#aeb6ba')]), lambert('#ffffff', { vertexColors: true }), poses.map(({ color, ...p }) => p));
-  }
+  buildParked(scene, cars);
+  const fitNeighbours = rebuilt(scene, (group) => {
+    for (const s of solids.filter((o) => o.beside)) solids.splice(solids.indexOf(s), 1);
+    const { neighbour, lat } = bay;
+    buildParked(group, bay.cars.map((s, i) => {
+      const pose = at(bay.road, s, lat);
+      solids.push({ x: pose.x, z: pose.z, hx: neighbour.front, hz: neighbour.half, yaw: pose.yaw, height: 1.4, what: 'a parked car', beside: true });
+      return { ...pose, y: LEVEL, kind: neighbour.slug, color: ['#971d22', '#1f3c6b'][i] };
+    }));
+  });
   instances(scene, TREES.myrtle(), lambert('#ffffff', { vertexColors: true, flatShading: true }), trees);
   for (const t of trees) solids.push({ x: t.x, z: t.z, hx: 0.16, hz: 0.16, what: 'a tree' });
   const lamp = mergeGeometries([
@@ -335,7 +359,7 @@ function buildCurbside(scene, net, solids) {
   ]);
   instances(scene, lamp, lambert('#ffffff', { vertexColors: true }), lamps.map((p) => ({ ...p, y: LEVEL + CURB })));
   for (const p of lamps) solids.push({ x: p.x, z: p.z, hx: 0.11, hz: 0.11, what: 'a street light' });
-  return lamps;
+  return { lamps, fitNeighbours };
 }
 
 // ---------------------------------------------------------------- signs
@@ -530,9 +554,10 @@ function buildSignals(scene, net, solids) {
 export function buildDowntown(scene, net) {
   const { update: updateSky, stars } = buildSky(scene, { lit: true });
   const solids = [];
-  buildStreets(scene, net);
+  const fitBay = buildStreets(scene, net);
   buildBuildings(scene, solids);
-  const lamps = buildCurbside(scene, net, solids).map(({ x, z }) => ({ x, y: LEVEL + CURB + 4.6, z }));
+  const { lamps: posts, fitNeighbours } = buildCurbside(scene, net, solids);
+  const lamps = posts.map(({ x, z }) => ({ x, y: LEVEL + CURB + 4.6, z }));
   const beacons = buildSigns(scene, net, solids);
   const signals = buildSignals(scene, net, solids);
   // Light under every lamp, and over every crosswalk
@@ -549,6 +574,7 @@ export function buildDowntown(scene, net) {
   let last = null;
   return {
     solids, stars,
+    fit() { fitBay(); fitNeighbours(); },
     beacons,
     glow(glows, eye) {
       for (const { x, y, z } of lights) if (Math.hypot(x - eye.x, z - eye.z) < 240) glows.add(x, y, z, '#ffd79a', 2.6, 0.7);

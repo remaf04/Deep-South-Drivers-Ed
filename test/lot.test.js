@@ -181,3 +181,19 @@ test('in reverse the driver can turn round to the rear window', async () => {
   for (let i = 0; i < 90; i++) g.update(STEP);
   assert.equal(deg(g), -140);
 });
+
+test('nobody waits for the student for ever when the car stands in their way', () => {
+  const net = new LotNetwork();
+  const hazards = new LotHazards(net, new LotTraffic(), () => 0.5);
+  hazards.drills.begin(5); // backing out of the stall
+  const ped = hazards.peds.find((p) => p.behind);
+  const player = { x: 0, z: 12.2 - CAR.front - 0.1, dx: 0, dz: -1, speed: 0 };
+  Object.assign(ped, { x: 4, state: 'walk', from: ped.path[1], to: ped.path[2] });
+  ped.z = 12.2;
+  hazards.face(ped);
+  hazards.update(STEP, player);
+  assert.equal(hazards.warned, 'ped');
+  for (let t = 0; t < 8; t += STEP) hazards.update(STEP, player);
+  assert.equal(ped.v, 0);
+  assert.equal(hazards.warned, null);
+});

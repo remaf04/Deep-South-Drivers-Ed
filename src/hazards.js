@@ -3,7 +3,8 @@
 // Decides what happens and when. No rendering, and no grading (see rules.js).
 import { LANE } from './network.js';
 import { CAR, MPH } from './physics.js';
-import { KINDS, OPPOSITE } from './traffic.js';
+import { trafficKind, vehicleOf } from './garage.js';
+import { OPPOSITE } from './traffic.js';
 
 /** Storms cover a stretch of the route: [road, m] to [road, m]. */
 const STORMS = [
@@ -204,7 +205,7 @@ export class Hazards {
     const path = traffic.lane(net.road[road], dir, 0);
     const d = dir > 0 ? s : path.length - s;
     for (const c of [...traffic.cars]) if (c.path === path && Math.abs(c.d - d) < 40) traffic.remove(c);
-    traffic.add(path, d, speed, { ...KINDS[0], cap: speed });
+    traffic.add(path, d, speed, { ...trafficKind(vehicleOf('toyota-corolla')), cap: speed });
   }
 
   /** For practice: a line of cars comes to the 4-way stop at this end of a road from the side. */
@@ -444,7 +445,7 @@ export function pushCones(cones, dt, { x, z, dx, dz, speed }, height, rng) {
     const rx = cone.x - x;
     const rz = cone.z - z;
     if (Math.abs(rx) > 4 || Math.abs(rz) > 4) continue;
-    if (Math.abs(rx * dx + rz * dz) > CAR.front + 0.15 || Math.abs(rz * dx - rx * dz) > 1.03) continue;
+    if (Math.abs(rx * dx + rz * dz) > CAR.front + 0.15 || Math.abs(rz * dx - rx * dz) > CAR.half + 0.13) continue;
     const push = speed * 0.8 + Math.sign(speed || 1) * 1.5;
     Object.assign(cone, { hit: true, vx: dx * push - dz * (rng() - 0.5) * 4, vz: dz * push + dx * (rng() - 0.5) * 4, vy: 2 + Math.abs(speed) * 0.12 });
     hits++;

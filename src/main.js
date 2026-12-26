@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { setUpInstall } from './install.js';
 import { CAR, Vehicle, TurnSignals, Glance, HeadSpring, STEP } from './physics.js';
+import { DEFAULT, useVehicle } from './garage.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
 import { CityNetwork, CityHazards } from './city.js';
 import { buildDowntown, DowntownEffects } from './downtown.js';
@@ -22,7 +23,7 @@ import { Narrator, Speaker } from './voice.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
 import { Effects } from './effects.js';
-import { TrafficView } from './vehicles.js';
+import { TrafficView, useBody } from './vehicles.js';
 import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
@@ -30,6 +31,7 @@ import { glassPane, RearCamera, SCREEN } from './rearview.js';
 import { Sound } from './audio.js';
 import { NightWatch } from './night.js';
 import { Glows, isNight, setNight } from './nightview.js';
+import { loader, slugs } from 'virtual:models';
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
 const phone = matchMedia('(pointer: coarse)').matches;
@@ -42,13 +44,14 @@ function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic)
   const world = build(scene, net);
   const traffic = new TrafficType(net);
   const hazards = new HazardsType(net, traffic);
-  return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons), glows: world.glow ? new Glows(scene) : null, watch: new NightWatch(net) };
+  return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons), glows: world.glow ? new Glows(scene) : null, watch: new NightWatch(net), fits: CAR.slug };
 }
 const country = buildLevel(new RoadNetwork(), buildWorld, Hazards, Effects);
 const cityNet = new CityNetwork();
 let downtown = null; // built the first time it is picked
 let lot = null;
 let dmv = null;
+let here = country;
 let { net, scene, world, traffic, trafficView, hazards, effects, glows, watch } = country;
 
 const car = new Vehicle(net.height);
@@ -66,9 +69,15 @@ const model = new CarModel();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.15, VIEW_DISTANCE);
 
 function enter(level) {
+  here = level;
   ({ net, scene, world, traffic, trafficView, hazards, effects, glows, watch } = level);
   scene.add(model.root, model.beam, model.beam.target, camera);
   car.height = net.height;
+  if (level.fits !== CAR.slug) { // parking spaces go by the size of the car
+    level.fits = CAR.slug;
+    net.fit?.();
+    world.fit?.();
+  }
   car.setSolids(world.solids);
   car.syncTraffic([]);
 }
@@ -78,7 +87,7 @@ const sound = new Sound();
 const signals = new TurnSignals((tick) => sound.relay(tick));
 const recorder = new Recorder();
 const newExam = () => new Exam((event) => {
-  if (!practice) event.shot = { ...recorder.shoot({ net, traffic, hazards, trip }, playerNow()), scenario: trip.scenario }; // for the scorecard
+  if (!practice) event.shot = { ...recorder.shoot({ net, traffic, hazards, trip }, playerNow()), scenario: trip.scenario, vehicle: CAR.slug }; // for the scorecard
   ui.deduction(event);
   sound.chime();
   if (event.failed) {
@@ -104,6 +113,7 @@ const glance = new Glance();
 const store = (() => { try { return localStorage; } catch { return null; } })(); // it can be switched off
 const story = new Story(store);
 let ready = false;
+let garageOpen = false; // once everything that hangs in the car is there
 const settings = new Settings(store, applySettings);
 const speaker = new Speaker(undefined, () => applySettings());
 const narrator = new Narrator(speaker, (on) => sound.duck(on));
@@ -157,9 +167,45 @@ function applySettings() {
   narrator.setOn(values.voice && !!speaker.voice && !sound.muted);
   car.keySteering = steering.keys;
   ui.touch.wheel.curve = steering.curve;
-  if (!running && !paused && ui.inMenu) turnDark(values.night && !!glows); // the menu shows the choice
+  if (!running && !paused && ui.inMenu) { // the menu shows the choices
+    turnDark(values.night && !!glows);
+    show(values.vehicle);
+  }
   ui.drawSettings(speaker);
 }
+
+// ---------------------------------------------------------------- the student's vehicle
+
+/** Everything that is made to its measure: the physics, the model and what hangs in it. */
+function ride(slug) {
+  if (CAR.slug === slug) return;
+  useVehicle(slug);
+  car.fit();
+  mirrors.fit();
+  redraw();
+}
+
+/** The car's model again, for another vehicle or another body. */
+function redraw() {
+  mirrors.root.removeFromParent();
+  model.inside.rear.remove(...rearPanels);
+  model.fit();
+  model.interior.add(mirrors.root);
+  model.inside.rear.add(...rearPanels);
+}
+
+/** Another vehicle on the same spot, behind the menu. */
+function show(slug) {
+  if (!garageOpen || CAR.slug === slug) return;
+  const { x, z } = car.body.position;
+  const { x: dx, z: dz } = car.forward;
+  ride(slug);
+  enter(here);
+  car.reset(x, z, dx, dz);
+}
+
+/** Story Mode is always in the school's sedan; a mistake is practiced in the car that made it. */
+const vehicleNow = () => (practice ? practice.entry.shot?.vehicle ?? settings.values.vehicle : story.active ? DEFAULT : settings.values.vehicle);
 
 function testVoice() {
   if (!settings.values.voice) return;
@@ -311,6 +357,7 @@ function setUp(scenario, plan, goingOn = false) {
   sound.start();
   speaker.unlock();
   turnDark(!!scenario.night);
+  ride(vehicleNow());
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
   else if (scenario.level === 'dmv') enter(dmv ??= buildLevel(new DmvNetwork(), buildDmv, DmvHazards, LotEffects, DmvTraffic));
   else if (scenario.level === 'lot') enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
@@ -354,6 +401,7 @@ function openMenu() {
   story.leave();
   ui.showMenu();
   turnDark(settings.values.night && !!glows);
+  show(settings.values.vehicle);
 }
 
 // ---------------------------------------------------------------- input
@@ -372,7 +420,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (checking() && CHECK_KEYS[e.code]) { command(CHECK_KEYS[e.code]); return; }
   if (e.code === 'Escape' && !running) {
-    if (ui.inSettings) ui.closeSettings(); else if (paused === 'drive') keepDriving();
+    if (ui.inSettings) ui.closeSettings(); else if (ui.inGarage) ui.closeGarage(); else if (paused === 'drive') keepDriving();
     return;
   }
   if (LOOK_KEYS[e.code]) glance.press(LOOK_KEYS[e.code]);
@@ -546,7 +594,8 @@ camera.add(mirror);
 
 // The reverse camera on the dashboard, and larger at the top of a phone, whose buttons cover part of it
 const rear = new RearCamera(phone);
-model.inside.rear.add(...rear.panels(SCREEN.width, SCREEN.height, 0.008));
+const rearPanels = rear.panels(SCREEN.width, SCREEN.height, 0.008);
+model.inside.rear.add(...rearPanels);
 const bigRear = new THREE.Group();
 {
   const h = 0.4 / (SCREEN.width / SCREEN.height);
@@ -620,9 +669,26 @@ const sideways = new THREE.Vector3();
 const head = new THREE.Quaternion();
 const tilt = new THREE.Euler(0, 0, 0, 'YZX');
 
+let turntable = null; // rad round the car, while one is being chosen beside it
+
+/** The chosen car from all sides, clear of the list on the right of a wide window. */
+function showroom(dt) {
+  const { position } = model.root;
+  turntable ??= Math.atan2(forward.z, forward.x) + 0.6;
+  turntable += dt * 0.25;
+  const covered = ui.garageWidth;
+  camera.setViewOffset(innerWidth, innerHeight, covered / 2, 0, innerWidth, innerHeight);
+  const away = 8.5 * Math.max(1, 1.1 / ((innerWidth - covered) / innerHeight));
+  camera.up.set(0, 1, 0);
+  camera.position.set(position.x + Math.cos(turntable) * away, position.y + 1.3, position.z + Math.sin(turntable) * away);
+  camera.lookAt(position.x, position.y + 0.1, position.z);
+}
+
 function updateCamera(dt) {
   const { position, quaternion } = model.root;
   forward.set(1, 0, 0).applyQuaternion(quaternion);
+  if (ui.garageWidth) { showroom(dt); return; }
+  if (turntable !== null) { turntable = null; camera.clearViewOffset(); }
   if (cockpit) {
     // Turns are followed at once; pitch and roll on a spring, so bumps do not shake the horizon.
     sideways.set(0, 0, 1).applyQuaternion(quaternion);
@@ -750,8 +816,17 @@ function frame(now) {
 
 traffic.populate(new Trip(net, scenarios[0]).startPose);
 placeCar(new Trip(net, scenarios[0]).startPose);
+garageOpen = true;
+show(settings.values.vehicle);
+// Finer bodies for the vehicles that have a file in public/models
+for (const slug of slugs) {
+  loader().then(({ loadBody }) => loadBody(`${import.meta.env.BASE_URL}models/${slug}.glb`, slug)).then((body) => {
+    useBody(slug, body);
+    if (slug === CAR.slug) redraw();
+  }).catch((error) => console.warn(`models/${slug}.glb could not be used; the drawn ${slug} stays`, error));
+}
 ui.showMenu();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { rear, bigRear, story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

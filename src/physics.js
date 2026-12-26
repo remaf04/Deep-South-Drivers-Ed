@@ -2,36 +2,25 @@
 // (pedal ramping, speed-sensitive steering, turn signals).
 // Chassis axes: +x forward, +y up, +z right.
 import * as CANNON from 'cannon-es';
+import { CAR } from './garage.js';
+
+export { CAR };
 
 export const STEP = 1 / 60;
 export const MPH = 2.236936; // m/s -> mph
 
-export const CAR = {
-  mass: 1500,
-  wheelbase: 2.76,
-  track: 1.56,
-  wheelRadius: 0.33,
-  front: 2.25, // chassis origin to front bumper
-  rideHeight: 0.548, // chassis origin above the road at rest
-};
-
 const G = 9.81;
-const MAX_ENGINE_FORCE = 5200; // N, traction-limited launch
-const ENGINE_POWER = 98000; // W at the wheels
 const LEVER_TOP = 40; // m/s (90 mph) where the engine runs out at full lever; less lever, less speed
 const LEVER_FADE = 4; // m/s over which the pull fades as it gets there
-const REVERSE_FORCE = 3000;
+const REVERSE_PULL = 2; // m/s²
 const REVERSE_MAX = 5; // m/s
 const REVERSE_FADE = 0.8; // m/s over which the pull fades near the lever's speed
-const BRAKE_G = 0.75; // firm stop on dry asphalt: about 90 ft from 45 mph
 export const BRAKE_CURVE = 1.6; // the first half of the pedal is for gentle braking
 const KEY_BRAKE = 0.25; // where the pedal starts when the brake key goes down
 const KEY_BRAKE_RAMP = 0.45; // s from there to the floor
 const EASY = { gas: 0.5, brake: 0.6, hold: 1.8 }; // a held key's pedals in the parking lot, and s until it means more
 const PEDAL_RATE = 8; // per second: a lever is followed almost at once, and any release too
-const MAX_STEER = 0.52; // rad at the front wheels
 const TIRE_GRIP = 1.25; // friction coefficient of a tire on dry asphalt
-const MAX_LATERAL = 5.5; // m/s², lateral acceleration that full lock may request
 const STOPPED = 0.15; // m/s
 const SOLID_CELL = 48; // m, lookup grid for scenery; wider than the largest building's reach
 
@@ -51,9 +40,24 @@ export class Vehicle {
     // Wheel rays meet the road surface directly instead of a huge collision mesh.
     this.world.rayTest = (from, to, result) => this.castWheel(from, to, result);
 
+
+    this.obstacles = new Map(); // traffic car id -> kinematic body
+    this.solids = new Map(); // grid cell -> scenery; only what is close has a body
+    this.solidBodies = new Map();
+    this.onCollision = () => {}; // ({ what, id }): id only for traffic cars
+
+    this.grip = 1; // share of dry grip; rain lowers it
+    this.prevPosition = new CANNON.Vec3();
+    this.prevQuaternion = new CANNON.Quaternion();
+    this.fit();
+  }
+
+  /** Build the chassis and wheels of the vehicle that CAR is now, at rest at the origin. */
+  fit() {
+    if (this.vehicle) this.vehicle.removeFromWorld(this.world);
     this.body = new CANNON.Body({ mass: CAR.mass, angularDamping: 0.25, linearDamping: 0 });
     // The box sits above the origin, which keeps the centre of mass low.
-    this.body.addShape(new CANNON.Box(new CANNON.Vec3(2.25, 0.4, 0.9)), new CANNON.Vec3(0, 0.2, 0));
+    this.body.addShape(new CANNON.Box(new CANNON.Vec3(CAR.front, 0.4, CAR.half)), new CANNON.Vec3(0, 0.2, 0));
     this.body.allowSleep = false;
 
     this.vehicle = new CANNON.RaycastVehicle({
@@ -67,30 +71,21 @@ export class Vehicle {
           directionLocal: new CANNON.Vec3(0, -1, 0),
           axleLocal: new CANNON.Vec3(0, 0, 1),
           chassisConnectionPointLocal: new CANNON.Vec3(x, 0.05, z),
-          suspensionStiffness: 30,
+          suspensionStiffness: CAR.springs,
           suspensionRestLength: 0.35,
           maxSuspensionTravel: 0.25,
-          maxSuspensionForce: 30000,
-          dampingRelaxation: 3.2,
-          dampingCompression: 2.8,
-          frictionSlip: TIRE_GRIP,
-          rollInfluence: 0.35,
+          maxSuspensionForce: 20 * CAR.mass,
+          dampingRelaxation: CAR.damping + 0.2,
+          dampingCompression: CAR.damping - 0.2,
+          frictionSlip: TIRE_GRIP * this.grip,
+          rollInfluence: CAR.roll,
         });
       }
     }
     this.vehicle.addToWorld(this.world);
-
-    this.obstacles = new Map(); // traffic car id -> kinematic body
-    this.solids = new Map(); // grid cell -> scenery; only what is close has a body
-    this.solidBodies = new Map();
-    this.onCollision = () => {}; // ({ what, id }): id only for traffic cars
     this.body.addEventListener('collide', ({ body }) => {
       if (body.hit) this.onCollision(body.hit);
     });
-
-    this.grip = 1; // share of dry grip; rain lowers it
-    this.prevPosition = new CANNON.Vec3();
-    this.prevQuaternion = new CANNON.Quaternion();
     this.reset(0, 0, 1, 0);
   }
 
@@ -261,16 +256,16 @@ export class Vehicle {
     if (wantGas) this.partThrottle = !!input.lever;
 
     let force = 0;
-    if (backwards) force = -REVERSE_FORCE * this.throttle * clamp((this.throttle * REVERSE_MAX + v) / REVERSE_FADE, 0, 1);
-    else if (this.reversing) force = brakeDown && v > -REVERSE_MAX ? -REVERSE_FORCE : 0;
-    else force = this.throttle * Math.min(MAX_ENGINE_FORCE * this.grip, ENGINE_POWER / Math.max(speed, 1));
+    if (backwards) force = -REVERSE_PULL * CAR.mass * this.throttle * clamp((this.throttle * REVERSE_MAX + v) / REVERSE_FADE, 0, 1);
+    else if (this.reversing) force = brakeDown && v > -REVERSE_MAX ? -REVERSE_PULL * CAR.mass : 0;
+    else force = this.throttle * CAR.mass * Math.min(CAR.pull * this.grip, CAR.power / Math.max(speed, 1));
     if (this.partThrottle && !this.reversing) force *= clamp((this.throttle * LEVER_TOP - v) / LEVER_FADE, 0, 1);
     // Front-wheel drive
     for (let i = 0; i < 4; i++) this.vehicle.applyEngineForce(i < 2 ? force / 2 : 0, i);
 
     // cannon-es takes a brake impulse per wheel per step. Capping it at the impulse
     // that stops the car this step gives a clean, jitter-free zero.
-    let decel = this.brake ** BRAKE_CURVE * BRAKE_G * this.grip * G;
+    let decel = this.brake ** BRAKE_CURVE * CAR.brakes * this.grip * G;
     if (input.park) { force = 0; decel = Math.max(decel, 4); }
     if (!force) decel += 0.25; // engine drag
     if (!force && speed < 0.3) decel = Math.max(decel, 2); // hold still once stopped
@@ -285,8 +280,8 @@ export class Vehicle {
 
     // Steering eases in and self-centres faster; available lock shrinks with speed.
     const returning = input.steer === 0 || input.steer * this.steer < 0;
-    this.steer = approach(this.steer, input.steer, STEP * (input.wheel ? 9 : returning ? 3.6 : 1.9 * this.keySteering));
-    const lock = Math.min(MAX_STEER, Math.atan((CAR.wheelbase * MAX_LATERAL * this.grip) / Math.max(v * v, 1)));
+    this.steer = approach(this.steer, input.steer, STEP * (input.wheel ? 9 : returning ? 3.6 : 1.9 * this.keySteering * CAR.steering));
+    const lock = Math.min(CAR.lock, Math.atan((CAR.wheelbase * CAR.lateral * this.grip) / Math.max(v * v, 1)));
     this.steerAngle = this.steer * lock;
     this.vehicle.setSteeringValue(-this.steerAngle, 0);
     this.vehicle.setSteeringValue(-this.steerAngle, 1);

@@ -9,7 +9,7 @@ import { Exam } from '../src/rules.js';
 import { AXLE, before, driveCourse, R, rounded } from './robot.js';
 
 const { maple, oak } = STREETS;
-const HALF_LOCK = 0.52;
+const HALF_LOCK = CAR.lock;
 
 /** Backwards along Commerce St into the space, as the rear axle goes. */
 function sCurve() {
@@ -25,7 +25,7 @@ function sCurve() {
 }
 
 /** Full left to the far curb, full right back to the near one, and left again: always at the lock. */
-function threePoint({ look = true, room = 0.35 } = {}) {
+function threePoint({ look = true, room = CAR.class === 'pickup' ? 0.65 : 0.35 } = {}) {
   let [phase, wait] = [0, 0];
   return (car) => {
     const f = car.forward;
@@ -33,17 +33,16 @@ function threePoint({ look = true, room = 0.35 } = {}) {
     const n = -z - maple;
     const wheels = [[AXLE, 1], [AXLE, -1], [-AXLE, 1], [-AXLE, -1]].map(([a, s]) => n - f.z * a - f.x * s * (CAR.track / 2 + 0.08));
     const near = NARROW - room;
-    if (phase === 3) return null;
     const stopped = Math.abs(car.speed) < 0.05;
-    if (phase === 0 && Math.min(...wheels) < -near) { phase = 0.5; }
-    if (phase === 1 && (f.x > 0.6 || Math.max(...wheels) > near)) { phase = 1.5; }
-    if (phase === 2 && f.x > 0.85) phase = 3;
+    const back = phase % 2 === 1;
+    if (phase >= 2 && f.x > 0.85) return null;
+    if (phase % 2 === 0 && Math.min(...wheels) < -near) phase += 0.5;
+    if (back && (f.x > 0.6 || Math.max(...wheels) > near)) phase += 0.5;
     if (phase % 1) { // stop, shift, look, set the wheel
       if (stopped) wait += 1 / 60;
       if (wait > 0.8) { phase += 0.5; wait = 0; }
-      return { gas: 0, brake: 0.7, steer: phase === 0.5 ? 1 : -1, gear: 'D', look: look && stopped && phase === 0.5 };
+      return { gas: 0, brake: 0.7, steer: phase % 2 === 0.5 ? 1 : -1, gear: 'D', look: look && stopped && phase % 2 === 0.5 };
     }
-    const back = phase === 1;
     const v = Math.abs(car.speed);
     return { gas: v < 0.9 ? 0.15 : 0, brake: v > 1.2 ? 0.3 : 0, steer: back ? 1 : -1, gear: back ? 'R' : 'D', look: false };
   };
@@ -53,10 +52,10 @@ function course({ turn = {}, gap = 0.18 } = {}) {
   const bar = (i, g = 0.5) => before(BARS[i], g);
   const s = sCurve();
   const w = maple + LANES.narrow; // westbound on Maple St
-  const curb = maple + NARROW - 0.5 - 0.86;
+  const curb = maple + NARROW - 0.5 - CAR.track / 2 - 0.08;
   const box = (REVERSE.x0 + REVERSE.x1) / 2 + 0.5 + AXLE;
   const pull = (PULL.x0 + PULL.x1) / 2 + AXLE;
-  const side = WIDE - gap - 0.86;
+  const side = WIDE - gap - CAR.track / 2 - 0.08;
   const slant = (from, to) => { // ease over by a smooth curve
     const l = Math.abs(to[0] - from[0]);
     const points = [];
@@ -71,7 +70,7 @@ function course({ turn = {}, gap = 0.18 } = {}) {
     { path: rounded([[box, curb], [box + REVERSE.length + 0.8, curb]]), back: true },
     { path: [...rounded([[box + REVERSE.length + 0.8, curb], [80, curb]]), ...slant([80, curb], [50, curb + 0.15])], signal: 'left', top: 6 },
     { script: threePoint(turn), signal: 'left' },
-    { path: rounded([[20, maple - LANES.narrow], [oak - LANES.narrow, maple - LANES.narrow], bar(4)], 5.6), signal: 'right', signalAt: 130, top: 8 },
+    { path: [...(CAR.class === 'pickup' ? slant([44, maple + 1.5], [72, maple - LANES.narrow]) : []), ...rounded([[CAR.class === 'pickup' ? 72 : 20, maple - LANES.narrow], [oak - LANES.narrow, maple - LANES.narrow], bar(4)], 5.6)], signal: 'right', signalAt: 130, top: 8 },
     { path: [...rounded([bar(4), [oak - LANES.narrow, LANES.wide], [118, LANES.wide]]), ...slant([118, LANES.wide], [pull, side])], signal: 'right', top: 6, park: true },
     { path: slant([pull, side], [s.start, s.n0]), signal: 'left', top: 3 },
     { path: s.points, back: true },

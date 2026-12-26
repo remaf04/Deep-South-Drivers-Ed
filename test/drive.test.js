@@ -1,7 +1,7 @@
 // Drives the real car physics around the real road network, with no browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vehicle, TurnSignals, Glance, STEP } from '../src/physics.js';
+import { CAR, Vehicle, TurnSignals, Glance, STEP } from '../src/physics.js';
 import { Exam, turnDirection } from '../src/rules.js';
 
 function straightLine(targetMph) {
@@ -309,8 +309,8 @@ test('lane departure', () => {
   const yellow = '2 Crossed the double yellow line';
   const shoulder = '2 Drifted off the paved shoulder';
   assert.deepEqual(hold(rural(1.85), 5), [], 'centred');
-  assert.deepEqual(hold(rural(0.75), 5), [], 'wheels on the paint');
-  assert.deepEqual(hold(rural(3.9), 5), [], 'on the paved shoulder');
+  assert.deepEqual(hold(rural(CAR.half - 0.15), 5), [], 'wheels on the paint');
+  assert.deepEqual(hold(rural(4.8 - CAR.half), 5), [], 'on the paved shoulder');
   assert.deepEqual(hold(rural(0.3), 0.1), [], 'a brief touch');
   assert.deepEqual(hold(rural(0.3), 1), [yellow]);
   assert.deepEqual(hold(rural(4.5), 1), [shoulder]);

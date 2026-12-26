@@ -6,22 +6,29 @@ import { CAR, MPH } from './physics.js';
 import { ICONS } from './ui.js';
 import { isNight } from './nightview.js';
 import { glassPane, rounded, SCREEN } from './rearview.js';
-import { paint } from './vehicles.js';
+import { bar, paint } from './vehicles.js';
 
 export const SEAT = -0.38;
 const EYE_HEIGHT = 1.18;
-/** The driver's eye, from the chassis origin. */
-export const EYE = { x: -0.22, y: EYE_HEIGHT - CAR.rideHeight, z: SEAT };
+/** How much wider the cab is than the one that the sizes below are for. */
+export const wide = () => CAR.width / 1.8;
+/** The driver's eye, from the chassis origin. It moves with the vehicle. */
+export const EYE = { get x() { return -0.22 + CAR.ahead; }, get y() { return EYE_HEIGHT + CAR.lift - CAR.rideHeight; }, get z() { return SEAT * wide(); } };
 
+// The room is drawn for a sedan 1.8 m wide, and then moved up, forward and out to fit.
 // The windshield runs from the back edge of the hood up to the header.
 export const GLASS = { foot: [0.955, 0.765], top: [0.3, 1.36] };
 
-const SHELL = '#f4f5f2', DASH = '#2b2e32', SOFT = '#3a3e43', DARK = '#17191b', LINING = '#b3afa6', FRAME = '#4a4e52', CLOTH = '#5b6068', CLOTH_EDGE = '#454a51', METAL = '#a9b0b5';
+const SHELL = '#f4f5f2', SOFT = '#3a3e43', DARK = '#17191b', FRAME = '#4a4e52', METAL = '#a9b0b5';
+/** Seats, dashboard and headliner of each class. */
+const TRIM = {
+  sedan: { cloth: '#5b6068', edge: '#454a51', dash: '#2b2e32', lining: '#b3afa6' },
+  suv: { cloth: '#8a8478', edge: '#5f5a51', dash: '#33363a', lining: '#c2beb4' },
+  pickup: { cloth: '#7a5f49', edge: '#4d3d31', dash: '#292a2c', lining: '#a5a199' },
+};
 export const SCREEN_TURN = (18 * Math.PI) / 180; // the center screen, toward the driver
 const DIAL = { max: 120, sweep: 1.5 * Math.PI, start: 1.25 * Math.PI };
 
-const vec = (p) => new THREE.Vector3(...p);
-const UP = new THREE.Vector3(0, 1, 0);
 
 /** Side profile, extruded across the car. */
 function slab(points, width, z = 0) {
@@ -30,15 +37,6 @@ function slab(points, width, z = 0) {
 }
 
 const block = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-
-/** A bar between two points: w along the car, d across it. */
-function bar(a, b, w, d) {
-  const from = vec(a), to = vec(b);
-  const line = to.clone().sub(from);
-  return new THREE.BoxGeometry(w, line.length(), d)
-    .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, line.normalize()))
-    .translate(...from.add(to).multiplyScalar(0.5).toArray());
-}
 
 /** A soft-edged pad of width w (across), height h and depth d, leaning back by lean. */
 function pad(w, h, d, x, y, z, lean = 0) {
@@ -51,18 +49,9 @@ function pad(w, h, d, x, y, z, lean = 0) {
     .translate(0, 0, 0.015 - d / 2).rotateY(Math.PI / 2).rotateZ(lean).translate(x, y, z);
 }
 
-/** Body panel with a wheel arch cut out of its lower edge. */
-function arched(middle, before, after) {
-  const shape = new THREE.Shape();
-  before.forEach(([x, y], i) => shape[i ? 'lineTo' : 'moveTo'](x, y));
-  shape.lineTo(middle - 0.4, 0.28);
-  shape.absarc(middle, 0.33, 0.4, Math.PI, 0, true);
-  for (const [x, y] of after) shape.lineTo(x, y);
-  return shape;
-}
-
 // Inside the car the light is soft and even, whatever the sun and the ground outside do.
 const inside = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+inside.userData.shared = true; // by one vehicle after another
 
 function merged(parts, material = inside) {
   const geometry = mergeGeometries(parts.map(([g, color]) => paint(g, color)));
@@ -100,11 +89,19 @@ function facing(x, y, z, lean, yaw = 0) {
 export class Cabin {
   constructor() {
     this.root = new THREE.Group();
+    this.room = new THREE.Group();
+    this.room.position.set(CAR.ahead, CAR.lift, 0);
+    this.root.add(this.room);
+    this.wide = wide();
+    this.trim = TRIM[CAR.class];
     const parts = [...this.bodywork(), ...this.doors(), ...this.dashboard(), ...this.seats()];
-    const outside = parts.filter(([, color]) => color === SHELL);
-    this.root.add(merged(parts.filter((part) => !outside.includes(part))), merged(outside, new THREE.MeshLambertMaterial({ vertexColors: true })));
+    for (const [g] of parts) g.scale(1, 1, this.wide);
+    const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+    const shell = ([, color]) => color === SHELL;
+    this.room.add(merged(parts.filter((part) => !shell(part))), merged(parts.filter(shell), lit()));
+    this.root.add(merged(this.outside(), lit()));
     // One plain block throws the car's shadow.
-    const shadow = new THREE.Mesh(block(3, 1.05, 1.7, -0.3, 0.8, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    const shadow = new THREE.Mesh(block(CAR.length * 0.67, 1.05, CAR.width - 0.1, CAR.ahead - 0.3, 0.8 + CAR.lift, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     shadow.castShadow = true;
     this.root.add(shadow);
     this.buildGauges();
@@ -113,31 +110,79 @@ export class Cabin {
     this.buildShifter();
   }
 
-  bodywork() {
-    const axle = CAR.wheelbase / 2;
+  /** The car's own bodywork in sight from the seat: hood, and whatever is behind the back seat. */
+  outside() {
+    const { front: L, half, width: W, axle, wheelRadius, class: kind, ahead, lift, ridges, shape: { sill, hood, deck, cabin } } = CAR;
+    const foot = [0.93 + ahead, 0.79 + lift];
     // The nose is a little lower than the real one, so that in the middle of a lane both lane
-    // lines run just outside its front corners.
-    const hood = slab(arched(axle, [[0.93, 0.28]], [[2.2, 0.28], [2.25, 0.48], [2.2, 0.57], [1.6, 0.705], [0.93, 0.79]]), 1.8);
-    const { position } = hood.attributes;
-    for (let i = 0; i < position.count; i++) { // rounds off towards the bumper
-      const t = Math.max(0, (position.getX(i) - 0.95) / 1.25);
-      position.setZ(i, position.getZ(i) * (1 - 0.07 * t * t));
+    // lines run just outside its front corners. From a higher seat more of the hood shows.
+    const eye = [EYE.x, EYE.y + CAR.rideHeight];
+    const nose = [L - 0.05, Math.min(hood[0], eye[1] - { sedan: 0.252, suv: 0.235, pickup: 0.215 }[kind] * (L - 0.05 - eye[0]))];
+    const middle = [foot[0] + (nose[0] - foot[0]) * 0.53, foot[1] - (foot[1] - nose[1]) * 0.386];
+    const arch = wheelRadius + 0.07;
+    const side = new THREE.Shape();
+    side.moveTo(foot[0], sill).lineTo(axle - arch, sill).absarc(axle, wheelRadius, arch, Math.PI, 0, true)
+      .lineTo(nose[0], sill).lineTo(L, nose[1] - 0.09).lineTo(...nose).lineTo(...middle).lineTo(...foot);
+    const round = (g) => { // off towards the bumper
+      const { position } = g.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const t = Math.max(0, (position.getX(i) - foot[0]) / (L - foot[0]));
+        position.setZ(i, position.getZ(i) * (1 - 0.07 * t * t));
+      }
+      g.computeVertexNormals();
+      return g;
+    };
+    const parts = [[round(slab(side, W)), SHELL]];
+    for (const [w, across, h] of ridges) {
+      const ridge = [[foot[0], foot[1] - 0.04], [foot[0], foot[1] + 0.004], [middle[0], middle[1] + h], [nose[0] - 0.12, nose[1] + h * 0.5], [nose[0] - 0.02, nose[1] - 0.04], [middle[0], middle[1] - 0.04]];
+      for (const s of across ? [-1, 1] : [0]) parts.push([round(slab(ridge, w, s * across)), SHELL]);
     }
-    hood.computeVertexNormals();
-    return [
-      [hood, SHELL],
-      // The trunk, and the two rear corners with the back seat between them
-      [slab([[-2.25, 0.6], [-2.2, 0.28], [-1.79, 0.28], [-1.79, 0.915], [-2.2, 0.9]], 1.8), SHELL],
-      ...[-1, 1].map((side) => [slab(arched(-axle, [[-1.8, 0.28]], [[-0.98, 0.28], [-0.98, 0.88], [-1.6, 0.92], [-1.8, 0.915]]), 0.06, side * 0.87), SHELL]),
+    if (kind === 'pickup') {
+      const back = cabin[0][0] - 0.03;
+      const wall = [[back, sill], [back, deck[0]], [-L, deck[1]], [-L, sill]];
+      parts.push(
+        ...[-1, 1].map((s) => [slab(wall, 0.09, s * (half - 0.045)), SHELL]),
+        [block(0.07, deck[1] - sill, W - 0.1, -L + 0.035, (deck[1] + sill) / 2, 0), SHELL], // tailgate
+        [block(back + L, 0.03, W - 0.18, (back - L) / 2, wheelRadius + arch + 0.04, 0), DARK],
+      );
+    } else if (kind === 'sedan') {
+      const back = -1.79 + ahead;
+      parts.push([slab([[-L, deck[1] - 0.3], [-L + 0.05, sill], [back, sill], [back, 0.915 + lift], [-L + 0.05, deck[1] - 0.04]], W), SHELL]);
+    }
+    return parts;
+  }
+
+  bodywork() {
+    const { class: kind } = CAR;
+    const flank = [[-1.8, 0.28], [-0.98, 0.28], [-0.98, 0.88], [-1.6, 0.92], [-1.8, 0.915]];
+    const parts = [
+      // The two rear corners, with the back seat between them
+      ...[-1, 1].map((side) => [slab(flank, 0.06, side * 0.87), SHELL]),
       [block(1.95, 0.04, 1.64, 0, 0.28, 0), DARK], // floor
       [block(0.4, 0.62, 1.72, -1.6, 0.6, 0), SOFT], // behind the rear seat
-      [block(1.7, 0.035, 1.46, -0.5, 1.4, 0), LINING], // headliner
+      [block(1.7, 0.035, 1.46, -0.5, 1.4, 0), this.trim.lining], // headliner
       [bar([0.3, 1.385, -0.74], [0.3, 1.385, 0.74], 0.05, 0.07), FRAME], // windshield header
-      [block(0.3, 0.02, 0.42, 0.13, 1.375, SEAT - 0.02), LINING], // sun visors, folded up
-      [block(0.3, 0.02, 0.42, 0.13, 1.375, -SEAT + 0.02), LINING],
-      [block(0.62, 0.05, 1.6, -1.55, 0.93, 0), SOFT], // shelf behind the rear seat
+      [block(0.3, 0.02, 0.42, 0.13, 1.375, SEAT - 0.02), this.trim.lining], // sun visors, folded up
+      [block(0.3, 0.02, 0.42, 0.13, 1.375, -SEAT + 0.02), this.trim.lining],
       [bar([-1.34, 1.385, -0.72], [-1.34, 1.385, 0.72], 0.06, 0.06), FRAME],
     ];
+    if (kind === 'sedan') parts.push([block(0.62, 0.05, 1.6, -1.55, 0.93, 0), SOFT]); // shelf behind the rear seat
+    if (kind === 'suv') { // the cargo area, with its own windows, up to the tailgate
+      const end = -CAR.front + 0.12 - CAR.ahead;
+      const top = CAR.shape.cabin[1][0] - CAR.ahead;
+      parts.push(
+        [block(-1.34 - top, 0.035, 1.46, (top - 1.34) / 2, 1.4, 0), this.trim.lining],
+        [block(-1.8 - end, 0.04, 1.6, (end - 1.8) / 2, 0.6, 0), SOFT],
+        [block(0.07, 0.6, 1.66, end, 0.62, 0), SOFT],
+        [bar([top, 1.385, -0.72], [top, 1.385, 0.72], 0.06, 0.08), FRAME],
+        ...[-1, 1].flatMap((side) => [
+          [slab([[-1.78, 0.28], [-1.78, 0.93], [end, 0.9], [end, 0.28]], 0.06, side * 0.84), SHELL],
+          [bar([-1.34, 1.385, side * 0.715], [top, 1.385, side * 0.715], 0.05, 0.06), FRAME],
+          [bar([top, 1.4, side * 0.715], [end, 0.9, side * 0.8], 0.16, 0.06), FRAME],
+        ]),
+      );
+    }
+    return parts;
   }
 
   doors() {
@@ -146,11 +191,11 @@ export class Cabin {
       return [
         [slab([[-0.98, 0.28], [0.95, 0.28], [0.95, 0.74], [0.3, 0.83], [-0.98, 0.84]], 0.06, side * 0.87), SHELL],
         [slab([[-0.98, 0.28], [0.95, 0.28], [0.95, 0.795], [0.3, 0.9], [-0.98, 0.91]], 0.06, side * 0.82), SOFT],
-        [block(0.62, 0.05, 0.09, -0.12, 0.66, side * 0.76), DASH], // armrest
+        [block(0.62, 0.05, 0.09, -0.12, 0.66, side * 0.76), this.trim.dash], // armrest
         [slab([[-1.8, 0.28], [-0.96, 0.28], [-0.96, 0.91], [-1.8, 0.945]], 0.06, side * 0.81), SOFT], // beside the rear seat
-        [block(0.42, 0.05, 0.09, -0.75, 0.66, side * 0.76), DASH],
+        [block(0.42, 0.05, 0.09, -0.75, 0.66, side * 0.76), this.trim.dash],
         [block(0.12, 0.025, 0.02, 0.24, 0.77, side * 0.785), METAL], // handle
-        [block(0.5, 0.16, 0.02, 0.1, 0.45, side * 0.785), DASH], // door pocket
+        [block(0.5, 0.16, 0.02, 0.1, 0.45, side * 0.785), this.trim.dash], // door pocket
         [bar(at(0.95, 0.77, 0.83), at(0.3, 1.39, 0.715), 0.05, 0.05), FRAME], // windshield pillar
         [bar(at(0.33, 1.385, 0.715), at(-1.36, 1.385, 0.715), 0.05, 0.06), FRAME], // over the windows
         [bar(at(-0.38, 0.88, 0.83), at(-0.38, 1.4, 0.715), 0.13, 0.06), FRAME], // between the doors
@@ -164,7 +209,7 @@ export class Cabin {
 
   dashboard() {
     return [
-      [slab([[0.955, 0.28], [0.955, 0.795], [0.66, 0.835], [0.57, 0.825], [0.53, 0.78], [0.525, 0.72], [0.55, 0.62], [0.68, 0.5], [0.8, 0.42], [0.8, 0.28]], 1.6), DASH],
+      [slab([[0.955, 0.28], [0.955, 0.795], [0.66, 0.835], [0.57, 0.825], [0.53, 0.78], [0.525, 0.72], [0.55, 0.62], [0.68, 0.5], [0.8, 0.42], [0.8, 0.28]], 1.6), this.trim.dash],
       [slab([[0.531, 0.745], [0.521, 0.745], [0.516, 0.725], [0.527, 0.72]], 1.56), METAL], // trim line
       ...[-0.7, 0.27, 0.7].map((z) => [block(0.03, 0.05, z === 0.27 ? 0.1 : 0.12, 0.525, 0.785, z), DARK]), // vents
       [block(0.03, 0.12, 0.42, 0.545, 0.655, 0.42), SOFT], // glove box
@@ -176,7 +221,7 @@ export class Cabin {
       // Center stack and console
       [slab([[0.6, 0.79], [0.53, 0.77], [0.36, 0.56], [0.36, 0.28], [0.7, 0.28]], 0.28, 0.01), SOFT],
       [slab([[0.4, 0.28], [0.4, 0.56], [0.0, 0.53], [-0.2, 0.53], [-0.22, 0.6], [-0.62, 0.6], [-0.62, 0.28]], 0.22), SOFT],
-      [pad(0.2, 0.38, 0.05, -0.42, 0.615, 0, Math.PI / 2), DASH], // armrest
+      [pad(0.2, 0.38, 0.05, -0.42, 0.615, 0, Math.PI / 2), this.trim.dash], // armrest
       [block(0.2, 0.012, 0.13, 0.13, 0.548, 0), DARK], // shifter gate
       [new THREE.CylinderGeometry(0.036, 0.036, 0.012, 14).translate(-0.08, 0.534, 0), DARK], // cup holder
     ];
@@ -184,26 +229,26 @@ export class Cabin {
 
   seats() {
     const seat = (z) => [
-      [pad(0.5, 0.52, 0.13, -0.2, 0.5, z, Math.PI / 2 - 0.08), CLOTH],
-      [pad(0.5, 0.62, 0.12, -0.55, 0.79, z, 0.3), CLOTH],
+      [pad(0.5, 0.52, 0.13, -0.2, 0.5, z, Math.PI / 2 - 0.08), this.trim.cloth],
+      [pad(0.5, 0.62, 0.12, -0.55, 0.79, z, 0.3), this.trim.cloth],
       ...[-1, 1].flatMap((side) => [
-        [pad(0.1, 0.5, 0.09, -0.19, 0.545, z + side * 0.21, Math.PI / 2 - 0.08), CLOTH_EDGE], // bolsters
-        [pad(0.1, 0.52, 0.1, -0.5, 0.79, z + side * 0.21, 0.3), CLOTH_EDGE],
+        [pad(0.1, 0.5, 0.09, -0.19, 0.545, z + side * 0.21, Math.PI / 2 - 0.08), this.trim.edge], // bolsters
+        [pad(0.1, 0.52, 0.1, -0.5, 0.79, z + side * 0.21, 0.3), this.trim.edge],
         [bar([-0.645, 1.05, z + side * 0.06], [-0.67, 1.13, z + side * 0.06], 0.012, 0.012), METAL],
       ]),
-      [pad(0.27, 0.17, 0.1, -0.67, 1.18, z, 0.18), CLOTH_EDGE], // headrest
+      [pad(0.27, 0.17, 0.1, -0.67, 1.18, z, 0.18), this.trim.edge], // headrest
     ];
     return [
       ...seat(-SEAT),
-      [pad(1.4, 0.55, 0.14, -1.24, 0.72, 0, 0.25), CLOTH], // rear bench
-      [block(0.5, 0.2, 1.4, -1.02, 0.42, 0), CLOTH],
-      ...[-0.42, 0.42].map((z) => [pad(0.26, 0.15, 0.08, -1.36, 1.04, z, 0.15), CLOTH_EDGE]),
+      [pad(1.4, 0.55, 0.14, -1.24, 0.72, 0, 0.25), this.trim.cloth], // rear bench
+      [block(0.5, 0.2, 1.4, -1.02, 0.42, 0), this.trim.cloth],
+      ...[-0.42, 0.42].map((z) => [pad(0.26, 0.15, 0.08, -1.36, 1.04, z, 0.15), this.trim.edge]),
     ];
   }
 
   buildGauges() {
     const [w, h] = [0.35, 0.095];
-    const face = facing(0.522, 0.852, SEAT, 0.2);
+    const face = facing(0.522, 0.852, SEAT * this.wide, 0.2);
     const centers = [118, 394];
     const { mesh } = panel(w, h, 512, (ctx, W, H) => {
       ctx.fillStyle = '#0a0e12';
@@ -262,7 +307,7 @@ export class Cabin {
       defrost: lamp(new THREE.CircleGeometry(0.007, 14), '#ffb020', 280, 128),
     };
     this.dials = [0, 0]; // shown so far, 0..1
-    this.root.add(face);
+    this.room.add(face);
   }
 
   buildScreen() {
@@ -270,14 +315,14 @@ export class Cabin {
     const stand = facing(0.487, 0.842, 0.02, 0.18, -SCREEN_TURN);
     const plate = (grow, depth, z) => new THREE.ExtrudeGeometry(rounded(w + grow, h + grow, 0.012 + grow / 3), { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, z - depth);
     // A thin dark frame, in a housing that runs back into the dashboard
-    stand.add(merged([[plate(0.014, 0.016, -0.001), DARK], [plate(0.026, 0.07, -0.012), DASH]]));
+    stand.add(merged([[plate(0.014, 0.016, -0.001), DARK], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
     this.screen = panel(w, h, 520, () => {}, 0.008);
     this.shown = null;
     this.rear = new THREE.Group(); // the reverse camera's picture, over the directions
     this.rear.position.z = 0.001;
     this.rear.visible = false;
     stand.add(this.screen.mesh, this.rear);
-    this.root.add(stand);
+    this.room.add(stand);
   }
 
   /** The center screen repeats the next instruction. */
@@ -314,7 +359,7 @@ export class Cabin {
   }
 
   buildWheel() {
-    const mount = facing(0.32, 0.8, SEAT, 0.4);
+    const mount = facing(0.32, 0.8, SEAT * this.wide, 0.4);
     this.wheel = merged([
       [new THREE.TorusGeometry(0.17, 0.0155, 10, 40), DARK],
       ...[-1, 1].map((side) => [block(0.11, 0.032, 0.014, side * 0.105, 0.002, -0.006), SOFT]),
@@ -324,12 +369,12 @@ export class Cabin {
       [new THREE.CylinderGeometry(0.02, 0.02, 0.038, 16).rotateX(Math.PI / 2), METAL],
     ]);
     const column = merged([
-      [new THREE.CylinderGeometry(0.034, 0.05, 0.26, 14).rotateX(Math.PI / 2).translate(0, 0, -0.15), DASH],
+      [new THREE.CylinderGeometry(0.034, 0.05, 0.26, 14).rotateX(Math.PI / 2).translate(0, 0, -0.15), this.trim.dash],
       [new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8).rotateZ(Math.PI / 2 - 0.2).translate(-0.1, 0.02, -0.055), DARK], // blinker stalk
       [new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8).rotateZ(Math.PI / 2 + 0.2).translate(0.1, 0.02, -0.055), DARK], // wiper stalk
     ]);
     mount.add(this.wheel, column);
-    this.root.add(mount);
+    this.room.add(mount);
   }
 
   buildShifter() {
@@ -339,7 +384,7 @@ export class Cabin {
       [new THREE.SphereGeometry(0.024, 14, 10).scale(1.15, 1, 1).translate(0, 0.13, 0), DARK],
     ]);
     this.shifter.position.set(0.12, 0.55, 0);
-    this.root.add(this.shifter);
+    this.room.add(this.shifter);
   }
 
   /** cloud: 0..1, how dark the storm makes it. */

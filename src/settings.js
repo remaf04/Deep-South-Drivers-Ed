@@ -1,9 +1,11 @@
-// What the player has set: voice, volumes, steering feel, text size, and day or night, kept on the device.
+// What the player has set: voice, volumes, steering feel, text size, day or night, and the car, kept on the device.
 // Pure logic; storage is anything with getItem, setItem and removeItem, such as localStorage.
+import { DEFAULT, vehicleOf } from './garage.js';
+
 const KEY = 'settings';
 const OLD_FPS = 'show-frame-rate'; // where the frame rate choice was kept before there were settings
 
-export const DEFAULTS = Object.freeze({ voice: true, sounds: 1, speech: 1, steering: 'normal', text: 'normal', fps: false, night: false });
+export const DEFAULTS = Object.freeze({ voice: true, sounds: 1, speech: 1, steering: 'normal', text: 'normal', fps: false, night: false, vehicle: DEFAULT });
 
 /** keys: how fast the arrow keys turn the wheels; curve: how the on-screen wheel answers near its middle. Full lock is the same for all. */
 export const STEERING = {
@@ -14,7 +16,7 @@ export const STEERING = {
 
 const share = (v) => typeof v === 'number' && v >= 0 && v <= 1;
 const flag = (v) => typeof v === 'boolean';
-const VALID = { voice: flag, sounds: share, speech: share, steering: (v) => Object.hasOwn(STEERING, v), text: (v) => v === 'normal' || v === 'large', fps: flag, night: flag };
+const VALID = { voice: flag, sounds: share, speech: share, steering: (v) => Object.hasOwn(STEERING, v), text: (v) => v === 'normal' || v === 'large', fps: flag, night: flag, vehicle: (v) => typeof v === 'string' && !!vehicleOf(v) };
 
 export class Settings {
   /** onChange(settings) fires after every change. */

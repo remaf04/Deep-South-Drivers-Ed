@@ -584,6 +584,44 @@ body:has(#coach:not([hidden])) #tip { display: none; }
 #daytime input:checked + span { background: var(--white); color: var(--green); font-weight: 700; box-shadow: none; }
 #daytime label:last-child input:checked + span { background: #14213d; color: #fff; box-shadow: inset 0 0 0 2px #ffd98a; }
 #daytime input:focus-visible + span { outline: 3px solid var(--amber); outline-offset: 2px; }
+/* The student's car: a row on the menu, and the ten to choose from */
+#your-car { grid-column: 1 / -1; min-width: 0; }
+#your-car p { margin-top: 6px; font-size: 13px; line-height: 1.3; text-align: center; }
+#open-garage { margin: 0; min-height: 62px; padding: 6px 16px; display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; gap: 14px; align-items: center; text-align: left; background: none; color: var(--white); box-shadow: inset 0 0 0 2px #ffffff80; }
+#open-garage:hover { background: #ffffff1c; }
+#open-garage small { display: block; font-size: 14px; font-weight: 400; line-height: 1.2; }
+#open-garage b { display: block; font-size: 19px; line-height: 1.2; }
+#open-garage i { font-style: normal; font-size: 16px; text-decoration: underline; text-underline-offset: 3px; }
+:is(#open-garage, #garage-list) svg { display: block; width: 100%; aspect-ratio: 6 / 2.1; fill: currentColor; }
+:is(#open-garage, #garage-list) svg .glass { fill: #9fc4b2; }
+:is(#open-garage, #garage-list) svg circle { fill: #10251c; }
+:is(#open-garage, #garage-list) svg .hub { fill: #b9c4be; }
+#garage { z-index: 3; }
+@media (min-width: 900px) { #garage { place-items: safe center end; background: linear-gradient(90deg, #0a1f1600 30%, #0a1f16a0); } body:has(#garage:not([hidden])) :is(#menu, #hud) { visibility: hidden; } } /* room to see the car itself */
+#garage > div { width: min(520px, 100%); max-height: calc((100dvh - 32px) / var(--zoom, 1)); padding: 0 24px; overflow: auto; background: var(--white); color: var(--ink); box-shadow: 0 20px 60px #0008; }
+#garage header { margin: 0 -24px 6px; padding: 12px 24px; background: var(--green); color: var(--white); }
+#garage h1 { font-size: 28px; margin: 0; }
+#garage fieldset { min-width: 0; margin: 0; padding: 0 0 14px; border: 0; display: grid; gap: 8px; }
+#garage legend { padding: 10px 0 6px; font-size: 17px; font-weight: 700; }
+#garage label { position: relative; }
+#garage input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#garage label span { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; gap: 0 14px; align-items: center; padding: 8px 14px 8px 10px; border-radius: 9px; box-shadow: inset 0 0 0 2px #9fb3a9; color: #3d5c4e; }
+#garage label svg { grid-row: 1 / 3; }
+#garage label b { font-size: 18px; line-height: 1.2; color: var(--ink); }
+#garage label i { font-style: normal; font-size: 14px; color: var(--ink); white-space: nowrap; }
+#garage label small { grid-column: 2 / -1; font-size: 14px; line-height: 1.3; color: var(--ink); }
+#garage input:checked + span { background: #e3f1e9; box-shadow: inset 0 0 0 3px var(--green); color: var(--green); }
+#garage input:focus-visible + span { outline: 3px solid var(--amber); outline-offset: 2px; }
+#garage footer { position: sticky; bottom: 0; margin: 0 -24px; padding: 12px 24px 18px; background: var(--white); }
+#garage button { margin: 0; background: var(--green); color: var(--white); }
+@media (max-width: 480px) {
+  #garage label span { grid-template-columns: 92px minmax(0, 1fr); padding: 8px 10px; gap: 0 10px; }
+  #garage label svg { grid-row: 1 / 4; }
+  #garage label i { grid-column: 2; }
+  #garage label small { grid-column: 2; }
+  #open-garage { grid-template-columns: 92px minmax(0, 1fr); padding: 8px 12px; gap: 0 12px; }
+  #open-garage svg { grid-row: 1 / 3; }
+}
 #scenarios.night .daytime small::after { content: ' (daytime only)'; font-weight: 700; }
 /* High beams: the blue light by the speed, and their button on a touch screen */
 #speed { position: relative; }

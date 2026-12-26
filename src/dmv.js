@@ -1,7 +1,7 @@
 // The DMV road test: a short loop of streets, its people and cars, and the three graded maneuvers.
 // No rendering, no grading. Positions are x (metres east) and n (metres north), as in lot.js.
-import { CAR } from './physics.js';
-import { aimed, CURB, Drills, FOOT, has, inches, KINDS, LotHazards, LotNetwork, LotTraffic, within } from './lot.js';
+import { CAR, longer, vehicleOf, wider } from './garage.js';
+import { aimed, CURB, Drills, FOOT, has, inches, KINDS, LotHazards, LotNetwork, LotTraffic, parkedSolid, within } from './lot.js';
 import { PreDrive } from './predrive.js';
 
 export const WIDE = 6.2; // Commerce St, middle to curb: a lane and a parking strip
@@ -38,12 +38,15 @@ export const REVERSE = { x0: 84, x1: 92, length: 50 * FOOT }; // where to stop, 
 export const TURN = { x0: 24, x1: 50 };
 export const PULL = { x0: 74, x1: 92 };
 export const BAY = { x0: 46, x1: 54.6, n0: 3.7, n1: WIDE };
-const NEIGHBOURS = [BAY.x0 - 0.4 - 2.25, BAY.x1 + 0.4 + 2.25];
+const BAY_END = BAY.x0;
+const NEIGHBOUR = 'toyota-corolla';
+const beyond = 0.4 + vehicleOf(NEIGHBOUR).front; // m from the end of the space to the middle of the car there
 const CLOSE = 12.5 * FOOT / 12; // 12 inches, and half an inch for the examiner's tape
 
 const PARKED = [ // along Commerce St: x, side, kind, color
-  ...NEIGHBOURS.map((x, i) => [x, 1, 0, i ? '#8c1f24' : '#27476e']), [30, 1, 1, '#b8bcc0'], [-14, 1, 2, '#5d6b58'], [-38, 1, 0, '#f2f2ee'],
-  [34, -1, 1, '#2d3136'], [47, -1, 0, '#c9b48a'], [70, -1, 2, '#8c1f24'], [92, -1, 0, '#6f7a83'],
+  [BAY_END - beyond, 1, NEIGHBOUR, '#1f3c6b'], [BAY.x1 + beyond, 1, NEIGHBOUR, '#971d22'],
+  [30, 1, 'toyota-rav4', '#b9bdc1'], [-14, 1, 'ford-f150', '#454b51'], [-38, 1, 'honda-civic', '#f2f2ee'],
+  [34, -1, 'chevrolet-equinox', '#1b1e22'], [47, -1, 'honda-accord', '#b9bdc1'], [70, -1, 'ram-1500', '#971d22'], [92, -1, 'toyota-camry', '#454b51'],
 ];
 const HOUSES = [
   ...[-28, -4, 20, 44, 68, 92, 116, 144, 170].map((x) => ({ x, n: MAPLE + 17, face: 'S' })),
@@ -61,7 +64,16 @@ export class DmvNetwork extends LotNetwork {
   constructor() {
     super();
     Object.assign(this, { region: 'DMV road test', corrals: [], poles: [], houses: HOUSES, parked: [] });
-    this.curbside = PARKED.map(([x, side, kind, color]) => ({ x, n: side * (WIDE - 1.2), side, kind, color }));
+    this.curbside = PARKED.map(([x, side, kind, color]) => ({ x, n: side * (WIDE - 0.2) - side * vehicleOf(kind).half, side, kind, color }));
+    this.fit();
+  }
+
+  /** Make the parking space the right length for the student's vehicle; the car in front makes room. */
+  fit() {
+    if (!this.curbside) return; // still being built
+    BAY.x0 = BAY_END - longer();
+    this.curbside[0].x = BAY.x0 - beyond;
+    STEPS.find((s) => s.id === 'parallel').target = [(BAY.x0 + BAY.x1) / 2, (BAY.n0 + BAY.n1) / 2];
   }
 
   raised(x, n) {
@@ -87,7 +99,7 @@ export class DmvNetwork extends LotNetwork {
 
   solids() {
     return [
-      ...this.curbside.map((c) => ({ x: c.x, z: -c.n, hx: [2.25, 2.35, 2.7][c.kind], hz: 0.93, height: 1.4, what: 'a parked car' })),
+      ...this.curbside.map(parkedSolid),
       ...HOUSES.map((h) => ({ x: h.x, z: -h.n, hx: 'NS'.includes(h.face) ? 6.5 : 4.5, hz: 'NS'.includes(h.face) ? 4.5 : 6.5, height: 5, what: 'a house' })),
       ...SHOPS.map(([, x0, x1, side]) => ({ x: (x0 + x1) / 2, z: -side * (SHOP.from + SHOP.deep / 2), hx: (x1 - x0) / 2, hz: SHOP.deep / 2, height: 6, what: 'a building' })),
     ];
@@ -107,10 +119,10 @@ export const checkScenario = () => ({ ...SCENARIO, id: 'CHECK', name: 'Safety ch
  */
 const YIELD_AT = 25; // m before the bar where the student hears of the other car
 const CROSSERS = [
-  { id: 11, kind: 'sedan', paint: '#8c1f24', from: [OAK - LANES.narrow, 12.8 + 2.3], to: [OAK - LANES.narrow, -70], v: 7, bar: 1, near: 12, clear: 23 },
+  { id: 11, kind: 'sedan', paint: '#971d22', from: [OAK - LANES.narrow, 12.8 + 2.3], to: [OAK - LANES.narrow, -70], v: 7, bar: 1, near: 12, clear: 23 },
   { id: 12, kind: 'suv', paint: '#f2f2ee', from: [82, MAPLE - LANES.narrow], to: [208, MAPLE - LANES.narrow], v: 9, bar: 2, near: 20, clear: 56 },
-  { id: 13, kind: 'suv', paint: '#5d6b58', from: [108, LANES.wide], to: [-82, LANES.wide], v: 9, bar: 1, near: 150 },
-  { id: 14, kind: 'sedan', paint: '#c9b48a', from: [-80, -LANES.wide], to: [208, -LANES.wide], v: 9, step: 'pullover' },
+  { id: 13, kind: 'suv', paint: '#454b51', from: [108, LANES.wide], to: [-82, LANES.wide], v: 9, bar: 1, near: 150 },
+  { id: 14, kind: 'sedan', paint: '#b9bdc1', from: [-80, -LANES.wide], to: [208, -LANES.wide], v: 9, step: 'pullover' },
 ];
 
 export class DmvTraffic extends LotTraffic {
@@ -266,7 +278,7 @@ export class RoadTest extends Drills {
   }
 
   parallel() {
-    const space = { x0: BAY.x0 - 0.05, x1: BAY.x1 + 0.05, n0: BAY.n0 - 0.05, n1: BAY.n1 + 0.2 };
+    const space = { x0: BAY.x0 - 0.05, x1: BAY.x1 + 0.05, n0: BAY.n0 - 0.05 - wider(), n1: BAY.n1 + 0.2 };
     const body = this.body();
     this.inside = Math.abs(this.pos.dx) > 0.985 && body.every(([x, n]) => has(space, x, n));
     if (body.some(([x, n]) => has(space, x, n))) this.engaged = true;

@@ -3,9 +3,11 @@ import { CAR, STEP, TurnSignals, Vehicle } from '../src/physics.js';
 import { Exam } from '../src/rules.js';
 
 export const AXLE = CAR.wheelbase / 2;
-export const R = 5.3;
+const PICKUP = CAR.class === 'pickup';
+export const R = PICKUP ? 5.5 : 5.3; // m, how the rear axle turns when parking
+const CORNER = PICKUP ? 6.2 : R;
 /** Points every 10 cm: straight lines through the corners given, rounded with radius r. */
-export function rounded(corners, r = R) {
+export function rounded(corners, r = CORNER) {
   const points = [];
   const line = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < l; d += 0.1) points.push([a[0] + ((b[0] - a[0]) * d) / l, a[1] + ((b[1] - a[1]) * d) / l]); };
   let from = corners[0];
@@ -66,10 +68,12 @@ export function driveCourse({ net, traffic, hazards, trip }, { coach = false, lo
     const left = (path.length - 1 - near) * 0.1; // roughly
     const h = [f.x * sign, -f.z * sign];
     if (i === path.length - 1) { const [a, b] = [path.at(-1), path.at(-2)]; const l = Math.hypot(a[0] - b[0], a[1] - b[1]); goal = [a[0] + ((a[0] - b[0]) / l) * 1.6, a[1] + ((a[1] - b[1]) / l) * 1.6]; }
-    const to = [goal[0] - axle[0], goal[1] - axle[1]];
+    // A long pickup swings a little wide of its lane until the last few metres.
+    const wide = PICKUP && !back && !park && leg ? 0.4 * Math.min(1, left / 6) : 0;
+    const to = [goal[0] - h[1] * wide - axle[0], goal[1] + h[0] * wide - axle[1]];
     const d2 = to[0] ** 2 + to[1] ** 2;
     const cross = h[0] * to[1] - h[1] * to[0]; // positive: the goal is to the left of the way we go
-    const steer = Math.max(-1, Math.min(1, (-Math.atan((2 * CAR.wheelbase * cross) / d2) / 0.52) * sign));
+    const steer = Math.max(-1, Math.min(1, (-Math.atan((2 * CAR.wheelbase * cross) / d2) / CAR.lock) * sign));
     const toGo = (path.at(-1)[0] - axle[0]) * h[0] + (path.at(-1)[1] - axle[1]) * h[1];
     const reach = left < 3 ? Math.max(0, toGo) : left;
     const wait = yields && (hazards.warned || (hazards.yielding && hazards.drills.toBar(hazards.drills.bars[hazards.drills.step.bar]).gap < 1.5));

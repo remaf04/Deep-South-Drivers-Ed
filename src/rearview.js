@@ -1,22 +1,22 @@
 // The reverse camera: a wide view from the back of the car for the dashboard screen, with lines that
 // show where the car is about to go. It is drawn only while the car is in reverse.
 import * as THREE from 'three';
-import { CAR } from './physics.js';
+import { CAR } from './garage.js';
 import { isNight, night } from './nightview.js';
 
 const DEG = Math.PI / 180;
 export const FOOT = 0.3048;
 export const SCREEN = { width: 0.26, height: 0.15 }; // m, the dashboard screen
 const SHAPE = SCREEN.width / SCREEN.height;
-const HALF_WIDTH = 0.9; // m, half the car
-const LENS = { x: -CAR.front + 0.03, y: 1, down: 36 * DEG, across: 116 * DEG }; // m from the middle of the car, and above the road
+/** The lens, in m from the middle of the car and above the road. */
+const LENS = { get x() { return -CAR.front + 0.03; }, y: 1, down: 36 * DEG, across: 116 * DEG };
 const TAN = [Math.tan(LENS.across / 2), Math.tan(LENS.across / 2) / SHAPE];
 /** How far each line is behind the bumper. */
 export const LINES = [{ at: 1.5 * FOOT, color: '#ff3b30' }, { at: 3 * FOOT, color: '#ffc21a' }, { at: 10 * FOOT, color: '#3ddc6a' }];
 
 /** Where a bumper corner is after backing up by s metres. side: -1 left, 1 right; steer: rad at the front wheels, right positive. */
 export function backPath(steer, side, s) {
-  const [x, z] = [-CAR.front, side * HALF_WIDTH];
+  const [x, z] = [-CAR.front, side * CAR.half];
   const curve = Math.tan(steer) / CAR.wheelbase; // 1 / radius of the turn
   if (Math.abs(curve) < 1e-4) return { x: x - s, z };
   const axle = -CAR.wheelbase / 2;
@@ -136,7 +136,7 @@ export class RearCamera {
 
   /** car: the model's root; hide: what the lens must not see; beam: the headlight, lent to the reverse lights for this picture. */
   update(renderer, scene, { car, steer, rain, far, hide, beam }) {
-    const key = `${Math.round(steer * 150)}|${rain > 0.05}|${isNight()}`;
+    const key = `${CAR.slug}|${Math.round(steer * 150)}|${rain > 0.05}|${isNight()}`;
     if (key !== this.drawn) { this.drawn = key; this.drawLines(steer, rain > 0.05); }
     if (this.few && this.turn++ % 2) return;
     const { camera } = this;

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { defineConfig } from 'vite';
 
@@ -26,8 +26,36 @@ function offlineCopy() {
   };
 }
 
+/**
+ * 'virtual:models' names the .glb files in public/models. Without any, the loader is left out of the
+ * build and nothing is asked for that is not there.
+ */
+function vehicleModels() {
+  const ID = 'virtual:models';
+  let folder;
+  return {
+    name: 'vehicle-models',
+    configResolved(config) { folder = join(config.publicDir, 'models'); },
+    resolveId(id) { return id === ID ? `\0${ID}` : null; },
+    load(id) {
+      if (id !== `\0${ID}`) return null;
+      const slugs = existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).sort() : [];
+      return `export const slugs = ${JSON.stringify(slugs)};\nexport const loader = ${slugs.length ? "() => import('/src/glb.js')" : 'null'};`;
+    },
+    configureServer(server) {
+      const changed = (file) => {
+        if (!file.startsWith(folder) || !file.endsWith('.glb')) return;
+        const module = server.moduleGraph.getModuleById(`\0${ID}`);
+        if (module) server.moduleGraph.invalidateModule(module);
+        server.ws.send({ type: 'full-reload' });
+      };
+      for (const type of ['add', 'unlink', 'change']) server.watcher.on(type, changed);
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   build: { chunkSizeWarningLimit: 1200 }, // three.js is most of the bundle
-  plugins: [offlineCopy()],
+  plugins: [vehicleModels(), offlineCopy()],
 });

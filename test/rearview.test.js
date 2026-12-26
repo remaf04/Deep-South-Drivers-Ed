@@ -19,8 +19,8 @@ test('the car follows its guide lines, straight and at any lock', () => {
     const f = car.forward;
     // The bumper's corners now, as seen from where the car was
     for (const side of [-1, 1]) {
-      const x = car.body.position.x - f.x * CAR.front - f.z * side * 0.9 - start.x;
-      const z = car.body.position.z - f.z * CAR.front + f.x * side * 0.9 - start.z;
+      const x = car.body.position.x - f.x * CAR.front - f.z * side * CAR.half - start.x;
+      const z = car.body.position.z - f.z * CAR.front + f.x * side * CAR.half - start.z;
       const real = { x: x * start.f.x + z * start.f.z, z: -x * start.f.z + z * start.f.x };
       const line = backPath(start.angle, side, s);
       const off = Math.hypot(real.x - line.x, real.z - line.z);

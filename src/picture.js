@@ -358,7 +358,7 @@ function drawStudent({ ctx, shot }) {
   const { x, z, dx, dz, trail } = shot;
   stroke(ctx, trail, 0.75, '#0b3a52');
   stroke(ctx, trail, 0.45, COLORS.path);
-  box(ctx, { x, z, heading: Math.atan2(dz, dx), length: CAR.front * 2, width: 1.8, paint: COLORS.white });
+  box(ctx, { x, z, heading: Math.atan2(dz, dx), length: CAR.length, width: CAR.width, paint: COLORS.white });
   // The yellow roof sign of a driving school
   stroke(ctx, [[x - dz * 0.55, z + dx * 0.55], [x + dz * 0.55, z - dx * 0.55]], 0.5, '#ffc20e');
   ctx.beginPath();

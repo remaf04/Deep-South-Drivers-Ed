@@ -6,6 +6,7 @@ import { wheelSteer } from './physics.js';
 import { CHECKS } from './predrive.js';
 import { feedback } from './feedback.js';
 import { drawShot } from './picture.js';
+import { CLASS_NAMES, VEHICLES, vehicleOf } from './garage.js';
 
 const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
@@ -38,6 +39,17 @@ const CONTROLS = [
 /** Miles from 1,000 feet up, then every foot down to 0: [number, unit]. */
 export function distance(feet) {
   return feet >= 1000 ? [(feet / 5280).toFixed(2), 'mi'] : [String(Math.floor(Math.max(0, feet))), 'ft'];
+}
+
+/** A vehicle from the side, all to one scale. */
+function silhouette(svg, { front: L, axle, wheelRadius: r, shape: { sill, hood, deck, cabin }, class: kind }) {
+  const at = (points) => `M${points.map(([x, y]) => `${x.toFixed(2)} ${(-y).toFixed(2)}`).join('L')}Z`;
+  const [backFoot, , , foot] = cabin;
+  const back = kind === 'pickup' ? [[backFoot[0], deck[0]], [-L, deck[1]]] : [backFoot, [-L + 0.12, deck[1]], [-L, deck[1] - 0.1]];
+  svg.setAttribute('viewBox', '-3 -2.05 6 2.1');
+  svg.innerHTML = `<path d="${at([[-L, sill + 0.1], [-L + 0.06, sill], [L - 0.06, sill], [L, sill + 0.14], [L - 0.01, hood[0] - 0.12], [L - 0.14, hood[0]], foot, ...back])}"/>
+    <path class="glass" d="${at(cabin)}"/>${[-axle, axle].map((x) => `<circle cx="${x}" cy="${-r}" r="${r + 0.05}"/><circle class="hub" cx="${x}" cy="${-r}" r="${r * 0.55}"/>`).join('')}`;
+  return svg;
 }
 
 // ---------------------------------------------------------------- touch controls
@@ -256,7 +268,7 @@ export class UI {
     this.story = story;
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
-        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam',
+        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -295,6 +307,7 @@ export class UI {
     this.el['tip-close'].addEventListener('click', () => { this.el.tip.hidden = true; remember(TIP_KEY); });
     this.el.daytime.addEventListener('change', ({ target }) => settings.set('night', target.value === 'night'));
     this.buildMenu(net, scenarios, onStart);
+    this.buildGarage();
   }
 
   get inMenu() { return !this.el.menu.hidden; }
@@ -372,6 +385,49 @@ export class UI {
     this.el[this.settingsFrom].focus({ preventScroll: true });
   }
 
+  // -------------------------------------------------------------- garage
+
+  buildGarage() {
+    const { el, settings } = this;
+    for (const [kind, title] of Object.entries(CLASS_NAMES)) {
+      const group = document.createElement('fieldset');
+      const legend = document.createElement('legend');
+      legend.textContent = title;
+      group.append(legend);
+      for (const v of VEHICLES.filter((o) => o.class === kind)) {
+        const label = document.createElement('label');
+        const radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'vehicle', value: v.slug });
+        const card = document.createElement('span');
+        const [name, size, blurb] = [document.createElement('b'), document.createElement('i'), document.createElement('small')];
+        name.textContent = v.name;
+        size.textContent = `${Math.floor(v.length / 0.3048)} ft ${Math.round((v.length / 0.0254) % 12)} in long`;
+        blurb.textContent = v.blurb;
+        card.append(silhouette(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), v), name, size, blurb);
+        label.append(radio, card);
+        group.append(label);
+      }
+      el['garage-list'].append(group);
+    }
+    el['garage-list'].addEventListener('change', ({ target }) => settings.set('vehicle', target.value));
+    el['open-garage'].addEventListener('click', () => {
+      el.garage.hidden = false;
+      const chosen = el['garage-list'].querySelector(':checked');
+      chosen.focus({ preventScroll: true });
+      chosen.closest('label').scrollIntoView({ block: 'center' });
+    });
+    el['close-garage'].addEventListener('click', () => this.closeGarage());
+  }
+
+  get inGarage() { return !this.el.garage.hidden; }
+
+  /** px that the list covers beside the car, in a window wide enough for both; otherwise 0. */
+  get garageWidth() { return this.inGarage && innerWidth >= 900 ? this.el.garage.firstElementChild.getBoundingClientRect().width + 16 : 0; }
+
+  closeGarage() {
+    this.el.garage.hidden = true;
+    this.el['open-garage'].focus({ preventScroll: true });
+  }
+
   /** Show what is set. voice: { available, missing }. */
   drawSettings({ missing }) {
     const { el, settings: { values } } = this;
@@ -385,6 +441,9 @@ export class UI {
     }
     for (const radio of el.settings.querySelectorAll('[type="radio"]')) radio.checked = values[radio.name] === radio.value;
     for (const radio of el.daytime.querySelectorAll('input')) radio.checked = values.night === (radio.value === 'night');
+    for (const radio of el['garage-list'].querySelectorAll('input')) radio.checked = values.vehicle === radio.value;
+    el['car-name'].textContent = vehicleOf(values.vehicle).name;
+    silhouette(el['open-garage'].querySelector('svg'), vehicleOf(values.vehicle));
     el.scenarios.classList.toggle('night', values.night);
     el['set-fps'].checked = values.fps;
     el.fps.hidden = !values.fps;

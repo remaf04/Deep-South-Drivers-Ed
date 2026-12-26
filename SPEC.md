@@ -531,7 +531,6 @@
 - The camera tip replaces the usual shoulder-check tip the first time the student backs up without looking. It appears in Practice Mode only, like every tip.
 
 ## Milestone 26 (10-vehicle U.S. garage, realistic traffic fleet & `.glb` support)
-Status: not built yet.
 - **Selectable 10-Vehicle U.S. Garage:** Add a Vehicle Selector on the main menu letting players choose any of these 10 everyday American road vehicles, grouped by class with authentic dimensions, ride height, hood silhouette, interior trim, and `cannon-es` physics tuning:
   - **Full-Size Pickup Trucks (tall ride height, wide sculpted hood, `5.8m` overall length on a wheelbase of about `3.7m`, heavier mass & braking inertia):**
     1. **Ford F-150**
@@ -553,6 +552,14 @@ Status: not built yet.
 - The menu shows the real vehicle names as plain text. No manufacturer logos, emblems or badge lettering appear anywhere, on the cars or in the menu, and the main menu says: `"Not affiliated with or endorsed by any vehicle manufacturer"`. Body proportions, grille and headlight shapes, and physics make each model distinct from the driver's seat and exterior view.
 - Vehicle length, wheelbase, and turning radius dynamically scale the parallel parking box tolerance (`+0.8m` bay length for full-size pickups), the Milestone 25 backup camera trajectory lines, and Mistake Picture car outlines so grading stays fair across all 10 vehicles.
 - Story Mode defaults to the **Toyota Camry**, while Free Play allows any of the 10 vehicles (remembered on the device). Switching vehicles at gas stations comes with Free Cruise Mode in Milestone 28.
+- Whichever vehicle it is, the student's car is the driving school's: white, with the green stripe and the `STUDENT DRIVER` sign. The factory colors are for the traffic.
+- Practice from the scorecard uses the vehicle that made the mistake, whatever is chosen since.
+- The parallel parking spaces downtown, in the parking lot and on the DMV road test all grow by `0.8m` for a pickup. A pickup is also wider than an ordinary car, so it may stand that much further over the street side of the space.
+- The three-point turn stays at three moves for every vehicle, pickups included.
+- Every course is driven by the test robot in all ten vehicles, and a careful driver must finish each with 100 points: `VEHICLE=ford-f150 node --import ./test/as.js --test`.
+- Someone on foot who is stopped by the student's own car lets it go first after `1.5s`. Before, a long pickup backing out of a stall and a person with a cart could wait for each other for ever.
+- From the driver's seat the hood is drawn slightly lower than it really is, as before, so the lane lines stay in sight. A higher seat shows more of it.
+- A `.glb` file changes only how a vehicle looks. Its size, physics and grading always come from the garage. The files are found when the game is built, so nothing is requested that isn't there, and without any the loader is left out.
 
 ## Milestone 27 (Dashboard radio & driving sounds)
 Status: not built yet.

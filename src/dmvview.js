@@ -1,9 +1,9 @@
 // Draws the DMV road test: its streets, shops and houses, and the marks for the three maneuvers.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addMesh, buildSky, canvasTexture, DECAL, freeze, geometry, lambert, limitSign, plaque, random, ROAD_CLOSED, signKit, SIGNS, TREES, YELLOW } from './world.js';
-import { instances } from './downtown.js';
-import { BLUE, buildParked, buildStores, drillSign, FACES, painter, speckled } from './lotview.js';
+import { addMesh, buildSky, canvasTexture, DECAL, freeze, geometry, lambert, limitSign, plaque, random, rebuilt, ROAD_CLOSED, signKit, SIGNS, TREES, YELLOW } from './world.js';
+import { buildParked, instances } from './downtown.js';
+import { BLUE, buildStores, drillSign, FACES, painter, speckled } from './lotview.js';
 import { box, paint } from './vehicles.js';
 import { BARS, BAY, BLOCKS, LANES, NARROW, PULL, RADIUS, REVERSE, SHOP, SHOPS, STREETS, TURN, WALKS, WIDE } from './dmv.js';
 import { CURB } from './lot.js';
@@ -183,8 +183,12 @@ function buildPaint(scene, net) {
   for (const x of [TURN.x0, TURN.x1]) strip([x, MAPLE - NARROW + 0.1], [x, curb - 0.1], 0.16, BLUE);
   strip([PULL.x0, 3.7], [PULL.x1, 3.7], 0.18, BLUE);
   for (const x of [PULL.x0, PULL.x1]) strip([x, 3.7], [x, WIDE - 0.1], 0.18, BLUE);
-  outline({ ...BAY, n1: WIDE - 0.08 }, BLUE, 0.18);
   finish(scene);
+  return rebuilt(scene, (group) => {
+    const bay = painter();
+    bay.outline({ ...BAY, n1: WIDE - 0.08 }, BLUE, 0.18);
+    bay.finish(group);
+  });
 }
 
 /** A small house, its front to +z: [walls that take a color, the rest]. */
@@ -294,12 +298,18 @@ export function buildDmv(scene, net) {
   const { update: updateSky } = buildSky(scene);
   const solids = net.solids();
   buildGround(scene);
-  buildPaint(scene, net);
-  buildParked(scene, net.curbside.map((c) => ({ ...c, yaw: c.side > 0 ? Math.PI : 0 })));
+  const fitBay = buildPaint(scene, net);
+  const parked = net.curbside.map((c) => ({ ...c, y: 0, z: -c.n, yaw: c.side > 0 ? Math.PI : 0 }));
+  buildParked(scene, parked.slice(1));
+  // The car in front of the parking space makes room for a pickup
+  const fitNeighbour = rebuilt(scene, (group) => {
+    solids[0].x = net.curbside[0].x;
+    buildParked(group, [{ ...parked[0], x: solids[0].x }]);
+  });
   for (const side of [1, -1]) buildStores(scene, SHOPS.filter((s) => s[3] === side).map(([name, x0, x1, , color]) => ({ name, color, x0, width: x1 - x0 })), side * SHOP.from, side, SHOP.deep);
   buildHouses(scene, net);
   solids.push(...buildTrees(scene, net));
   const showSigns = buildSigns(scene, net, solids);
   freeze(scene);
-  return { solids, beacons: [], update(position, weather) { updateSky(position, weather); showSigns(position.x, -position.z); } };
+  return { solids, beacons: [], fit() { fitBay(); fitNeighbour(); }, update(position, weather) { updateSky(position, weather); showSigns(position.x, -position.z); } };
 }

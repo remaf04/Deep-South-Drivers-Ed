@@ -124,6 +124,10 @@
       <label><input type="radio" name="daytime" value="day"><span>Day</span></label>
       <label><input type="radio" name="daytime" value="night"><span>Night</span></label>
     </fieldset>
+    <section id="your-car" aria-label="Your car">
+      <button type="button" id="open-garage"><svg aria-hidden="true"></svg><span><small>Your car</small><b id="car-name"></b></span><i>Change</i></button>
+      <p>Not affiliated with or endorsed by any vehicle manufacturer</p>
+    </section>
     <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
     <ul id="scenarios"></ul>
     <p id="controls"></p>
@@ -182,6 +186,14 @@
       <button type="button" id="reset-settings">Reset Settings</button>
       <button type="button" id="close-settings">Done</button>
     </footer>
+  </div>
+</main>
+
+<main class="overlay" id="garage" aria-label="Choose your car" hidden>
+  <div>
+    <header><h1>Choose your car</h1><p>For free play. Story Mode is driven in the school's Toyota Camry.</p></header>
+    <div id="garage-list"></div>
+    <footer><button type="button" id="close-garage">Done</button></footer>
   </div>
 </main>
 

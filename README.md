@@ -1,11 +1,12 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 25: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. Story Mode links it all in six graded chapters, saves your progress and ends with a driver's license. Tap a deduction on the scorecard to see the moment from above, read what to do instead and practice just that skill, which never counts. The examiner speaks directions, warnings and coaching tips with the device's own voice, and Settings has the volumes, steering feel and text size. A Day / Night switch puts every road test in the dark, with low and high beams (`H` and `N`), oncoming headlights to dim for and deer whose eyes shine back. The dashboard screen becomes a reverse camera with guide lines in R. See `SPEC.md` for the full plan.
+Milestone 26: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. Story Mode links it all in six graded chapters, saves your progress and ends with a driver's license. Tap a deduction on the scorecard to see the moment from above, read what to do instead and practice just that skill, which never counts. The examiner speaks directions, warnings and coaching tips with the device's own voice, and Settings has the volumes, steering feel and text size. A Day / Night switch puts every road test in the dark, with low and high beams (`H` and `N`), oncoming headlights to dim for and deer whose eyes shine back. The dashboard screen becomes a reverse camera with guide lines in R. Free play lets you choose one of ten everyday American vehicles, each with its own size, seat height, turning circle and brakes, and the traffic is made of the same ten. See `SPEC.md` for the full plan.
 
 ```
 npm install
 npm run dev      # play at the printed URL
 npm test         # drives every scenario on the real physics and checks the grading
+VEHICLE=ford-f150 node --import ./test/as.js --test   # the same, in another vehicle
 npm run build
 ```
 
@@ -20,6 +21,7 @@ It then runs full screen and without a connection. New versions download by them
 
 | Module | Role |
 | --- | --- |
+| `src/garage.js` | The ten vehicles: sizes, handling and body shapes, and who drives what in each state (pure data) |
 | `src/physics.js` | cannon-es car, pedals, steering, turn-signal stalk |
 | `src/network.js` | Route data, hills, lane lookup, traffic-light timing (no rendering) |
 | `src/route.js` | Exam scenarios, trip progress, driving instructions |
@@ -29,7 +31,8 @@ It then runs full screen and without a connection. New versions download by them
 | `src/downtown.js` | Draws downtown and its pedestrians and vans |
 | `src/effects.js` | Draws rain, deer, flaggers and cones |
 | `src/railroad.js` | Draws the railroad crossing, its gates and the train |
-| `src/vehicles.js` | AI car and log truck models and lamps |
+| `src/vehicles.js` | Bodies and lamps of the ten vehicles, the log truck and the traffic on the road |
+| `src/glb.js` | Turns a `.glb` file into a vehicle's body; in the build only when there is one |
 | `src/world.js` | Terrain, pavement, signs, lights, trees, utility poles and buildings |
 | `src/rules.js` | Exam scoring (pure logic) |
 | `src/coach.js` | Practice Mode: coaching tips and their countdown (pure logic) |
@@ -45,7 +48,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/night.js` | How far the beams reach and which cars they would dazzle (no rendering) |
 | `src/nightview.js` | Night's stars, glows, reflective paint and pools of light |
 | `src/voice.js` | What the examiner says and when, and the device's voice that says it |
-| `src/settings.js` | Voice, volumes, steering feel and text size, kept on the device (pure logic) |
+| `src/settings.js` | Voice, volumes, steering feel, text size and the chosen car, kept on the device (pure logic) |
 | `src/story.js` | Story Mode: chapters, saved progress, the single sitting and the license |
 | `src/predrive.js` | The examiner's safety check before the drive |
 | `src/dmv.js` | The DMV road test: its streets, people, cars and maneuvers |
@@ -54,3 +57,12 @@ It then runs full screen and without a connection. New versions download by them
 | `src/install.js`, `src/sw.js` | Install button, offline copy, automatic updates |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |
 | `src/car.js`, `src/audio.js` | Car model and lamps; procedural sound |
+
+## Your own vehicle models
+
+The game draws all ten vehicles itself. To use a finer model for one, put it in `public/models` under the vehicle's name in `src/garage.js`, for example `public/models/ford-f150.glb`, and build again. Nothing else needs changing: the student's car, the traffic and the parked cars all use it, and any vehicle without a file keeps the drawn one.
+
+- The file may be Draco-compressed. It should face +Z with +Y up, as glTF asks. Its size does not matter: it is scaled to the vehicle's real length, so grading stays the same.
+- A material with `paint` or `body` in its name takes the car's color.
+- Parts with `wheel`, `tire` or `rim` in their names, or in a parent's name, turn and steer if there are some at each of the four corners.
+- Use only models you have the right to share, without manufacturer logos or badges. Keep them small: a downtown street shows dozens of cars at once.

@@ -1,6 +1,6 @@
 // The parking lot course: its map, the people and cars in it, and the four guided drills.
 // No rendering, no grading. Positions here are x (metres east) and n (metres north); z = -n.
-import { CAR } from './physics.js';
+import { CAR, longer, PAINTS, trafficKind, VEHICLES, vehicleOf, wider } from './garage.js';
 import { pushCones } from './hazards.js';
 
 export const CURB = 0.15;
@@ -48,8 +48,9 @@ const CORRALS = [['B', 27.5], ['D', 57.5], ['C', -14.5], ['D', -38.5]];
 
 export const LINE = { n: -40, from: -78, bar: -24 };
 export const SLALOM = { n: -40, xs: [-8, 4, 16, 28, 40], end: 50 };
-/** The parallel parking bay, for a driver heading south. The curb is on its west side. */
+/** The parallel parking bay, for a driver heading south, longer for a pickup. The curb is on its west side. */
 export const BAY = { x0: 65.6, x1: 68.2, n0: -32.6, n1: -24 };
+const BAY_END = BAY.n0;
 
 /** Stop bars. dir: the way traffic heads there, [east, north]; at: the bar along it; mid: the middle of the lane. */
 export const BARS = {
@@ -82,13 +83,14 @@ function fillStalls() {
       if (row.id === 'B' && x === LEAVING) continue;
       if (taken > (row.id === 'D' ? 0.7 : 0.42)) continue;
       const north = back < 0.12 ? row.open : -row.open; // a few have backed in
-      cars.push({ x, n: (row.n0 + row.n1) / 2 - row.open * 0.1, north, kind: Math.floor(kind * 3), paint: Math.floor(taken * 97) });
+      cars.push({ x, n: (row.n0 + row.n1) / 2 - row.open * 0.1, north, kind: VEHICLES[Math.floor(kind * VEHICLES.length)].slug, color: PAINTS[Math.floor(taken * 97) % PAINTS.length] });
     }
   }
   return cars;
 }
 
-const PARKED = [[4.6, 1.82], [4.7, 1.92], [5.4, 1.95]]; // sizes at most; the drawing uses the real kinds
+/** What a parked car takes up: { x, z, hx, hz } for one that points east. */
+export const parkedSolid = ({ x, n, kind }) => { const { length, width } = vehicleOf(kind); return { x, z: -n, hx: length / 2, hz: width / 2, height: 1.4, what: 'a parked car' }; };
 
 export class LotNetwork {
   constructor() {
@@ -100,6 +102,13 @@ export class LotNetwork {
     for (const x of [-60, -31, -2, 29, 56]) poles.push([x, -1]);
     for (const x of [-60, -31, -2, 29, 56]) poles.push([x, -25.7]);
     this.poles = poles.map(([x, n]) => ({ x, n }));
+    this.fit();
+  }
+
+  /** Make the parking space the right length for the student's vehicle. */
+  fit() {
+    BAY.n0 = BAY_END - longer();
+    STEPS.find((s) => s.id === 'bay').target = [(BAY.x0 + BAY.x1) / 2, (BAY.n0 + BAY.n1) / 2];
   }
 
   /** Is this spot on a curb, an island or off the lot? */
@@ -112,7 +121,7 @@ export class LotNetwork {
   /** What a car can hit; signs add their own posts. */
   solids() {
     return [
-      ...this.parked.map((c) => { const [l, w] = PARKED[c.kind]; return { x: c.x, z: -c.n, hx: w / 2, hz: l / 2, height: 1.4, what: 'a parked car' }; }),
+      ...this.parked.map((c) => { const s = parkedSolid(c); return { ...s, hx: s.hz, hz: s.hx }; }),
       ...this.corrals.map((c) => ({ x: c.x, z: -c.n, hx: 1.2, hz: 2.5, height: 1, what: 'a cart corral' })),
       ...this.poles.map((p) => ({ x: p.x, z: -p.n, hx: 0.3, hz: 0.3, what: 'a light pole' })),
       { x: -4, z: -46, hx: 66, hz: 10, height: 7, what: 'a building' },
@@ -127,7 +136,7 @@ export const lotScenario = () => ({
 
 // ---------------------------------------------------------------- moving cars
 
-export const KINDS = { sedan: { kind: 'sedan', length: 4.5, width: 1.82 }, suv: { kind: 'suv', length: 4.7, width: 1.92 } };
+export const KINDS = { sedan: trafficKind(vehicleOf('toyota-corolla')), suv: trafficKind(vehicleOf('honda-cr-v')) };
 const AXLE = 1.38; // rear axle to the middle of a car
 const ARC = 5; // m, turning radius
 const QUARTER = (ARC * Math.PI) / 2;
@@ -155,15 +164,15 @@ function leavingPose(d) {
   }
   return { x: axle[0] + h[0] * AXLE, n: axle[1] + h[1] * AXLE, h };
 }
-const EXIT_BAR = OUT + 67 - CAR.front - AXLE - (LEAVING - ARC);
+const EXIT_BAR = OUT + 67 - KINDS.sedan.length / 2 - AXLE - (LEAVING - ARC);
 
 export class LotTraffic {
   constructor() { this.cars = []; this.occupiedBays = []; }
 
   populate() {
     this.cars = [];
-    this.leaving = this.add(1, KINDS.sedan, '#27476e', { d: 0, phase: 'parked', wait: 0 });
-    this.passer = this.add(2, KINDS.suv, '#b8bcc0', { d: 40, wait: 0 });
+    this.leaving = this.add(1, KINDS.sedan, '#1f3c6b', { d: 0, phase: 'parked', wait: 0 });
+    this.passer = this.add(2, KINDS.suv, '#b9bdc1', { d: 40, wait: 0 });
   }
 
   add(id, kind, paint, extra) {
@@ -396,14 +405,15 @@ export class Drills {
   }
 
   /** Corners of the car, as [x, n]. */
-  body(front = CAR.front, side = 0.9) {
+  body(front = CAR.front, side = CAR.half) {
     const { x, n, dx, dn } = this.pos;
     return [[front, side], [front, -side], [-front, side], [-front, -side]].map(([f, r]) => [x + dx * f + dn * r, n + dn * f - dx * r]);
   }
 
-  /** In a stall, between its lines. Bumpers may hang over the ends a little. */
+  /** In a stall, between its lines. Bumpers may hang over the ends a little, a long pickup's a little more. */
   parked(stall) {
-    this.inside = Math.abs(this.pos.dn) > 0.98 && this.body().every(([x, n]) => has({ x0: stall.x0 + 0.02, x1: stall.x1 - 0.02, n0: stall.n0 - 0.25, n1: stall.n1 + 0.25 }, x, n));
+    const over = 0.25 + longer() / 4;
+    this.inside = Math.abs(this.pos.dn) > 0.98 && this.body().every(([x, n]) => has({ x0: stall.x0 + 0.02, x1: stall.x1 - 0.02, n0: stall.n0 - over, n1: stall.n1 + over }, x, n));
     return this.inside && this.still > HOLD;
   }
 
@@ -422,7 +432,7 @@ export class Drills {
   }
 
   bay() {
-    const wide = { x0: BAY.x0 - 0.25, x1: BAY.x1 + 0.05, n0: BAY.n0, n1: BAY.n1 };
+    const wide = { x0: BAY.x0 - 0.25, x1: BAY.x1 + 0.05 + wider(), n0: BAY.n0, n1: BAY.n1 };
     const body = this.body();
     this.inside = Math.abs(this.pos.dn) > 0.985 && body.every(([x, n]) => has(wide, x, n));
     if (body.some(([x, n]) => has(wide, x, n))) this.engaged = true;
@@ -496,6 +506,15 @@ const STROLLERS = [[-60, 4, 31.5], [-20, 50, 32.6], [58, 0, 31.9], [-5, -64, 32.
 const NEAR = [15, 21]; // m away when a walker steps out: always room to stop
 const YIELD_WARN = 9; // m ahead, plus more at speed
 const CALM = 1.5; // s after a hazard in which hard braking is still fair
+
+/** Would another step or so take this person into a car? A cart needs more room. */
+function inside(ped, c, dx, dz, length, width) {
+  const reach = ped.cart ? 1.6 : 0.8;
+  const rx = ped.x + ped.ux * reach - c.x;
+  const rz = ped.z + ped.uz * reach - c.z;
+  return Math.abs(rx * dx + rz * dz) < length / 2 + 0.4 && Math.abs(rz * dx - rx * dz) < width / 2 + 0.4;
+}
+const HELD = 1.5; // s: whoever the student's car stands in front of lets it go first after that
 
 export class LotHazards {
   constructor(net, traffic, rng = Math.random, drills = new Drills()) {
@@ -611,7 +630,8 @@ export class LotHazards {
       if (!this.setsOff(ped, player)) return;
       ped.state = 'walk';
     }
-    if (this.blocked(ped, player)) return;
+    ped.held = this.standing(ped, player) ? (ped.held ?? 0) + dt : 0;
+    if (ped.held || this.blocked(ped)) return;
     ped.v = ped.pace;
     ped.x += ped.ux * ped.pace * dt;
     ped.z += ped.uz * ped.pace * dt;
@@ -631,18 +651,12 @@ export class LotHazards {
     return far < (ped.far ?? NEAR[1]) && far > Math.max(NEAR[0], 5 + speed * 2.2);
   }
 
-  /** Stop rather than walk into the side of a car; a cart needs more room. */
-  blocked(ped, player) {
-    const reach = ped.cart ? 1.6 : 0.8;
-    const x = ped.x + ped.ux * reach;
-    const z = ped.z + ped.uz * reach;
-    const inside = (c, dx, dz, length, width) => {
-      const rx = x - c.x;
-      const rz = z - c.z;
-      return Math.abs(rx * dx + rz * dz) < length / 2 + 0.4 && Math.abs(rz * dx - rx * dz) < width / 2 + 0.4;
-    };
-    if (inside(player, player.dx, player.dz, CAR.front * 2, 1.8)) return true;
-    return this.traffic.cars.some((c) => inside(c, Math.cos(c.heading), Math.sin(c.heading), c.length, c.width));
+  /** Is the student's own car where they are about to walk? */
+  standing(ped, player) { return inside(ped, player, player.dx, player.dz, CAR.length, CAR.width); }
+
+  /** Stop rather than walk into the side of a car. */
+  blocked(ped) {
+    return this.traffic.cars.some((c) => inside(ped, c, Math.cos(c.heading), Math.sin(c.heading), c.length, c.width));
   }
 
   /** A parked car backs out as the student turns into the aisle. */
@@ -659,7 +673,7 @@ export class LotHazards {
     const way = speed < 0 ? -1 : 1;
     const v = Math.abs(speed);
     const { backing } = this.traffic;
-    const others = this.peds.filter((p) => p.state === 'walk' && !p.stroll && !p.struck).map((p) => ({ p, half: 0.3, side: p.cart ? 1.5 : 1.2 }));
+    const others = this.peds.filter((p) => p.state === 'walk' && !p.stroll && !p.struck && !(p.held > HELD)).map((p) => ({ p, half: 0.3, side: p.cart ? 1.5 : 1.2 }));
     if (backing) others.push({ p: backing, half: 1.9, side: 2.4 });
     const present = new Set();
     for (const { p, half, side } of others) {

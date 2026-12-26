@@ -1,15 +1,13 @@
 // Draws the parking lot course: pavement, paint, parked cars, stores, and the people and cones in it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addMesh, buildSky, canvasTexture, DECAL, freeze, lambert, limitSign, plate, random, signKit, signText, SIGNS, TREES, WHITE, YELLOW } from './world.js';
-import { DowntownEffects, instances } from './downtown.js';
+import { addMesh, buildSky, canvasTexture, DECAL, freeze, lambert, limitSign, plate, random, rebuilt, signKit, signText, SIGNS, TREES, WHITE, YELLOW } from './world.js';
+import { buildParked, DowntownEffects, instances } from './downtown.js';
 import { coneModel } from './effects.js';
-import { box, buildModel, paint } from './vehicles.js';
-import { KINDS } from './traffic.js';
+import { box, paint } from './vehicles.js';
 import { AISLES, BARS, BAY, CROSSING, CURB, FOOT, ISLANDS, LANE, LINE, OUTLINE, ROWS, SLALOM, STALL, STALLS } from './lot.js';
 
 export const BLUE = '#39c6ff';
-const PAINTS = ['#b8bcc0', '#2d3136', '#f2f2ee', '#8c1f24', '#27476e', '#5d6b58', '#c9b48a', '#6f7a83'];
 export const FACES = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
 
 export function speckled(base, spread) {
@@ -87,7 +85,6 @@ function buildPaint(scene) {
   const { strip, outline, arrow, bars, finish } = painter();
   for (const { x0, x1, n0, n1 } of ROWS) for (let x = x0; x <= x1 + 0.01; x += STALL.width) strip([x, n0], [x, n1], 0.1, YELLOW);
   for (const r of Object.values(STALLS)) outline(r, BLUE, 0.2);
-  outline(BAY, BLUE, 0.2);
 
   // Aisles: a dashed middle and arrows on both sides
   for (const n of [AISLES.south, AISLES.north, AISLES.front]) {
@@ -112,10 +109,15 @@ function buildPaint(scene) {
   const weave = (x) => SLALOM.n + 2.3 * Math.sin((Math.PI * (x - SLALOM.xs[0] + 6)) / 12);
   for (let x = SLALOM.xs[0] - 6; x < SLALOM.xs.at(-1) + 6; x += 2) strip([x, weave(x)], [x + 0.9, weave(x + 0.9)], 0.14, BLUE);
   // Drill 4: where to stop beside the front cones before backing up
-  const mark = BAY.n0 - 5.4;
-  strip([BAY.x1 + 0.6, mark], [BAY.x1 + 3.2, mark], 0.25, BLUE);
   arrow(AISLES.east - LANE, -20, 0, -1);
   finish(scene);
+  const fit = rebuilt(scene, (group) => {
+    const bay = painter();
+    bay.outline(BAY, BLUE, 0.2);
+    const mark = BAY.n0 - 5.4;
+    bay.strip([BAY.x1 + 0.6, mark], [BAY.x1 + 3.2, mark], 0.25, BLUE);
+    bay.finish(group);
+  });
 
   // Numbers where each drill starts
   const number = (label, x, n, turn) => {
@@ -133,18 +135,7 @@ function buildPaint(scene) {
   number('2', -17, SLALOM.n + 2.6, -Math.PI / 2);
   number('3', 40, AISLES.south - LANE, -Math.PI / 2);
   number('4', AISLES.east - LANE, -23.5, Math.PI);
-}
-
-/** Parked cars: { x, n, kind, yaw, color }. */
-export function buildParked(scene, parked) {
-  const cars = KINDS.map(() => []);
-  for (const { x, n, kind, yaw, color } of parked) cars[kind].push({ x, y: 0, z: -n, yaw, color });
-  KINDS.forEach((k, i) => {
-    if (!cars[i].length) return;
-    const { shell, fixed, brake, head } = buildModel(k);
-    instances(scene, shell, lambert('#ffffff'), cars[i]);
-    instances(scene, mergeGeometries([fixed, paint(brake, '#5e1014'), paint(head, '#aeb6ba')]), FACES, cars[i].map(({ color, ...p }) => p));
-  });
+  return fit;
 }
 
 /** A shopping cart, pushed along +x. */
@@ -255,13 +246,13 @@ export function buildLot(scene, net) {
   const { update: updateSky } = buildSky(scene);
   const solids = net.solids();
   buildGround(scene);
-  buildPaint(scene);
-  buildParked(scene, net.parked.map((c) => ({ ...c, yaw: (c.north * Math.PI) / 2, color: PAINTS[c.paint % PAINTS.length] })));
+  const fit = buildPaint(scene);
+  buildParked(scene, net.parked.map((c) => ({ ...c, y: 0, z: -c.n, yaw: (c.north * Math.PI) / 2 })));
   solids.push(...buildFurniture(scene, net));
   buildStrip(scene);
   buildSigns(scene, net, solids);
   freeze(scene);
-  return { solids, beacons: [], update: updateSky };
+  return { solids, beacons: [], fit, update: updateSky };
 }
 
 const matrix = new THREE.Matrix4();

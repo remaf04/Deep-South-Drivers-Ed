@@ -29,7 +29,6 @@ const LOOK_MEMORY = 6; // s: how long a look over the shoulder counts; longer th
 const SIGNAL_MEMORY = 2; // s: a blinker that ended just before the line still counts
 const LANE_SETTLE = 0.3; // s in the new lane before it counts as a change
 const TURN_GRACE = 1.5; // s after an intersection to settle into a lane
-const HALF_WIDTH = 0.9; // m from the middle of the car to its wheels
 const EDGE_TOLERANCE = 0.25; // m a wheel may stray past the paint
 const DEPARTURE_TIME = 0.15; // s over the line before it counts
 const DEPARTURE_REPEAT = 4; // s until staying there costs again
@@ -796,7 +795,7 @@ function departureFrom(place, settling) {
   if (place.type === 'node') return place.paved === false && place.curb ? 'Drove over the curb' : place.paved === false ? 'Drove off the pavement' : null;
   if (!place.roadway || settling) return null;
   const { left, right, line } = place.roadway;
-  const reach = HALF_WIDTH - EDGE_TOLERANCE;
+  const reach = CAR.half - EDGE_TOLERANCE;
   const off = place.curb ? 'Drove over the curb' : 'Drifted off the paved shoulder';
   if (place.lateral + reach > right) return off;
   if (place.lateral - reach >= left) return null;

@@ -171,7 +171,7 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
     const dx = line[j].x + (line[j].dz ?? 0) * s - x, dz = line[j].z - (line[j].dx ?? 0) * s - z;
     const alpha = Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz);
     const angle = Math.atan2(2 * CAR.wheelbase * Math.sin(alpha), Math.hypot(dx, dz));
-    const lock = Math.min(0.52, Math.atan(CAR.wheelbase * 5.5 / Math.max(car.speed ** 2, 1)));
+    const lock = Math.min(CAR.lock, Math.atan(CAR.wheelbase * CAR.lateral / Math.max(car.speed ** 2, 1)));
     const err = want - car.mph;
     car.step({ gas: err > 0 ? clamp(err / 3, 0, 1) : 0, brake: (want === 0 ? 0.6 : err < -0.5 ? clamp(-err / 5, 0, 1) : 0) ** (1 / BRAKE_CURVE), pedal: true, steer: clamp(angle / lock, -1, 1) });
     traffic.update(STEP, { x, z, dx: f.x, dz: f.z, speed: car.speed, place });
@@ -199,7 +199,7 @@ for (const scenario of scenarios) {
     const r = drive(scenario);
     ctx.diagnostic(`${scenario.id} ${(r.t / 60).toFixed(1)} min, top ${r.top.toFixed(0)} mph, off line by ${r.worst.toFixed(2)} m, ${JSON.stringify(r.tally)}`);
     assert.deepEqual(r.exam.log.map((e) => e.message), []);
-    assert.ok(r.worst < 1.3, `strayed ${r.worst.toFixed(2)} m from the line`);
+    assert.ok(r.worst < 1.3 * Math.max(1, CAR.wheelbase / 3), `strayed ${r.worst.toFixed(2)} m from the line`);
   });
 }
 

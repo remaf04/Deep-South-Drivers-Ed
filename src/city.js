@@ -1,7 +1,7 @@
 // Downtown: a flat 4 by 4 grid of streets, and everything in it that tests a driver:
 // people on crosswalks, delivery vans, a school zone and the parking space. No rendering, no grading.
 import { RoadNetwork, LANE } from './network.js';
-import { CAR } from './physics.js';
+import { CAR, longer, vehicleOf, wider } from './garage.js';
 import { inTheWay } from './traffic.js';
 
 export const LEVEL = 2; // m, height of the streets
@@ -23,8 +23,9 @@ const OTHERS = ['D2-C2', 'C2-B2', 'B2-A2', 'A3-B3', 'B3-B4', 'C4-C3', 'C3-C2', '
 
 const VANS = [{ road: 'B1-B2', s: 64 }, { road: 'B3-C3', s: 66 }];
 export const VAN = { length: 6, width: 2.05 };
-/** The marked space, in metres along Main St. Parked cars stand just outside each end. */
-const BAY = { road: 'A1-B1', from: 56, to: 63.6 };
+/** The marked space, in metres along Main St, longer for a pickup. Parked cars stand just outside each end. */
+const BAY = { road: 'A1-B1', from: 55.6, to: 63.6 };
+const NEIGHBOUR = vehicleOf('toyota-corolla');
 
 function buildMap() {
   const nodes = {};
@@ -71,10 +72,15 @@ function buildMap() {
 export class CityNetwork extends RoadNetwork {
   constructor() {
     super(buildMap());
-    this.bay = {
-      ...BAY, road: this.road[BAY.road], left: LANE - 0.05, right: PAVED,
-      cars: [BAY.from - 0.35 - CAR.front, BAY.to + 0.35 + CAR.front], lat: LANE + 1.35, // the parked neighbours
-    };
+    this.bay = { ...BAY, road: this.road[BAY.road], left: LANE - 0.05, right: PAVED, lat: LANE + 1.35, neighbour: NEIGHBOUR };
+    this.fit();
+  }
+
+  /** Make the parking space the right length for the student's vehicle. */
+  fit() {
+    const { bay } = this;
+    bay.to = BAY.to + longer();
+    bay.cars = [bay.from - 0.35 - NEIGHBOUR.front, bay.to + 0.35 + NEIGHBOUR.front]; // the parked neighbours
   }
 
   gradeRoads() { for (const road of this.roads) for (const p of road.points) p.h = LEVEL; }
@@ -274,7 +280,7 @@ export class CityHazards {
       const rz = z - c.z;
       return Math.abs(rx * dx + rz * dz) < length / 2 + 0.4 && Math.abs(rz * dx - rx * dz) < width / 2 + 0.4;
     };
-    if (inside(player, player.dx, player.dz, CAR.front * 2, 1.8)) return true;
+    if (inside(player, player.dx, player.dz, CAR.length, CAR.width)) return true;
     return this.traffic.cars.some((c) => Math.abs(c.x - x) < 6 && Math.abs(c.z - z) < 6 && inside(c, Math.cos(c.heading), Math.sin(c.heading), c.length, c.width));
   }
 
@@ -290,7 +296,7 @@ export class CityHazards {
         const along = (x - node.x) * a.x + (z - node.z) * a.z;
         const lat = (x - node.x) * l.x + (z - node.z) * l.z;
         const facing = dx * a.x + dz * a.z;
-        const reach = Math.abs(facing) * CAR.front + Math.sqrt(Math.max(0, 1 - facing * facing)) * 0.9;
+        const reach = Math.abs(facing) * CAR.front + Math.sqrt(Math.max(0, 1 - facing * facing)) * CAR.half;
         const touching = Math.abs(along - BAND) < BAND_HALF + reach && Math.abs(lat) < PAVED + 0.5;
         const conflict = this.peds.some((p) => p.node === node && p.arm === arm && inTheWay(p, x, z));
         const gap = (BAND - along) * Math.sign(facing) - reach - BAND_HALF;
@@ -331,9 +337,10 @@ export class CityHazards {
     const s = (x - o.x) * o.dx + (z - o.z) * o.dz;
     if (s < bay.from - 25 || s > bay.to + 22) return;
     const at = (f, r) => ({ s: s + (dx * f - dz * r) * o.dx + (dz * f + dx * r) * o.dz, lat: (x - o.x + dx * f - dz * r) * -o.dz + (z - o.z + dz * f + dx * r) * o.dx });
-    const body = [[CAR.front, 0.9], [CAR.front, -0.9], [-CAR.front, 0.9], [-CAR.front, -0.9]].map(([f, r]) => at(f, r));
-    const wheels = [[1.38, 0.86], [1.38, -0.86], [-1.38, 0.86], [-1.38, -0.86]].map(([f, r]) => at(f, r));
-    const within = (c, m) => c.s > bay.from + m && c.s < bay.to - m && c.lat > bay.left + m && c.lat < bay.right - m;
+    const body = [[CAR.front, CAR.half], [CAR.front, -CAR.half], [-CAR.front, CAR.half], [-CAR.front, -CAR.half]].map(([f, r]) => at(f, r));
+    const [axle, tire] = [CAR.axle, CAR.track / 2 + 0.08];
+    const wheels = [[axle, tire], [axle, -tire], [-axle, tire], [-axle, -tire]].map(([f, r]) => at(f, r));
+    const within = (c, m) => c.s > bay.from + m && c.s < bay.to - m && c.lat > bay.left + m - wider() && c.lat < bay.right - m;
     const p = this.park;
     p.inside = body.every((c) => within(c, -0.05));
     if (body.some((c) => within(c, 0.35))) p.engaged = true;

@@ -2,7 +2,7 @@
 // stops, obey the lights and make room for merging. Pure logic, no rendering.
 import { BAY, LANE, stateAt, stateWeights } from './network.js';
 import { turnDirection } from './rules.js';
-import { CAR } from './physics.js';
+import { CAR, PAINTS, pickVehicle, trafficKind } from './garage.js';
 
 /** How many cars live around the player in each state. */
 const DENSITY = { MS: 8, AL: 10, TN: 20, GA: 26 };
@@ -33,15 +33,9 @@ function precedes(a, b) {
   return a.arrived < b.arrived;
 }
 
-export const KINDS = [
-  { kind: 'sedan', length: 4.5, width: 1.8 },
-  { kind: 'suv', length: 4.8, width: 1.9 },
-  { kind: 'pickup', length: 5.5, width: 1.95 },
-];
 /** A short log truck: slow to pull away and long to get past. */
 export const TRUCK = { kind: 'truck', length: 12, width: 2.45, accel: 0.75 };
 const TRUCK_SHARE = 0.25; // of oncoming spawns on the 55 mph two-lanes
-const PAINTS = ['#b8bcc0', '#2d3136', '#f2f2ee', '#8c1f24', '#27476e', '#5d6b58', '#c9b48a', '#6f7a83'];
 
 /** Is a walker in, or about to reach, the line of a car at (x, z)? */
 export function inTheWay(ped, x, z) {
@@ -229,7 +223,8 @@ export class Traffic {
 
   add(path, d, speed = null, truck = null) {
     const { rng } = this;
-    const type = truck ?? KINDS[Math.floor(rng() * KINDS.length)];
+    const at = this.pose(path, d);
+    const type = truck ?? trafficKind(pickVehicle(this.net.bay ? 'GA' : stateAt(at.x, at.z), rng()));
     const factor = 0.9 + rng() * 0.12;
     const car = {
       id: this.nextId++, ...type, paint: PAINTS[Math.floor(rng() * PAINTS.length)],
@@ -531,9 +526,9 @@ export class Traffic {
       // Is this point of the lane within the player's footprint, padded by our half-width?
       const fore = rx * player.dx + rz * player.dz;
       const side = -rx * player.dz + rz * player.dx;
-      if (Math.abs(fore) > CAR.front + 0.9 || Math.abs(side) > 0.9 + car.width / 2 + 0.25) continue;
+      if (Math.abs(fore) > CAR.front + 0.9 || Math.abs(side) > CAR.half + car.width / 2 + 0.25) continue;
       const cos = player.dx * at.dx + player.dz * at.dz;
-      const extent = Math.abs(cos) * CAR.front + Math.sqrt(1 - Math.min(1, cos * cos)) * 0.9;
+      const extent = Math.abs(cos) * CAR.front + Math.sqrt(1 - Math.min(1, cos * cos)) * CAR.half;
       const centre = along + rx * at.dx + rz * at.dz;
       if (centre < 0.5) continue; // beside or behind us
       return { gap: centre - extent - car.length / 2, v: Math.max(0, player.speed * cos) };

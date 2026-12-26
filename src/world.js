@@ -90,6 +90,19 @@ export function addMesh(scene, g, material) {
   return mesh;
 }
 
+/** Something that is built again whenever the student's vehicle changes. build(group) fills it. Returns the function that does so. */
+export function rebuilt(scene, build) {
+  let group = null;
+  const fit = () => {
+    group?.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    group?.removeFromParent();
+    scene.add(group = new THREE.Group());
+    build(group);
+  };
+  fit();
+  return fit;
+}
+
 /** Every direction of travel that ends at an intersection. */
 export function approaches(net) {
   return net.roads.flatMap((road) => [1, -1].flatMap((dir) => {

@@ -2,17 +2,17 @@
 import * as THREE from 'three';
 import { isNight } from './nightview.js';
 import { CAR } from './physics.js';
-import { EYE } from './cabin.js';
+import { EYE, wide } from './cabin.js';
 
 const DEG = Math.PI / 180;
 const FAR = 500; // m
 
-// eye: where the picture is taken, from the chassis origin; at: the glass, from the ground up.
+// eye: where the picture is taken; at: the glass. Both from the ground up in a sedan; fit() moves them with the driver.
 // The pictures are flipped, so what is on the car's left is on the left of each mirror.
 const MIRRORS = {
-  center: { eye: [-0.8, 0.75, 0], at: [0.285, 1.318, 0], size: [0.24, 0.07], pixels: [256, 128], across: 58, out: 0, down: 0 },
-  left: { eye: [0.65, 0.43, -1.02], at: [0.7, 0.98, -1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: -18, down: 4 },
-  right: { eye: [0.65, 0.43, 1.02], at: [0.7, 0.98, 1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: 18, down: 4 },
+  center: { eye: [-0.8, 1.3, 0], at: [0.285, 1.318, 0], size: [0.24, 0.07], pixels: [256, 128], across: 58, out: 0, down: 0 },
+  left: { eye: [0.65, 0.98, -1.02], at: [0.7, 0.98, -1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: -18, down: 4 },
+  right: { eye: [0.65, 0.98, 1.02], at: [0.7, 0.98, 1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: 18, down: 4 },
 };
 export const CENTER_SHAPE = MIRRORS.center.size[0] / MIRRORS.center.size[1];
 
@@ -67,12 +67,6 @@ export class Mirrors {
       const camera = new THREE.PerspectiveCamera(tall, w / h, 0.5, FAR);
       const frame = name === 'center' ? rearWindow() : flank(Math.sign(-spec.at[2]));
       const mount = new THREE.Group();
-      mount.position.set(...spec.at);
-      // The glass faces halfway between the driver and what it shows.
-      const back = new THREE.Vector3(-Math.cos(spec.out * DEG), 0, Math.sin(spec.out * DEG));
-      const driver = new THREE.Vector3(EYE.x, EYE.y + CAR.rideHeight, EYE.z).sub(mount.position).normalize();
-      const normal = back.clone().add(driver).setY(0).normalize();
-      mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(normal, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
       const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: target.texture, fog: false }));
       glass.scale.x = -1;
       const over = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: frame, transparent: true, fog: false }));
@@ -81,16 +75,33 @@ export class Mirrors {
       const shell = new THREE.Mesh(new THREE.BoxGeometry(w + 0.018, h + 0.016, depth).translate(0, 0, -depth / 2 - 0.001), plastic);
       mount.add(shell, glass, over);
       this.root.add(mount);
-      return [name, { target, camera, frame, mount, eye: new THREE.Vector3(...spec.eye), aim: back.setY(-Math.tan(spec.down * DEG)) }];
+      return [name, { spec, target, camera, frame, mount, eye: new THREE.Vector3(), aim: new THREE.Vector3() }];
     }));
     // The stalk that holds the center mirror to the windshield header
-    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.06, 10), plastic);
-    stalk.position.set(0.305, 1.365, 0);
-    this.root.add(stalk);
+    this.stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.06, 10), plastic);
+    this.root.add(this.stalk);
     this.point = new THREE.Vector3();
     this.rest = false; // draw them a third as often
     this.waited = 0;
     this.backing = false;
+    this.fit();
+  }
+
+  /** Moves the mirrors to where the vehicle has them. */
+  fit() {
+    const { ahead, lift, rideHeight } = CAR;
+    for (const { spec, mount, eye, aim } of Object.values(this.all)) {
+      const place = (v, [x, y, z]) => v.set(x + ahead, y + lift, z * wide());
+      place(mount.position, spec.at);
+      place(eye, spec.eye).y -= rideHeight;
+      // The glass faces halfway between the driver and what it shows.
+      aim.set(-Math.cos(spec.out * DEG), 0, Math.sin(spec.out * DEG));
+      const driver = new THREE.Vector3(EYE.x, EYE.y + rideHeight, EYE.z).sub(mount.position).normalize();
+      const normal = driver.add(aim).setY(0).normalize();
+      mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(normal, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+      aim.y = -Math.tan(spec.down * DEG);
+    }
+    this.stalk.position.set(0.305 + ahead, 1.365 + lift, 0);
   }
 
   /** Is this mirror's glass on the screen? */

@@ -9,10 +9,10 @@ const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader());
 const PAINTED = /paint|body/i; // materials that take the car's color
 const WHEEL = /wheel|tire|tyre|rim/i;
 
-/** The scene's lights suit plain materials, and there is nothing around to reflect in better ones. */
+/** Its own colors and pictures, in a material that the sky shows in as it does in our cars. */
 function plain(m) {
   const { color, map, vertexColors, transparent, opacity, alphaTest, side, emissive, emissiveMap, metalness = 0, name } = m;
-  const material = new THREE.MeshLambertMaterial({ map, vertexColors, transparent, opacity, alphaTest, side, emissiveMap, name });
+  const material = new THREE.MeshStandardMaterial({ roughness: Math.max(0.15, m.roughness ?? 0.6), metalness: map ? 0 : Math.min(0.6, metalness), map, vertexColors, transparent, opacity, alphaTest, side, emissiveMap, name });
   if (color) material.color.copy(color);
   if (emissive) material.emissive.copy(emissive);
   if (metalness > 0.5 && !map && Math.max(material.color.r, material.color.g, material.color.b) < 0.05) material.color.set('#8d9499');

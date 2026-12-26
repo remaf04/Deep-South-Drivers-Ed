@@ -1,7 +1,10 @@
 // Draws the parking lot course: pavement, paint, parked cars, stores, and the people and cones in it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addMesh, buildSky, canvasTexture, DECAL, freeze, lambert, limitSign, plate, random, rebuilt, signKit, signText, SIGNS, TREES, WHITE, YELLOW } from './world.js';
+import { addMesh, ASPHALT, freeze, limitSign, plate, rebuilt, signKit, signText, SIGNS, WHITE, YELLOW } from './world.js';
+import { buildSky } from './sky.js';
+import { canvasTexture, DECAL, lambert, lawn, random, roadway } from './surfaces.js';
+import { foliage, TREES } from './trees.js';
 import { buildParked, DowntownEffects, instances } from './downtown.js';
 import { coneModel } from './effects.js';
 import { box, paint } from './vehicles.js';
@@ -10,32 +13,14 @@ import { AISLES, BARS, BAY, CROSSING, CURB, FOOT, ISLANDS, LANE, LINE, OUTLINE, 
 export const BLUE = '#39c6ff';
 export const FACES = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
 
-export function speckled(base, spread) {
-  const map = canvasTexture(512, 512, (ctx, w, h) => {
-    const rnd = random(8);
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9000; i++) {
-      ctx.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${rnd() * spread})`;
-      ctx.fillRect(rnd() * w, rnd() * h, 2, 2);
-    }
-  });
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  return map;
-}
-
 function buildGround(scene) {
-  const map = speckled('#5a5b5e', 0.16);
-  map.repeat.set(230 / 12, 120 / 12);
-  const asphalt = addMesh(scene, new THREE.PlaneGeometry(230, 120).rotateX(-Math.PI / 2), lambert('#ffffff', { map }));
+  const asphalt = addMesh(scene, new THREE.PlaneGeometry(230, 120).rotateX(-Math.PI / 2), roadway({ color: ASPHALT }));
   asphalt.position.set(0, 0, -5);
 
   // Grass all round, with the lot cut out of it; its edge is the curb.
   const outer = new THREE.Shape([[-700, -700], [700, -700], [700, 700], [-700, 700]].map(([x, n]) => new THREE.Vector2(x, n)));
   outer.holes.push(new THREE.Path(OUTLINE.map(([x, n]) => new THREE.Vector2(x, n))));
-  const grass = speckled('#6f9c4d', 0.09);
-  grass.repeat.set(1 / 9, 1 / 9);
-  addMesh(scene, new THREE.ExtrudeGeometry(outer, { depth: CURB, bevelEnabled: false }).rotateX(-Math.PI / 2), lambert('#ffffff', { map: grass }));
+  addMesh(scene, new THREE.ExtrudeGeometry(outer, { depth: CURB, bevelEnabled: false }).rotateX(-Math.PI / 2), lawn('#7f9a55'));
 
   const slab = (x0, x1, n0, n1, top, color) => box(x1 - x0, top + 0.1, n1 - n0, (x0 + x1) / 2, (top - 0.1) / 2, -(n0 + n1) / 2, color);
   const parts = [];
@@ -77,7 +62,7 @@ export function painter() {
       else strip([mid - half, dn * edge], [mid + half, dn * edge], 0.4);
     }
   };
-  const finish = (scene) => addMesh(scene, mergeGeometries(parts), lambert('#ffffff', { vertexColors: true, ...DECAL }));
+  const finish = (scene) => addMesh(scene, mergeGeometries(parts), roadway({ vertexColors: true, ...DECAL }));
   return { strip, outline, arrow, bars, finish };
 }
 
@@ -168,7 +153,7 @@ function buildFurniture(scene, net) {
     const [x, n] = [Math.cos(a) * 125 * r, 5 + Math.sin(a) * 88 * r];
     if (Math.abs(n - AISLES.front) > 8 && !(Math.abs(x - AISLES.east) < 8 && n > 0)) tall.push({ x, y: CURB - 0.1, z: -n, scale: 0.8 + rnd() * 0.5, yaw: rnd() * 6 });
   }
-  const leaves = lambert('#ffffff', { vertexColors: true, flatShading: true });
+  const leaves = foliage();
   instances(scene, TREES.myrtle(), leaves, low);
   instances(scene, TREES.oak(), leaves, tall.filter((_, i) => i % 2));
   instances(scene, TREES.pine(), leaves, tall.filter((_, i) => !(i % 2)));

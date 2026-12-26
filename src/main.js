@@ -11,7 +11,8 @@ import { buildLot, LotEffects } from './lotview.js';
 import { checkScenario, DmvHazards, DmvNetwork, DmvTraffic, dmvScenario } from './dmv.js';
 import { buildDmv } from './dmvview.js';
 import { buildScenarios, cityScenario, Trip } from './route.js';
-import { buildWorld, VIEW_DISTANCE } from './world.js';
+import { buildWorld } from './world.js';
+import { readySky, setUpSky, VIEW_DISTANCE } from './sky.js';
 import { Exam, violations } from './rules.js';
 import { CHAPTERS, Story } from './story.js';
 import { Recorder } from './replay.js';
@@ -38,6 +39,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view
 const phone = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); // phones: fewer pixels, steadier frame rate
 renderer.shadowMap.enabled = true;
+setUpSky(renderer);
 
 /** The places to drive: the four-state route, downtown, the parking lot and the DMV's streets, each with its own scene. */
 function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic) {
@@ -156,6 +158,7 @@ function toggleBeams() {
 /** Day or night, for whatever is on the screen. */
 function turnDark(on) {
   setNight(on);
+  readySky();
   renderer.shadowMap.autoUpdate = !on; // moonlight throws no shadows worth drawing
   renderer.shadowMap.needsUpdate = true;
 }
@@ -825,12 +828,12 @@ function frame(now) {
   trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isNight());
   updateCamera(dt);
   world.update(model.root.position, weather);
-  effects.update(alpha, moved, velocity.copy(car.body.velocity));
+  effects.update(alpha, moved, velocity.copy(car.body.velocity), model.root);
   drawGlows();
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z), isNight());
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
-  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wiping: model.wiping, highBeams, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
+  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wiping: model.wiping, wipersNote: model.wiping && !(cockpit && car.reversing), highBeams, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
 
   if (running && crash === null) narrator.update(dt, { instruction: trip.instruction, place: trip.leg ?? hazards.drills?.index, course: !!trip.scenario.level, mph: car.mph, advice, tip: advice?.kind === 'stop' || advice?.urgent ? null : exam.coach.tip, check: checking() });
 

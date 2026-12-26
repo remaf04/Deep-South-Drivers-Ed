@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  addMesh, approaches, buildSky, canvasTexture, DECAL, freeze, lambert, limitSign, plaque, plate, polygon, random, rebuilt,
-  ROAD_CLOSED, signKit, signText, TREES, WHITE, words, YELLOW, yawTowards,
+  addMesh, approaches, ASPHALT, freeze, limitSign, plaque, plate, polygon, rebuilt, ROAD_CLOSED, signKit, signText, WHITE, words, YELLOW, yawTowards,
 } from './world.js';
+import { buildSky } from './sky.js';
+import { canvasTexture, DECAL, lambert, paintwork, random, roadway, shade, shadePlane, trimwork, walls } from './surfaces.js';
+import { foliage, TREES } from './trees.js';
 import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
 import { bodyOf, box, buildModel, paint } from './vehicles.js';
@@ -39,34 +41,23 @@ export function buildParked(scene, parked) {
   for (const vehicle of VEHICLES) {
     const poses = parked.filter((c) => c.kind === vehicle.slug);
     if (!poses.length) continue;
+    instances(scene, shadePlane(vehicle.length, vehicle.width), shade(), poses.map(({ color, ...p }) => p)).castShadow = false;
     const body = bodyOf(vehicle.slug);
     if (body) {
       for (const { geometry, material, tinted } of body.whole) instances(scene, geometry, material, tinted ? poses : poses.map(({ color, ...p }) => p));
       continue;
     }
     const { shell, fixed, brake, head } = buildModel(vehicle);
-    instances(scene, shell, lambert('#ffffff'), poses);
-    instances(scene, mergeGeometries([fixed, paint(brake, '#5e1014'), paint(head, '#aeb6ba')]), lambert('#ffffff', { vertexColors: true }), poses.map(({ color, ...p }) => p));
+    instances(scene, shell, paintwork('#ffffff'), poses);
+    instances(scene, mergeGeometries([fixed, paint(brake, '#5e1014'), paint(head, '#aeb6ba')]), trimwork(), poses.map(({ color, ...p }) => p));
   }
 }
 
 // ---------------------------------------------------------------- streets
 
 function buildStreets(scene, net) {
-  const map = canvasTexture(512, 512, (ctx, w, h) => {
-    const rnd = random(5);
-    ctx.fillStyle = '#515256';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9000; i++) {
-      const g = 60 + rnd() * 50;
-      ctx.fillStyle = `rgba(${g},${g},${g + 3},0.45)`;
-      ctx.fillRect(rnd() * w, rnd() * h, 2, 2);
-    }
-  });
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
   const [w, d] = [xs.at(-1) - xs[0] + EDGE * 2, zs.at(-1) - zs[0] + EDGE * 2];
-  map.repeat.set(w / 12, d / 12);
-  const ground = addMesh(scene, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), lambert('#ffffff', { map }));
+  const ground = addMesh(scene, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), roadway({ color: ASPHALT }));
   ground.position.set((xs[0] + xs.at(-1)) / 2, LEVEL, (zs[0] + zs.at(-1)) / 2);
   const plain = addMesh(scene, new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), lambert('#8b8f86'));
   plain.position.set(ground.position.x, LEVEL - 0.3, ground.position.z);
@@ -160,19 +151,26 @@ function buildBuildings(scene, solids) {
   const rnd = random(77);
   // One tile is a 4 m bay of one floor. Two window styles; vertex colours give the brick.
   const windows = [0, 1].map((style) => {
-    const t = canvasTexture(128, 112, (ctx, w, h) => {
+    const t = canvasTexture(512, 448, (ctx, W, H) => {
+      const [w, h] = [128, 112];
+      ctx.scale(W / w, H / h);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = 'rgba(0,0,0,0.12)';
       ctx.fillRect(0, h - 6, w, 6);
       for (const x of style ? [14, 72] : [30]) {
         const ww = style ? 42 : 68;
-        ctx.fillStyle = '#f2ede2';
+        ctx.fillStyle = '#d9d0be';
         ctx.fillRect(x - 4, 18, ww + 8, 72);
+        ctx.fillStyle = '#a89f8e';
+        ctx.fillRect(x - 6, 84, ww + 12, 6);
         ctx.fillStyle = '#3a4c58';
         ctx.fillRect(x, 22, ww, 60);
-        ctx.fillStyle = '#6d8593';
-        ctx.fillRect(x, 22, ww, 16);
+        const sky = ctx.createLinearGradient(0, 22, 0, 60);
+        sky.addColorStop(0, '#8fa9b8');
+        sky.addColorStop(1, '#3a4c58');
+        ctx.fillStyle = sky;
+        ctx.fillRect(x, 22, ww, 38);
         ctx.fillStyle = '#f2ede2';
         ctx.fillRect(x + ww / 2 - 2, 22, 4, 60);
       }
@@ -311,8 +309,8 @@ function buildBuildings(scene, solids) {
     mesh.castShadow = true;
     if (lit) litAtNight(mesh, (day) => lambert('#ffffff', { vertexColors: true, map: day.map, emissive: '#ffffff', emissiveMap: lit(), emissiveIntensity: 0.8 }));
   };
-  put(plainA, lambert('#ffffff', { vertexColors: true, map: windows[0] }), () => upstairs(0));
-  put(plainB, lambert('#ffffff', { vertexColors: true, map: windows[1] }), () => upstairs(1));
+  put(plainA, walls('brick', '#ffffff', { vertexColors: true, map: windows[0] }, '#ffffff'), () => upstairs(0));
+  put(plainB, walls('brick', '#ffffff', { vertexColors: true, map: windows[1] }, '#ffffff'), () => upstairs(1));
   put(shopB, lambert('#ffffff', { vertexColors: true, map: shops }), shopLights);
   put(flat, lambert('#ffffff', { vertexColors: true }));
 }
@@ -351,7 +349,7 @@ function buildCurbside(scene, net, solids) {
       return { ...pose, y: LEVEL, kind: neighbour.slug, color: ['#971d22', '#1f3c6b'][i] };
     }));
   });
-  instances(scene, TREES.myrtle(), lambert('#ffffff', { vertexColors: true, flatShading: true }), trees);
+  instances(scene, TREES.myrtle(), foliage(), trees);
   for (const t of trees) solids.push({ x: t.x, z: t.z, hx: 0.16, hz: 0.16, what: 'a tree' });
   const lamp = mergeGeometries([
     paint(new THREE.CylinderGeometry(0.07, 0.11, 4.4, 8).translate(0, 2.2, 0), '#23302b'),

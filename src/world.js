@@ -6,49 +6,29 @@ import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
 import { LANE, BAY, VERGE, STATES, STATE_NAMES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
 import { buildTrack } from './railroad.js';
-import { buildStars, isNight, litAtNight, MOON, night, PAINT, reflective, whenNight } from './nightview.js';
+import { litAtNight, reflective, whenNight } from './nightview.js';
+import { buildRails, buildRoadside } from './roadside.js';
+import { buildSky } from './sky.js';
+import { paint } from './vehicles.js';
+import { canvasTexture, DECAL, ground, lambert, lawn, random, roadway, walls } from './surfaces.js';
+import { FAR_TREES, foliage, TREES } from './trees.js';
 
 export const YELLOW = '#f0b323';
 export const WHITE = '#eeeeea';
-const HAZE = '#cfe0e6';
-export const VIEW_DISTANCE = 950;
 const DETAIL_DISTANCE = 400; // m: trees, poles, signs and buildings farther away are not drawn
-const CHUNK = 160; // m, squares of forest that are drawn or skipped together
+const CHUNK = 110; // m, squares of forest that are drawn or skipped together
+const CLOSE = 35; // m from such a square within which its trees show all their leaves
 
 /** Per-state ground colours: base, alternate, bare soil, road edge. */
 const GROUND = {
-  MS: { base: '#8a9a4e', alt: '#c2ab6b', soil: '#a88f62', edge: '#a89470' },
-  AL: { base: '#7c8f42', alt: '#9a8a45', soil: '#b9502a', edge: '#b4562f' },
-  TN: { base: '#4c8436', alt: '#6f9f45', soil: '#7a7258', edge: '#8d897d' },
-  GA: { base: '#6da04c', alt: '#86b05a', soil: '#b06a45', edge: '#c9c5b9' },
+  MS: { base: '#93975a', alt: '#c0a869', soil: '#a68c66', edge: '#a89a84' },
+  AL: { base: '#87904e', alt: '#a69352', soil: '#a9583a', edge: '#a56a50' },
+  TN: { base: '#5d8542', alt: '#83994f', soil: '#83765c', edge: '#96928a' },
+  GA: { base: '#7a9a52', alt: '#9aa85f', soil: '#b06a48', edge: '#b9b4a8' },
 };
 
 // ---------------------------------------------------------------- helpers
 
-export function canvasTexture(w, h, draw) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  draw(canvas.getContext('2d'), w, h);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 16;
-  return texture;
-}
-
-// Seeded so the scenery is the same on every load.
-export function random(seed) {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
-export const DECAL = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
 const up = new THREE.Vector3(0, 1, 0);
 export const yawTowards = (dx, dz) => Math.atan2(dx, dz); // rotates +z onto (dx, dz)
 
@@ -117,40 +97,29 @@ const fromEnd = (road, dir, distance) => (dir > 0 ? road.length - distance : dis
 const palette = Object.fromEntries(Object.entries(GROUND).map(([state, set]) => [
   state, Object.fromEntries(Object.entries(set).map(([k, v]) => [k, new THREE.Color(v)]))]));
 
-/** Ground colour at a point. out: metres from pavement; slope: rise over run. */
+const dirt = new THREE.Color();
+/** Ground colour at a point, and its bare soil's in dirt. out: metres from pavement; slope: rise over run. Returns how bare it is, 0..1. */
 function groundColor(target, x, z, out, slope) {
   const w = stateWeights(x, z);
   const patch = smoothstep(0.05, 0.45, rolling(x * 1.9 + 50, z * 1.9)); // fields and meadows
   const c = new THREE.Color();
+  let bareness = 0;
   target.setRGB(0, 0, 0);
+  dirt.setRGB(0, 0, 0);
   for (const state of STATES) {
     if (!w[state]) continue;
     const p = palette[state];
     c.copy(p.base).lerp(p.alt, patch * (state === 'MS' ? smoothstep(20, 34, out) : 0.8));
     const bare = state === 'AL'
-      ? Math.max(smoothstep(0.1, 0.24, slope), 0.85 * smoothstep(26, 6, out)) // clay banks and ditches
-      : smoothstep(0.3, 0.5, slope);
-    c.lerp(p.soil, bare);
-    target.r += c.r * w[state];
-    target.g += c.g * w[state];
-    target.b += c.b * w[state];
-  }
-  return target;
-}
-
-function groundTexture() {
-  const texture = canvasTexture(256, 256, (ctx, w, h) => {
-    const rnd = random(3);
-    ctx.fillStyle = '#e6e6e6';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 6000; i++) {
-      const g = 200 + rnd() * 55;
-      ctx.fillStyle = `rgb(${g},${g},${g})`;
-      ctx.fillRect(rnd() * w, rnd() * h, 2, 3);
+      ? Math.max(smoothstep(0.08, 0.24, slope), 0.22 + 0.26 * smoothstep(26, 5, out)) // clay banks and ditches
+      : Math.max(smoothstep(0.25, 0.5, slope), state === 'MS' ? 0.32 : 0.2, 0.5 * smoothstep(5, 1.5, out)); // worn along the shoulder
+    bareness += bare * w[state];
+    for (const k of ['r', 'g', 'b']) {
+      target[k] += c[k] * w[state];
+      dirt[k] += p.soil[k] * w[state];
     }
-  });
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  return texture;
+  }
+  return bareness;
 }
 
 function buildTerrain(scene, net, material) {
@@ -163,7 +132,7 @@ function buildTerrain(scene, net, material) {
       const i1 = Math.min(nx - 1, ci + CHUNK);
       const j1 = Math.min(nz - 1, cj + CHUNK);
       const cols = i1 - ci + 1;
-      const position = [], normals = [], colors = [], uv = [], index = [];
+      const position = [], normals = [], colors = [], soil = [], index = [];
       for (let j = cj; j <= j1; j++) {
         for (let i = ci; i <= i1; i++) {
           const n = j * nx + i;
@@ -174,9 +143,9 @@ function buildTerrain(scene, net, material) {
           position.push(x, height[n], z);
           normal.set(-gx, 1, -gz).normalize();
           normals.push(normal.x, normal.y, normal.z);
-          groundColor(color, x, z, out[n], Math.hypot(gx, gz));
+          const bare = groundColor(color, x, z, out[n], Math.hypot(gx, gz));
           colors.push(color.r, color.g, color.b);
-          uv.push(x / 12, z / 12);
+          soil.push(dirt.r, dirt.g, dirt.b, bare);
           if (i < i1 && j < j1) {
             const a = (j - cj) * cols + i - ci;
             index.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
@@ -184,7 +153,7 @@ function buildTerrain(scene, net, material) {
         }
       }
       const g = new THREE.BufferGeometry();
-      for (const [name, data, size] of [['position', position, 3], ['normal', normals, 3], ['color', colors, 3], ['uv', uv, 2]]) {
+      for (const [name, data, size] of [['position', position, 3], ['normal', normals, 3], ['color', colors, 3], ['soil', soil, 4]]) {
         g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
       }
       g.setIndex(index);
@@ -205,10 +174,10 @@ function buildVerges(scene, net, material) {
       color.r += e.r * w[s]; color.g += e.g * w[s]; color.b += e.b * w[s];
     }
   };
-  const COLUMNS = [[-0.4, 0.03, true], [1.1, 0.08, true], [1.4, 0.1, false], [VERGE, 0.62, false]]; // out, drop, gravel
+  const COLUMNS = [[-0.4, 0.03, true], [1.1, 0.08, true], [2.0, 0.14, false], [4.5, 0.29, false], [VERGE, 0.62, false]]; // out, drop, gravel
   for (const road of net.roads) {
     for (const side of [-1, 1]) {
-      const position = [], colors = [], uv = [], index = [];
+      const position = [], colors = [], soil = [], index = [];
       const rows = Math.ceil(road.length / 4);
       for (let i = 0; i <= rows; i++) {
         const s = (road.length * i) / rows;
@@ -219,10 +188,11 @@ function buildVerges(scene, net, material) {
           const x = p.x - p.dz * lat;
           const z = p.z + p.dx * lat;
           position.push(x, p.h - drop, z);
+          const bare = gravel ? 1.6 : groundColor(color, x, z, out, 0);
           if (gravel) edgeColor(x, z);
-          else groundColor(color, x, z, out, 0);
           colors.push(color.r, color.g, color.b);
-          uv.push(x / 12, z / 12);
+          const { r, g, b } = gravel ? color : dirt;
+          soil.push(r, g, b, bare);
         }
         if (i) {
           for (let c = 0; c < COLUMNS.length - 1; c++) {
@@ -233,19 +203,19 @@ function buildVerges(scene, net, material) {
           }
         }
       }
-      parts.push(geometry(position, index, { color: [colors, 3], uv: [uv, 2] }));
+      parts.push(geometry(position, index, { color: [colors, 3], soil: [soil, 4] }));
     }
   }
   for (const node of net.nodes) {
-    const position = [], colors = [], uv = [];
+    const position = [], colors = [], soil = [];
     for (const [r, drop] of [[0, 0.03], [node.half, 0.03], [node.half + VERGE, 0.63]]) {
       for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const x = node.x + sx * r;
         const z = node.z + sz * r;
         position.push(x, node.h - drop, z);
-        groundColor(color, x, z, 3, 0);
+        const bare = groundColor(color, x, z, 3, 0);
         colors.push(color.r, color.g, color.b);
-        uv.push(x / 12, z / 12);
+        soil.push(dirt.r, dirt.g, dirt.b, bare);
       }
     }
     const index = [];
@@ -257,7 +227,7 @@ function buildVerges(scene, net, material) {
       }
     }
     // Wind every face upwards regardless of corner order.
-    const g = geometry(position, index, { color: [colors, 3], uv: [uv, 2] });
+    const g = geometry(position, index, { color: [colors, 3], soil: [soil, 4] });
     if (g.attributes.normal.getY(4) < 0) { g.index.array.reverse(); g.computeVertexNormals(); }
     parts.push(g);
   }
@@ -266,44 +236,19 @@ function buildVerges(scene, net, material) {
 
 // ---------------------------------------------------------------- pavement
 
+/** Bleached by the sun. */
+export const ASPHALT = '#6e6c68';
+
 function asphalt(ctx, w, h, pxPerM, seed = 7) {
   const rnd = random(seed);
-  ctx.fillStyle = '#4b4c4f';
+  ctx.fillStyle = ASPHALT;
   ctx.fillRect(0, 0, w, h);
   for (let i = 0; i < (w * h) / 60; i++) {
-    const g = 58 + rnd() * 44;
-    ctx.fillStyle = `rgba(${g},${g},${g + 3},0.5)`;
+    const g = 70 + rnd() * 62;
+    ctx.fillStyle = `rgba(${g + 2},${g},${g - 3},0.42)`;
     const r = pxPerM * (0.02 + rnd() * 0.03);
     ctx.fillRect(rnd() * w, rnd() * h, r * 2, r * 2);
   }
-}
-
-/** Shared by every road surface: 0 dry .. 1 soaked. */
-const wet = { value: 0 };
-const WET_SKY = { day: new THREE.Color('#8f9ba3'), night: new THREE.Color('#0d131b') };
-const wetSky = { value: WET_SKY.day };
-whenNight((on) => { wetSky.value = on ? WET_SKY.night : WET_SKY.day; });
-
-/** Wet asphalt: darker, with sky glare that builds at low angles and breaks up into puddles. */
-export function wettable(material) {
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { wet, wetSky }, night);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.0)).xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float wet;\nuniform vec3 wetSky;\nvarying vec3 vRoad;${PAINT[0]}`)
-      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-        ${PAINT[1]}
-        if (wet > 0.0) {
-          float graze = pow(1.0 - clamp(normalize(cameraPosition - vRoad).y, 0.0, 1.0), 4.0);
-          float pool = 0.5 + 0.5 * sin(vRoad.x * 0.61 + 2.6 * sin(vRoad.z * 0.23 + 1.3 * sin(vRoad.x * 0.11))) * sin(vRoad.z * 0.47 + 2.2 * sin(vRoad.x * 0.19));
-          pool = mix(pool, 0.5, smoothstep(15.0, 60.0, distance(cameraPosition, vRoad))); // blurs together far off
-          gl_FragColor.rgb *= 1.0 - 0.45 * wet;
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, wetSky, wet * graze * (0.4 + 0.4 * smoothstep(0.3, 0.9, pool)));
-        }`);
-  };
-  return material;
 }
 
 const TILE = 12; // m of road per texture repeat: one 3 m dash, 9 m gap
@@ -317,8 +262,18 @@ function crossSection(left, right, laneCentres, lines) {
     const m = w / (right - left);
     const v = h / TILE;
     asphalt(ctx, w, h, m);
-    ctx.fillStyle = 'rgba(30,30,32,0.15)'; // polished wheel paths
-    for (const c of laneCentres) for (const d of [-0.8, 0.8]) ctx.fillRect((c + d - 0.3 - left) * m, 0, 0.6 * m, h);
+    const band = (at, wide, color, strength) => { // soft along both sides
+      const x = (at - left) * m;
+      const g = ctx.createLinearGradient(x - wide * m, 0, x + wide * m, 0);
+      for (const [stop, a] of [[0, 0], [0.35, 1], [0.65, 1], [1, 0]]) g.addColorStop(stop, `rgba(${color},${a * strength})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x - wide * m, 0, wide * 2 * m, h);
+    };
+    for (const c of laneCentres) {
+      for (const d of [-0.8, 0.8]) band(c + d, 0.46, '24,24,26', 0.34); // rubber where the wheels run
+      band(c, 0.36, '30,27,24', 0.2); // and what engines drip between them
+    }
+    for (const edge of [left, right]) band(edge, 0.8, '150,128,98', 0.4); // dust blown in from the shoulder
     for (const [at, colour, kind = 'solid', width = 0.13] of lines) {
       ctx.fillStyle = colour;
       const x = (at - width / 2 - left) * m;
@@ -328,7 +283,7 @@ function crossSection(left, right, laneCentres, lines) {
     }
   });
   texture.wrapT = THREE.RepeatWrapping;
-  return { material: wettable(lambert('#ffffff', { map: texture })), left, right };
+  return { material: roadway({ map: texture }), left, right };
 }
 
 const double = (at) => [[at - 0.12, YELLOW, 'solid', 0.12], [at + 0.12, YELLOW, 'solid', 0.12]];
@@ -411,11 +366,11 @@ function buildPavement(scene, net) {
   }
   for (const [layout, parts] of batches) addMesh(scene, mergeGeometries(parts), layout.material);
   addMesh(scene, mergeGeometries(curbParts), lambert('#c9c5b9'));
-  addMesh(scene, mergeGeometries(grassParts), lambert('#6b9a48'));
+  addMesh(scene, mergeGeometries(grassParts), lawn('#8a9658'));
 
   for (const node of net.nodes) {
     const g = new THREE.PlaneGeometry(node.half * 2, node.half * 2).rotateX(-Math.PI / 2);
-    addMesh(scene, g, wettable(lambert('#ffffff', { map: intersectionTexture(node), alphaTest: 0.5 }))).position.set(node.x, node.h, node.z);
+    addMesh(scene, g, roadway({ map: intersectionTexture(node), alphaTest: 0.5 })).position.set(node.x, node.h, node.z);
   }
   buildDecals(scene, net);
 }
@@ -444,8 +399,8 @@ function intersectionTexture(node) {
 }
 
 function buildDecals(scene, net) {
-  const paint = lambert(WHITE, DECAL);
-  const legend = (draw) => lambert('#ffffff', { map: canvasTexture(256, 512, draw), transparent: true, ...DECAL });
+  const paint = roadway({ color: WHITE, ...DECAL });
+  const legend = (draw) => roadway({ map: canvasTexture(256, 512, draw), transparent: true, ...DECAL });
   const word = (text) => (ctx, w, h) => {
     ctx.fillStyle = WHITE;
     ctx.scale(1, h / w);
@@ -483,7 +438,7 @@ function buildDecals(scene, net) {
   const materials = {
     stop: legend(word('STOP')), only: legend(word('ONLY')),
     left: legend(arrow(['left'])), through: legend(arrow(['straight'])), throughRight: legend(arrow(['straight', 'right'])),
-    crosswalk: lambert('#ffffff', {
+    crosswalk: roadway({
       map: canvasTexture(64, 64, (ctx) => { ctx.fillStyle = WHITE; ctx.fillRect(12, 0, 40, 64); }), transparent: true, ...DECAL,
     }),
   };
@@ -1056,29 +1011,6 @@ function buildSignals(scene, net, solids) {
 
 // ---------------------------------------------------------------- vegetation
 
-export function tinted(g, color) {
-  const c = new THREE.Color(color);
-  const flat = g.index ? g.toNonIndexed() : g;
-  const { count } = flat.attributes.position;
-  const data = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) data.set([c.r, c.g, c.b], i * 3);
-  flat.setAttribute('color', new THREE.BufferAttribute(data, 3));
-  flat.deleteAttribute('uv');
-  flat.computeVertexNormals();
-  return flat;
-}
-const blob = (r, x, y, z, squash, color) => tinted(new THREE.IcosahedronGeometry(r, r > 2.4 ? 1 : 0).scale(1, squash, 1).translate(x, y, z), color);
-const trunk = (bottom, top, h, color) => tinted(new THREE.CylinderGeometry(top, bottom, h + 1, 5, 1, true).translate(0, h / 2 - 0.5, 0), color);
-
-export const TREES = {
-  // Loblolly: a tall bare trunk with a rounded crown up high
-  pine: () => mergeGeometries([trunk(0.32, 0.18, 14, '#7a5440'), blob(2.6, 0.3, 14.2, 0, 1.0, '#3d6a33'), blob(2.1, -1.0, 11.8, 0.6, 0.7, '#35602d'), blob(1.7, 1.1, 10.4, -0.5, 0.65, '#2f5729')]),
-  oak: () => mergeGeometries([trunk(0.42, 0.28, 4.5, '#5f4a38'), blob(3.4, 0, 6.8, 0, 0.8, '#4d7a34'), blob(2.3, 2.1, 5.6, 0.7, 0.75, '#456f2f'), blob(2.2, -1.8, 6.0, -1.0, 0.8, '#568440')]),
-  hickory: () => mergeGeometries([trunk(0.34, 0.2, 6, '#5a4b3d'), blob(2.7, 0, 8.6, 0, 1.35, '#3f7a30'), blob(1.8, 1.0, 6.4, 0.8, 0.9, '#4b8838')]),
-  cedar: () => mergeGeometries([trunk(0.2, 0.15, 1.5, '#5a4336'), tinted(new THREE.ConeGeometry(1.7, 6.5, 7).translate(0, 4.2, 0), '#33582f')]),
-  myrtle: () => mergeGeometries([trunk(0.16, 0.12, 2.2, '#8a705c'), blob(1.6, 0, 3.4, 0, 0.9, '#5d8c3e'), blob(1.1, 0.2, 4.3, 0.1, 0.7, '#d9628c')]),
-  bush: () => mergeGeometries([blob(1.1, 0, 0.5, 0, 0.75, '#5f8138'), blob(0.8, 0.9, 0.35, 0.4, 0.7, '#547533')]),
-};
 /** Species mix [kind, share], and how thickly each state is wooded near and far. */
 const FORESTS = {
   MS: { near: 0.42, far: 0.12, mix: [['pine', 0.86], ['oak', 0.94], ['bush', 1]] },
@@ -1090,7 +1022,8 @@ const FORESTS = {
 /** Trunk radius at bumper height; bushes give way. */
 const TRUNKS = { pine: 0.3, oak: 0.4, hickory: 0.32, cedar: 0.3, myrtle: 0.16 };
 
-function buildTrees(scene, net, blocked, solids) {
+/** blocked(x, z): taken by a building; hides(x, z): in front of a billboard. */
+function buildTrees(scene, net, blocked, hides, solids) {
   const rnd = random(42);
   const { minX, minZ, nx, nz, step, out } = net.terrain;
   const chunks = new Map();
@@ -1116,38 +1049,44 @@ function buildTrees(scene, net, blocked, solids) {
       const key = `${kind}|${Math.floor(x / CHUNK)}|${Math.floor(z / CHUNK)}`;
       if (!chunks.has(key)) chunks.set(key, []);
       const scale = 0.75 + rnd() * 0.55;
+      const [turn, tint] = [rnd() * 6.3, 0.82 + rnd() * 0.36];
+      if (hides(x, z)) continue;
       if (TRUNKS[kind]) solids.push({ x, z, hx: TRUNKS[kind] * scale, hz: TRUNKS[kind] * scale, what: 'a tree' });
-      chunks.get(key).push({ x, z, y: net.terrainHeight(x, z), scale, turn: rnd() * 6.3, tint: 0.82 + rnd() * 0.36 });
+      chunks.get(key).push({ x, z, y: net.terrainHeight(x, z), scale, turn, tint });
     }
   }
-  const material = growing(lambert('#ffffff', { vertexColors: true, flatShading: true }));
-  const shapes = Object.fromEntries(Object.entries(TREES).map(([k, make]) => [k, make()]));
+  // Every square of forest twice, for close by and for far off, where fewer corners will do
+  const looks = [[TREES, true], [FAR_TREES, false]].map(([kinds, close]) => ({
+    close, material: foliage({ ragged: close, extend: rising }), shapes: Object.fromEntries(Object.entries(kinds).map(([k, make]) => [k, make()])),
+  }));
   const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();
   const color = new THREE.Color();
   for (const [key, spots] of chunks) {
-    const mesh = new THREE.InstancedMesh(shapes[key.split('|')[0]], material, spots.length);
+    const [near, far] = looks.map(({ shapes, material }) => new THREE.InstancedMesh(shapes[key.split('|')[0]], material, spots.length));
     spots.forEach((s, i) => {
       turn.setFromAxisAngle(up, s.turn);
-      mesh.setMatrixAt(i, matrix.compose(new THREE.Vector3(s.x, s.y, s.z), turn, new THREE.Vector3(s.scale, s.scale, s.scale)));
-      mesh.setColorAt(i, color.setScalar(s.tint));
+      near.setMatrixAt(i, matrix.compose(new THREE.Vector3(s.x, s.y, s.z), turn, new THREE.Vector3(s.scale, s.scale * (0.9 + s.tint * 0.12), s.scale)));
+      near.setColorAt(i, color.setRGB(s.tint * (0.94 + s.turn * 0.02), s.tint, s.tint * 0.95)); // no two alike
     });
-    mesh.castShadow = true;
-    mesh.computeBoundingSphere();
-    keepStill(mesh);
-    scene.add(mesh);
+    far.instanceMatrix = near.instanceMatrix;
+    far.instanceColor = near.instanceColor;
+    near.castShadow = true;
+    for (const mesh of [near, far]) {
+      mesh.computeBoundingSphere();
+      keepStill(mesh);
+      mesh.userData.still.close = mesh === near;
+      scene.add(mesh);
+    }
   }
 }
 
 /** Instances rise out of the ground over the last stretch before the cut-off, so nothing pops in. */
-function growing(material) {
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      #ifdef USE_INSTANCING
-        transformed *= 1.0 - smoothstep(${(DETAIL_DISTANCE * 0.8).toFixed(1)}, ${DETAIL_DISTANCE.toFixed(1)}, distance((modelMatrix * instanceMatrix[3]).xyz, cameraPosition));
-      #endif`);
-  };
-  return material;
+function rising(shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+      transformed *= 1.0 - smoothstep(${(DETAIL_DISTANCE * 0.8).toFixed(1)}, ${DETAIL_DISTANCE.toFixed(1)}, distance((modelMatrix * instanceMatrix[3]).xyz, cameraPosition));
+    #endif`);
 }
 
 /** Mark something that never moves, so that it is skipped when far away. */
@@ -1165,11 +1104,12 @@ const WIRES = [[-1.05, 8.75], [0, 9.25], [1.05, 8.75]]; // [across the road, hei
 /** A power line along the left side of the two-lane roads: instanced poles and sagging wires. */
 function buildPoles(scene, net, solids) {
   const shape = mergeGeometries([
-    tinted(new THREE.CylinderGeometry(0.11, 0.17, 10, 7).translate(0, 4.2, 0), '#6b5644'),
-    tinted(new THREE.BoxGeometry(0.12, 0.14, 2.4).translate(0, 8.55, 0), '#5d4a3a'),
-    ...WIRES.map(([z, y]) => tinted(new THREE.CylinderGeometry(0.05, 0.07, 0.2, 6).translate(0, y - 0.1, z), '#9fb0b4')),
+    paint(new THREE.CylinderGeometry(0.11, 0.17, 10, 7).translate(0, 4.2, 0), '#6b5644'),
+    paint(new THREE.BoxGeometry(0.12, 0.14, 2.4).translate(0, 8.55, 0), '#5d4a3a'),
+    ...WIRES.map(([z, y]) => paint(new THREE.CylinderGeometry(0.05, 0.07, 0.2, 6).translate(0, y - 0.1, z), '#9fb0b4')),
   ]);
-  const wood = growing(lambert('#ffffff', { vertexColors: true }));
+  const wood = lambert('#ffffff', { vertexColors: true });
+  wood.onBeforeCompile = rising;
   const cable = new THREE.LineBasicMaterial({ color: '#2b2e30' });
   const matrix = new THREE.Matrix4();
   for (const road of net.route.filter((r) => r.type === 'rural')) {
@@ -1245,11 +1185,11 @@ const BUILDINGS = [
   ['dogwood-dr', 310, -1, 30, 44, 20, 6.5, 'mall', 'HOME & GARDEN'],
 ];
 const STYLES = {
-  brick: { wall: '#9a4f3a', trim: '#e8dfcf', roof: '#4a4543' },
-  cream: { wall: '#ddcda6', trim: '#7a3329', roof: '#5a5450' },
-  mall: { wall: '#d3c3a8', trim: '#8c4a34', roof: '#77736c' },
-  barn: { wall: '#8e2f25', trim: '#f1ece0', roof: '#6d7276' },
-  house: { wall: '#eceae2', trim: '#4a5a66', roof: '#4d4a48' },
+  brick: { of: 'brick', wall: '#9a4f3a', trim: '#e8dfcf', roof: '#4a4543' },
+  cream: { of: 'brick', wall: '#ddcda6', trim: '#7a3329', roof: '#5a5450' },
+  mall: { of: 'stucco', wall: '#d3c3a8', trim: '#8c4a34', roof: '#77736c' },
+  barn: { of: 'planks', wall: '#8e2f25', trim: '#f1ece0', roof: '#6d7276' },
+  house: { of: 'siding', wall: '#eceae2', trim: '#4a5a66', roof: '#4d4a48' },
 };
 
 /** lit: only the light that comes out of it at night. */
@@ -1313,10 +1253,10 @@ function buildBuildings(scene, net, solids) {
     }
     group.position.y = top + 0.05;
     footprints.push({ x, z, r: Math.hypot(w, d) / 2 + 4 + (style === 'mall' ? 10 : 0) });
-    const { wall, roof } = STYLES[style];
-    const wallMat = lambert(wall);
+    const { of, wall, roof } = STYLES[style];
+    const wallMat = walls(of, wall);
     const roofMat = lambert(roof);
-    const front = lambert('#ffffff', { map: facade(style, name, w, h) });
+    const front = walls(of, '#ffffff', { map: facade(style, name, w, h) }, wall);
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), [wallMat, wallMat, roofMat, wallMat, front, wallMat]);
     if (style !== 'barn') litAtNight(body, () => lambert('#ffffff', { map: front.map, emissive: '#ffffff', emissiveMap: facade(style, name, w, h, true), emissiveIntensity: 0.85 }), 4);
     const footing = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, top - base + 1.2, d + 0.2).translate(0, -(top - base + 1.2) / 2, 0), lambert('#9a948a'));
@@ -1336,8 +1276,8 @@ function buildBuildings(scene, net, solids) {
       for (let q = s - w / 2; q <= s + w / 2; q += 2.8) stripes.push(drape(net, road, q, q + 0.12, side, road.paved + setback - 8, road.paved + setback - 3, 0.05));
     }
   }
-  addMesh(scene, mergeGeometries(lots), lambert('#5b5c5f'));
-  addMesh(scene, mergeGeometries(stripes), lambert(WHITE, DECAL));
+  addMesh(scene, mergeGeometries(lots), roadway({ color: ASPHALT }));
+  addMesh(scene, mergeGeometries(stripes), roadway({ color: WHITE, ...DECAL }));
 
   // Water tower over the Alabama town
   const at = net.lanePose(net.road['red-clay-rd'], 770, 1);
@@ -1420,40 +1360,7 @@ function buildWorkSites(scene, net, solids) {
   addMesh(scene, mergeGeometries(parts), lambert('#ffffff', { vertexColors: true })).castShadow = true;
 }
 
-// ---------------------------------------------------------------- sky
-
-const CLEAR = { fog: new THREE.Color(HAZE), near: 180, far: VIEW_DISTANCE - 40, sun: 2.6, sky: 1.5 };
-const STORM = { fog: new THREE.Color('#6d777d'), near: 40, far: 430, sun: 0.35, sky: 0.8 };
-const DARK = { fog: new THREE.Color('#0c1526'), near: 60, far: 700, sun: 0.75, sky: 0.42 };
-const DARK_STORM = { fog: new THREE.Color('#0a0f17'), near: 30, far: 400, sun: 0.05, sky: 0.5 };
-
-/** A ceiling of storm cloud that fades in over the blue sky. */
-function buildClouds(scene) {
-  const map = canvasTexture(1024, 512, (ctx, w, h) => {
-    const rnd = random(11);
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#39424a');
-    g.addColorStop(0.36, '#4d575e');
-    g.addColorStop(0.5, '#6d777d');
-    g.addColorStop(1, '#6d777d');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 260; i++) {
-      const x = rnd() * w;
-      const y = rnd() * h * 0.44;
-      const r = 20 + rnd() * 60;
-      ctx.fillStyle = rnd() < 0.55 ? 'rgba(32,38,44,0.1)' : 'rgba(128,140,148,0.07)';
-      for (const wrap of [-w, 0, w]) { ctx.beginPath(); ctx.ellipse(x + wrap, y, r * 1.8, r * 0.45, 0, 0, 7); ctx.fill(); }
-    }
-  });
-  const material = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(VIEW_DISTANCE - 25, 32, 16), material);
-  dome.renderOrder = -3;
-  dome.userData.moves = true;
-  dome.frustumCulled = false;
-  scene.add(dome);
-  return dome;
-}
+// ---------------------------------------------------------------- the horizon
 
 /** Blue ridgelines on the horizon. They follow the camera and rise out of the haze in Tennessee. */
 function buildMountains(scene) {
@@ -1488,60 +1395,6 @@ function buildMountains(scene) {
   };
 }
 
-/** Sky, haze, storm clouds, and the sun or the moon. lit: streetlights brighten the night. Returns update(position, { cloud, wet }). */
-export function buildSky(scene, { lit = false } = {}) {
-  const [day, dark] = [['#2f7dbd', '#77b2d6', HAZE], ['#040813', '#070e1d', '#0c1526']].map((colors) => {
-    const texture = canvasTexture(16, 512, (ctx, w, h) => {
-      const sky = ctx.createLinearGradient(0, 0, 0, h);
-      [0, 0.3, 0.5].forEach((at, i) => sky.addColorStop(at, colors[i]));
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h);
-    });
-    texture.mapping = THREE.EquirectangularReflectionMapping;
-    return texture;
-  });
-  const stars = buildStars(scene);
-  scene.fog = new THREE.Fog(HAZE, 180, VIEW_DISTANCE - 40);
-  const clouds = buildClouds(scene);
-  const skylight = new THREE.HemisphereLight('#d8ecff', '#7d8a55', CLEAR.sky);
-  scene.add(skylight);
-  const sun = new THREE.DirectionalLight('#fff1d6', 2.6);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 240 });
-  sun.shadow.normalBias = 0.05;
-  scene.add(sun, sun.target);
-  const hues = { day: ['#d8ecff', '#7d8a55', '#fff1d6'], dark: lit ? ['#d9cfc4', '#6f6a66', '#a9bfff'] : ['#8fa9e0', '#39456a', '#a9bfff'] };
-  whenNight((on) => {
-    scene.background = on ? dark : day;
-    const [above, below, disc] = on ? hues.dark : hues.day;
-    skylight.color.set(above);
-    skylight.groundColor.set(below);
-    sun.color.set(disc);
-    sun.shadow.intensity = on ? 0 : 1; // the moon's would not be worth their price
-    clouds.material.color.set(on ? '#20262e' : '#ffffff');
-  });
-
-  const update = (position, { cloud, wet: soaked }) => {
-    const [fair, foul] = isNight() ? [DARK, DARK_STORM] : [CLEAR, STORM];
-    const mix = (key) => fair[key] + (foul[key] - fair[key]) * cloud;
-    scene.fog.color.copy(fair.fog).lerp(foul.fog, cloud);
-    scene.fog.near = mix('near');
-    scene.fog.far = mix('far');
-    sun.intensity = mix('sun');
-    skylight.intensity = mix('sky') * (lit && isNight() ? 1.7 : 1);
-    clouds.visible = cloud > 0;
-    clouds.material.opacity = cloud;
-    clouds.position.copy(position);
-    wet.value = soaked;
-    if (isNight()) sun.position.copy(MOON).multiplyScalar(110).add(position);
-    else sun.position.set(position.x - 60, position.y + 85, position.z + 45);
-    sun.target.position.copy(position);
-    stars.update(position, cloud);
-  };
-  return { update, stars };
-}
-
 /** Scenery never moves, so skip recomputing thousands of matrices per frame. */
 export function freeze(scene) {
   scene.updateMatrixWorld(true);
@@ -1553,10 +1406,10 @@ export function freeze(scene) {
 /** Build all scenery; update(carPosition, weather) each frame moves the sun and refreshes the lights. */
 export function buildWorld(scene, net) {
   const { update: updateSky, stars } = buildSky(scene);
-  const ground = lambert('#ffffff', { vertexColors: true, map: groundTexture() });
-  buildTerrain(scene, net, ground);
-  buildVerges(scene, net, ground);
-  const plain = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), lambert('#7f9a4c'));
+  const earth = ground();
+  buildTerrain(scene, net, earth);
+  buildVerges(scene, net, earth);
+  const plain = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), lambert('#8b9458'));
   plain.position.set(1500, -0.6, -1000);
   scene.add(plain);
   buildPavement(scene, net);
@@ -1564,10 +1417,11 @@ export function buildWorld(scene, net) {
   buildSigns(scene, net, solids);
   const signals = buildSignals(scene, net, solids);
   const blocked = buildBuildings(scene, net, solids);
-  buildTrees(scene, net, blocked, solids);
+  buildTrees(scene, net, blocked, buildRoadside(scene, net, solids), solids);
   buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
   buildPoles(scene, net, solids);
+  buildRails(scene, net, solids);
   const moveMountains = buildMountains(scene);
   let still = null; // filled at the first frame, once the hazards have added theirs
 
@@ -1581,8 +1435,9 @@ export function buildWorld(scene, net) {
       signals.refresh();
       still ??= scene.children.filter((o) => o.userData.still);
       for (const o of still) {
-        const { x, z, r } = o.userData.still;
-        o.visible = Math.hypot(x - position.x, z - position.z) - r < DETAIL_DISTANCE;
+        const { x, z, r, close } = o.userData.still;
+        const away = Math.hypot(x - position.x, z - position.z) - r;
+        o.visible = away < DETAIL_DISTANCE && (close === undefined || close === away < CLOSE);
       }
       moveMountains(position, weather.cloud);
     },

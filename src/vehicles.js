@@ -1,19 +1,23 @@
 // The bodies of the ten vehicles, for the student's car and everyone else's, and the AI traffic on the road.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { VEHICLES, vehicleOf } from './garage.js';
+import { FINISH, paintwork, shade, shadePlane, trimwork } from './surfaces.js';
 import { TRUCK } from './traffic.js';
 
 const GLASS = '#1f2a31';
 const DARK = '#17191b';
+const CHROME = new Set(['#a9aeb2', '#b9bfc3', '#c3c9cd', '#8d9499', '#a9b0b5']);
 
+/** One color all over, with the finish that goes with it in alpha (see FINISH in surfaces.js). */
 export function paint(g, color) {
   const flat = g.index ? g.toNonIndexed() : g;
   const c = new THREE.Color(color);
   const { count } = flat.attributes.position;
-  const data = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) data.set([c.r, c.g, c.b], i * 3);
-  flat.setAttribute('color', new THREE.BufferAttribute(data, 3));
+  const finish = FINISH[color === GLASS ? 'glass' : CHROME.has(color) ? 'chrome' : 'matte'];
+  const data = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) data.set([c.r, c.g, c.b, finish], i * 4);
+  flat.setAttribute('color', new THREE.BufferAttribute(data, 4));
   flat.deleteAttribute('uv');
   return flat;
 }
@@ -161,20 +165,33 @@ export function buildModel(v) {
   return models.get(v.slug);
 }
 
+/** Panels as one shell, round where they bend a little and sharp where they bend a lot. */
+export const smooth = (parts) => toCreasedNormals(mergeGeometries(parts), 0.62);
+
+/** A wheel round its hub at the middle, its face to side s: tire, rim and five spokes. */
+export function wheel(r, wide, s, corners = 20) {
+  const at = (g, out) => g.rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * (wide / 2 + out));
+  const parts = [
+    paint(new THREE.CylinderGeometry(r, r, wide, corners).rotateX(Math.PI / 2), DARK),
+    paint(at(new THREE.RingGeometry(r * 0.6, r * 0.7, corners, 1), 0.004), '#c3c9cd'),
+    paint(at(new THREE.CircleGeometry(r * 0.6, corners), 0.002), '#0b0c0d'),
+    paint(at(new THREE.CircleGeometry(r * 0.15, 8), 0.009), '#a9aeb2'),
+  ];
+  for (let k = 0; k < 5; k++) parts.push(paint(at(new THREE.PlaneGeometry(r * 0.17, r * 0.56).translate(0, r * 0.34, 0).rotateZ(k * 1.2566), 0.006), '#c3c9cd'));
+  return mergeGeometries(parts);
+}
+
 function assemble(v) {
   const { painted, windows, roofs, trim } = buildBody(v);
   const { axle, half, wheelRadius: r } = v;
   const fixed = [...windows, ...trim];
   for (const x of [-axle, axle]) {
-    for (const s of [-1, 1]) {
-      const disc = (radius, corners, out, color) => paint(new THREE.CircleGeometry(radius, corners).rotateY(s > 0 ? 0 : Math.PI).translate(x, r, s * (half - 0.01 + out)), color);
-      fixed.push(paint(new THREE.CylinderGeometry(r, r, 0.24, 12).rotateX(Math.PI / 2).translate(x, r, s * (half - 0.13)), DARK), disc(r * 0.62, 10, 0.004, '#a9aeb2'), disc(r * 0.2, 6, 0.008, '#4a4f53'));
-    }
+    for (const s of [-1, 1]) fixed.push(wheel(r, 0.24, s, 14).translate(x, r, s * (half - 0.13)));
   }
   const lamps = lampBoxes(v);
   const boxes = (list) => mergeGeometries(list.map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)));
   return {
-    shell: mergeGeometries([...painted, ...roofs]), fixed: mergeGeometries(fixed),
+    shell: smooth([...painted, ...roofs]), fixed: mergeGeometries(fixed),
     brake: boxes([...lamps.brake, lamps.high]), left: boxes(lamps.left), right: boxes(lamps.right), head: boxes(lamps.head),
   };
 }
@@ -227,24 +244,30 @@ function buildTruck({ length, width }) {
 /** Heights of the lamps by kind, for their glow in the dark. */
 const LAMP_HEIGHTS = { truck: [1.05, 0.8], ...Object.fromEntries(VEHICLES.map((v) => [v.slug, [v.face.lamps[2], v.tail[2]]])) };
 
+const size = new THREE.Matrix4();
+
 export class TrafficView {
   constructor(scene) {
     this.scene = scene;
     this.truck = buildTruck(TRUCK);
     this.loaded = loaded.size;
-    this.trim = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.trim = trimwork();
     this.paints = new Map();
     const lamp = (off, on) => ({ off: new THREE.MeshLambertMaterial({ color: off }), on: new THREE.MeshBasicMaterial({ color: on, toneMapped: false }) });
     this.red = lamp('#5e1014', '#ff2418');
     this.amber = lamp('#7c4a12', '#ffa412');
     this.tail = new THREE.MeshBasicMaterial({ color: '#8f1610' }); // lights on, not braking
     this.head = new THREE.MeshBasicMaterial({ color: '#c9d0d4' }); // shared: everyone's go on together
+    this.shades = new THREE.InstancedMesh(shadePlane(1, 1), shade(), 90); // under every car
+    this.shades.frustumCulled = false;
+    this.shades.userData.moves = true;
+    scene.add(this.shades);
     this.meshes = new Map(); // car id -> { group, brake, left, right }
     this.clock = 0;
   }
 
   paint(color) {
-    if (!this.paints.has(color)) this.paints.set(color, new THREE.MeshLambertMaterial({ color }));
+    if (!this.paints.has(color)) this.paints.set(color, paintwork(color));
     return this.paints.get(color);
   }
 
@@ -300,6 +323,13 @@ export class TrafficView {
       left.material = car.signal === 'left' && flash ? this.amber.on : this.amber.off;
       right.material = car.signal === 'right' && flash ? this.amber.on : this.amber.off;
     }
+    this.shades.count = Math.min(cars.length, 90);
+    for (let i = 0; i < this.shades.count; i++) {
+      const { group } = this.meshes.get(cars[i].id);
+      group.updateMatrix();
+      this.shades.setMatrixAt(i, size.makeScale(cars[i].length, 1, cars[i].width).premultiply(group.matrix));
+    }
+    this.shades.instanceMatrix.needsUpdate = true;
     this.cars = cars;
     for (const [id, { group }] of this.meshes) {
       if (seen.has(id)) continue;

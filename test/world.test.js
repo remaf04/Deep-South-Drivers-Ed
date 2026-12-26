@@ -7,9 +7,11 @@ import { Traffic } from '../src/traffic.js';
 import { buildWorld } from '../src/world.js';
 import { CityNetwork, PAVED } from '../src/city.js';
 import { buildDowntown } from '../src/downtown.js';
+import { DEER_ZONES } from '../src/hazards.js';
+import { railRuns } from '../src/roadside.js';
 
 const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}),
+  get: (_, key) => (key === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}),
   set: () => true,
 });
 globalThis.document = { createElement: () => ({ getContext: () => pen }) };
@@ -19,7 +21,7 @@ const { solids } = buildWorld(new THREE.Scene(), net);
 
 test('every kind of obstacle is solid', () => {
   const kinds = new Set(solids.map((s) => s.what));
-  for (const what of ['a tree', 'a sign', 'a traffic light pole', 'a barricade', 'a building', 'the water tower', 'construction equipment', 'the flagger', 'a utility pole', 'a crossing signal']) assert.ok(kinds.has(what), what);
+  for (const what of ['a tree', 'a sign', 'a traffic light pole', 'a barricade', 'a building', 'the water tower', 'construction equipment', 'the flagger', 'a utility pole', 'a crossing signal', 'a guardrail', 'a billboard']) assert.ok(kinds.has(what), what);
 });
 
 test('nothing solid stands on the pavement', () => {
@@ -31,6 +33,11 @@ test('nothing solid stands on the pavement', () => {
       assert.ok(at - s.hx > road.work.shut[0] && at + s.hx < road.work.shut[1] && lat - s.hz > edge + 0.4, `equipment sticks out on ${road.id}`);
       continue;
     }
+    const first = s.what === 'a guardrail' && net.near(s.x, s.z).find((hit) => Math.abs(hit.lat) < hit.road.med);
+    if (first) { // in the middle of the interstate, on grass
+      assert.ok(first.road.med - Math.abs(first.lat) > 1, `guardrail at the median's edge at ${first.s.toFixed(0)}`);
+      continue;
+    }
     const reach = Math.max(s.hx, s.hz);
     for (const hit of net.near(s.x, s.z)) assert.ok(hit.out > 0.8, `${s.what} ${hit.out.toFixed(1)} m from ${hit.road.id} at ${hit.s.toFixed(0)}`);
     for (const node of net.nodes) {
@@ -38,6 +45,21 @@ test('nothing solid stands on the pavement', () => {
       assert.ok(!inside || !net.pavedNode(node, s.x, s.z), `${s.what} in the ${node.id} intersection`);
     }
     if (reach > 2) assert.ok(net.clearance(s.x, s.z) > reach * 0.5, `${s.what} too close`);
+  }
+});
+
+test('guardrails leave room at ramps, work zones and where deer cross', () => {
+  const runs = railRuns(net);
+  assert.ok(runs.some((r) => r.road.id === 'interstate' && r.side === 0), 'one in the median');
+  for (const { road, side, from, to } of runs) {
+    assert.ok(to - from > 15 && from > 20 && to < road.length - 20, `${road.id} ${from}`);
+    if (side !== -1 && road.work) assert.ok(to < road.work.from || from > road.work.end, `${road.id} rail through the work zone`);
+    for (const zone of DEER_ZONES) if (zone.road === road.id) assert.ok(to < zone.from || from > zone.to, `${road.id} rail where deer cross`);
+    for (let s = from; s < to; s += 4) {
+      const p = net.sample(road, s);
+      const lat = side && side * (road.paved + 1.05);
+      assert.ok(net.near(p.x - p.dz * lat, p.z + p.dx * lat).every((hit) => hit.road === road || hit.out > 2.5), `${road.id} rail across a ramp at ${s.toFixed(0)}`);
+    }
   }
 });
 
@@ -54,7 +76,11 @@ test('no AI lane passes within a car width of an obstacle', () => {
       const p = traffic.pose(path, d);
       for (const dx of [-8, 0, 8]) for (const dz of [-8, 0, 8]) {
         for (const s of cells.get(key(p.x + dx, p.z + dz)) ?? []) {
-          assert.ok(Math.hypot(s.x - p.x, s.z - p.z) > 1.2 + s.hx, `${s.what} blocks ${path.road?.id ?? path.node.id} at ${d}`);
+          const { hx, hz, yaw = 0 } = s;
+          const [ax, az] = [p.x - s.x, p.z - s.z];
+          const [along, across] = [ax * Math.cos(yaw) - az * Math.sin(yaw), ax * Math.sin(yaw) + az * Math.cos(yaw)];
+          const away = hx > 1 ? Math.hypot(Math.max(0, Math.abs(along) - hx), Math.max(0, Math.abs(across) - hz)) : Math.hypot(ax, az) - hx;
+          assert.ok(away > 1.2, `${s.what} blocks ${path.road?.id ?? path.node.id} at ${d}`);
         }
       }
     }

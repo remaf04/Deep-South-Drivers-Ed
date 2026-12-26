@@ -1,0 +1,389 @@
+// What everything is made of: textures drawn in the browser (asphalt wear, grass, soil, leaves, steel)
+// and the materials that use them.
+import * as THREE from 'three';
+import { night, PAINT } from './nightview.js';
+
+// ---------------------------------------------------------------- helpers
+
+export function canvasTexture(w, h, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  draw(canvas.getContext('2d'), w, h);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  return texture;
+}
+
+// Seeded so the scenery is the same on every load.
+export function random(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+export const DECAL = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+
+/** Made the first time it is asked for, and the same one ever after. */
+export function once(make) {
+  let made;
+  return () => (made ??= make());
+}
+
+/** Soft noise, 0..1, whose edges meet: size² values with features size / cells pixels across. */
+function noise(size, cells, seed) {
+  const rnd = random(seed);
+  const lattice = Float32Array.from({ length: cells * cells }, rnd);
+  const at = [];
+  for (let i = 0; i < size; i++) {
+    const v = (i / size) * cells;
+    const a = Math.floor(v);
+    const t = v - a;
+    at.push([a, (a + 1) % cells, t * t * (3 - 2 * t)]);
+  }
+  const out = new Float32Array(size * size);
+  for (let y = 0, i = 0; y < size; y++) {
+    const [y0, y1, ty] = at[y];
+    for (let x = 0; x < size; x++, i++) {
+      const [x0, x1, tx] = at[x];
+      const a = lattice[y0 * cells + x0] + (lattice[y0 * cells + x1] - lattice[y0 * cells + x0]) * tx;
+      const b = lattice[y1 * cells + x0] + (lattice[y1 * cells + x1] - lattice[y1 * cells + x0]) * tx;
+      out[i] = a + (b - a) * ty;
+    }
+  }
+  return out;
+}
+
+/** Several sizes of it on top of one another, each half as strong as the last. */
+function layered(size, cells, octaves, seed) {
+  const sum = noise(size, cells, seed);
+  let total = 1;
+  for (let k = 1; k < octaves; k++) {
+    const more = noise(size, cells * 2 ** k, seed + k);
+    const share = 0.5 ** k;
+    total += share;
+    for (let i = 0; i < sum.length; i++) sum[i] += more[i] * share;
+  }
+  for (let i = 0; i < sum.length; i++) sum[i] /= total;
+  return sum;
+}
+
+/** Fill a canvas pixel by pixel: shade(i) gives [r, g, b], 0..255. */
+function fillPixels(ctx, size, shade) {
+  const image = ctx.createImageData(size, size);
+  const { data } = image;
+  for (let i = 0; i < size * size; i++) {
+    const c = shade(i);
+    data[i * 4] = c[0];
+    data[i * 4 + 1] = c[1];
+    data[i * 4 + 2] = c[2];
+    data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+/** Draw something of radius r at (x, y), and again across each edge that it hangs over, so that the picture repeats without a seam. */
+function wrapped(size, x, y, r, draw) {
+  const across = (v) => (v < r ? [0, size] : v > size - r ? [0, -size] : [0]);
+  for (const dx of across(x)) for (const dy of across(y)) draw(x + dx, y + dy);
+}
+
+function tiled(size, draw, data = false) {
+  const map = canvasTexture(size, size, draw);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  if (data) map.colorSpace = THREE.NoColorSpace;
+  return map;
+}
+
+// ---------------------------------------------------------------- textures
+
+/** Of every road at once, 40 m a side. Red: tar in the cracks. Green: patches, light and dark. Blue: the stones in it. */
+const wearMap = once(() => tiled(1024, (ctx, size) => {
+  const patches = layered(size, 5, 5, 31);
+  const stones = noise(size, 340, 47);
+  const fine = noise(size, 512, 53);
+  const c = [0, 0, 0];
+  fillPixels(ctx, size, (i) => {
+    c[1] = 255 * Math.min(1, Math.max(0, (patches[i] - 0.5) * 1.9 + 0.5));
+    c[2] = 255 * (stones[i] * 0.6 + fine[i] * 0.4);
+    return c;
+  });
+  const rnd = random(9);
+  ctx.globalCompositeOperation = 'lighter';
+  for (let k = 0; k < 5; k++) { // where the road was dug up and filled in
+    ctx.fillStyle = `rgb(0,${22 + rnd() * 26},0)`;
+    ctx.fillRect(rnd() * size * 0.85, rnd() * size * 0.85, 30 + rnd() * 50, 40 + rnd() * 90);
+  }
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (let k = 0; k < 30; k++) {
+    let [x, y] = [rnd() * size, rnd() * size];
+    let way = rnd() * Math.PI * 2;
+    const steps = 8 + rnd() * 34;
+    ctx.strokeStyle = `rgb(${90 + rnd() * 165},0,0)`;
+    ctx.lineWidth = 1 + rnd() * 1.6;
+    for (let n = 0; n < steps; n++) {
+      way += (rnd() - 0.5) * 1.1;
+      const [dx, dy] = [Math.cos(way) * 9, Math.sin(way) * 9];
+      wrapped(size, x, y, 14, (px, py) => { ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + dx, py + dy); ctx.stroke(); });
+      x = (x + dx + size) % size;
+      y = (y + dy + size) % size;
+    }
+  }
+}, true));
+
+// The next two are drawn round a middle gray, which leaves the color under them as it is.
+
+/** Dry grass: blades of every shade, and straw between them. */
+const grassMap = once(() => tiled(1024, (ctx, size) => {
+  const tone = layered(size, 9, 5, 61);
+  const c = [0, 0, 0];
+  fillPixels(ctx, size, (i) => {
+    const v = 72 + tone[i] * 92;
+    c[0] = v * 1.02; c[1] = v; c[2] = v * 0.86;
+    return c;
+  });
+  const rnd = random(4);
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 15000; k++) {
+    const [x, y] = [rnd() * size, rnd() * size];
+    const light = tone[(Math.floor(y) * size + Math.floor(x))] * 90 + rnd() * 105;
+    const straw = rnd() < 0.3;
+    ctx.strokeStyle = straw ? `rgba(${light + 78},${light + 58},${light + 14},0.55)` : `rgba(${light + 14},${light + 26},${light - 6},0.6)`;
+    ctx.lineWidth = 1 + rnd() * 1.6;
+    const lean = (rnd() - 0.5) * 12;
+    const tall = 5 + rnd() * 12;
+    wrapped(size, x, y, 18, (px, py) => { ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + lean * 0.2, py - tall * 0.6, px + lean, py - tall); ctx.stroke(); });
+  }
+}));
+
+/** Bare ground: dirt with small stones in it. */
+const soilMap = once(() => tiled(1024, (ctx, size) => {
+  const tone = layered(size, 7, 6, 83);
+  const grit = noise(size, 400, 89);
+  const c = [0, 0, 0];
+  fillPixels(ctx, size, (i) => { c[0] = c[1] = c[2] = 74 + tone[i] * 74 + grit[i] * 34; return c; });
+  const rnd = random(14);
+  for (let k = 0; k < 5200; k++) {
+    const [x, y] = [rnd() * size, rnd() * size];
+    const r = 1.2 + rnd() ** 3 * 6;
+    const v = 88 + rnd() * 110;
+    const turn = rnd() * 3;
+    wrapped(size, x, y, 10, (px, py) => {
+      for (const [d, shade] of [[r * 0.35, 'rgba(30,26,22,0.4)'], [0, `rgb(${v},${v * 0.98},${v * 0.94})`]]) {
+        ctx.fillStyle = shade;
+        ctx.beginPath();
+        ctx.ellipse(px + d, py + d, r, r * 0.7, turn, 0, 7);
+        ctx.fill();
+      }
+    });
+  }
+}));
+
+/** Leaves, for whole crowns at a time. Its alpha is where light gets through at their edges. */
+export const leafMap = once(() => tiled(512, (ctx, size) => {
+  const depth = layered(size, 7, 4, 17);
+  const c = [0, 0, 0];
+  fillPixels(ctx, size, (i) => { const v = 40 + depth[i] * 70; c[0] = v; c[1] = v; c[2] = v * 0.9; return c; });
+  const rnd = random(6);
+  for (let k = 0; k < 5200; k++) {
+    const [x, y] = [rnd() * size, rnd() * size];
+    const v = 58 + (k / 5200) * 96 + rnd() * 42;
+    ctx.fillStyle = `rgb(${v * 0.98},${v},${v * 0.8})`;
+    const turn = rnd() * 6;
+    const r = 3 + rnd() * 5;
+    wrapped(size, x, y, 10, (px, py) => { ctx.beginPath(); ctx.ellipse(px, py, r, r * 0.5, turn, 0, 7); ctx.fill(); });
+  }
+}));
+
+/** The skin of a dashboard. */
+export const grainMap = once(() => tiled(512, (ctx, size) => {
+  const pores = noise(size, 170, 23);
+  const fine = noise(size, 256, 29);
+  const broad = layered(size, 6, 3, 37);
+  const c = [0, 0, 0];
+  fillPixels(ctx, size, (i) => {
+    c[0] = c[1] = c[2] = 128 + (pores[i] - 0.5) * 74 + (fine[i] - 0.5) * 44 + (broad[i] - 0.5) * 26;
+    return c;
+  });
+}, true));
+
+// ---------------------------------------------------------------- the road
+
+/** Shared by every road surface: 0 dry .. 1 soaked. */
+export const wet = { value: 0 };
+
+/**
+ * Asphalt: sun-bleached, with stones, patches and tar in its cracks, and paint that has begun to flake. In the rain it
+ * darkens and turns smooth, first of all in the hollows, until the sky shows in it.
+ */
+export function roadway(options = {}) {
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.95, ...options });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { wet, wearMap: { value: wearMap() } }, night);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float wet;\nuniform sampler2D wearMap;\nvarying vec3 vRoad;${PAINT[0]}`)
+      .replace('#include <roughnessmap_fragment>', `
+        vec3 wear = texture2D(wearMap, vRoad.xz / 40.0).rgb;
+        vec3 close = texture2D(wearMap, vRoad.zx / 5.3).rgb;
+        vec3 painted = diffuseColor.rgb;
+        float isPaint = smoothstep(0.32, 0.5, max(painted.r, painted.g));
+        vec3 stones = mix(diffuseColor.rgb, vec3(0.125, 0.122, 0.118), isPaint) * (0.72 + 0.56 * close.b) * (0.7 + 0.6 * wear.g);
+        stones = mix(stones, vec3(0.012), wear.r * 0.75);
+        float flaked = max(smoothstep(0.62, 0.8, close.b + (wear.g - 0.5) * 0.5), wear.r * 0.8);
+        diffuseColor.rgb = mix(stones, painted * (0.84 + 0.18 * close.b), isPaint * (1.0 - 0.75 * flaked));
+        float roughnessFactor = roughness - 0.2 * wear.r - 0.12 * close.b * wear.g;
+        if (wet > 0.0) {
+          float hollow = 0.45 * wear.g + 0.35 * texture2D(wearMap, vRoad.zx / 13.0).g + 0.2 * texture2D(wearMap, vRoad.xz / 151.0).g;
+          float pool = smoothstep(0.55, 0.73, hollow) * smoothstep(0.35, 1.0, wet) * (1.0 - 0.85 * isPaint); // the lines stay in sight
+          diffuseColor.rgb *= 1.0 - wet * (0.46 + 0.2 * pool);
+          roughnessFactor = mix(roughnessFactor, mix(0.5 + 0.16 * close.b + 0.3 * isPaint, 0.1, pool), wet);
+        }`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - 0.85 * wet; // the sky shines in puddles, not the sun behind the clouds')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${PAINT[1]}`);
+  };
+  return material;
+}
+
+// ---------------------------------------------------------------- the ground
+
+/**
+ * Grass and bare soil. The geometry's color is the grass's tone; its attribute soil is the bare ground's, with how much
+ * of that shows, 0..1, in w. The two meet along ragged streaks.
+ */
+export function ground() {
+  const material = lambert('#ffffff', { vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { wet, grassMap: { value: grassMap() }, soilMap: { value: soilMap() } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 soil;\nvarying vec4 vSoil;\nvarying vec2 vGround;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;\nvGround = (modelMatrix * vec4(position, 1.0)).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float wet;\nuniform sampler2D grassMap, soilMap;\nvarying vec4 vSoil;\nvarying vec2 vGround;')
+      .replace('#include <color_fragment>', `
+        vec3 blades = texture2D(grassMap, vGround / 6.0).rgb;
+        vec3 broad = texture2D(grassMap, vGround.yx / 71.0).rgb;
+        vec3 dirt = texture2D(soilMap, vGround / 4.5).rgb;
+        float streak = texture2D(soilMap, vec2(vGround.x + vGround.y, vGround.x - vGround.y) / vec2(118.0, 31.0)).r;
+        vec3 grass = vColor.rgb * blades * 4.4 * (0.55 + 2.1 * broad.g);
+        vec3 bare = vSoil.rgb * dirt * 4.2 * (0.7 + 1.4 * broad.r);
+        float shows = smoothstep(0.38, 0.62, vSoil.w + (streak - 0.215) * 2.6 + (blades.g - 0.2) * 0.5);
+        shows *= smoothstep(0.02, 0.2, vSoil.w);
+        diffuseColor.rgb = mix(grass, bare, shows) * (1.0 - 0.3 * wet);`);
+  };
+  return material;
+}
+
+/** A flat lawn or yard of one color, for the places without hills. */
+export function lawn(color, extra = {}) {
+  const material = lambert(color, extra);
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { grassMap: { value: grassMap() } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.0)).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D grassMap;\nvarying vec2 vGround;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= texture2D(grassMap, vGround / 6.0).rgb * 4.4 * (0.55 + 2.1 * texture2D(grassMap, vGround.yx / 71.0).g);`);
+  };
+  return material;
+}
+
+// ---------------------------------------------------------------- walls and roofs
+
+/** What a wall is laid of: [across, up] in metres for one brick or board, how far its shades differ, and how dark its joints are. */
+const LAID = { brick: [0.42, 0.14, 0.34, 0.45], siding: [40, 0.2, 0.05, 0.5], planks: [0.24, 40, 0.24, 0.5], stucco: [40, 40, 0, 0] };
+
+/**
+ * A wall of brick, siding, planks or stucco, streaked by the weather. With a map, only what is of the color wall in it
+ * is laid that way, not its doors and windows. Walls run along the x or z axis of what they belong to.
+ */
+export function walls(kind, color, extra = {}, wall = null) {
+  const material = lambert(color, extra);
+  const [across, up, shades, joints] = LAID[kind];
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { wearMap: { value: wearMap() }, laid: { value: new THREE.Vector4(across, up, shades, joints) }, wallTone: { value: new THREE.Color(wall ?? '#000000') }, masked: { value: wall ? 1 : 0 } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWall;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = vec3(abs(normal.x) > abs(normal.z) ? position.z : position.x, position.y, abs(normal.y));');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D wearMap;\nuniform vec4 laid;\nuniform vec3 wallTone;\nuniform float masked;\nvarying vec3 vWall;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat isWall = (1.0 - masked * smoothstep(0.02, 0.08, distance(diffuseColor.rgb, wallTone))) * step(vWall.z, 0.7);')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (isWall > 0.0) {
+          vec2 q = vWall.xy / laid.xy;
+          vec2 blur = fwidth(q);
+          q.x += 0.5 * mod(floor(q.y), 2.0);
+          vec2 edge = min(fract(q), 1.0 - fract(q)) * laid.xy; // metres to the next joint
+          vec2 id = floor(q);
+          float tone = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+          float sharp = 1.0 - smoothstep(0.25, 0.75, max(blur.x, blur.y));
+          float joint = (1.0 - smoothstep(0.004, 0.013, min(edge.x, edge.y))) * laid.w * sharp;
+          float aged = texture2D(wearMap, vWall.xy / vec2(17.0, 29.0)).g;
+          float stones = texture2D(wearMap, vWall.xy / 6.0).b;
+          diffuseColor.rgb *= mix(1.0, (1.0 + (tone - 0.5) * laid.z * sharp) * (1.0 - joint) * (0.76 + 0.44 * aged) * (0.94 + 0.12 * stones), isWall);
+        }`);
+  };
+  return material;
+}
+
+// ---------------------------------------------------------------- vehicles
+
+/** How a vehicle's parts take the light, kept in the alpha of their vertex colors: matte rubber and plastic, chrome or glass. */
+export const FINISH = { matte: 0, chrome: 0.6, glass: 1 };
+
+/** Car paint: the sky and the horizon show in it. */
+export function paintwork(color, extra = {}) {
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.2, metalness: 0.08, ...extra });
+  material.onBeforeCompile = (shader) => { // the clear coat over it
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended += 0.07;');
+  };
+  return material;
+}
+
+/** Everything on a vehicle that is not painted, colored by vertex. */
+export function trimwork(extra = {}) {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float finish = vColor.a;\nfloat roughnessFactor = finish > 0.8 ? 0.06 : finish > 0.3 ? 0.28 : 0.82;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = finish > 0.3 && finish < 0.8 ? 0.85 : 0.0;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (finish > 0.8) material.specularColorBlended = vec3(0.24);');
+  };
+  return material;
+}
+
+/** The dark that a car keeps under itself: soft, for a plane somewhat larger than the car. */
+export const shade = once(() => Object.assign(new THREE.MeshBasicMaterial({
+  color: '#07080a', transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  map: canvasTexture(128, 64, (ctx, w, h) => {
+    const image = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const out = (v, half) => Math.max(0, (Math.abs(v + 0.5 - half) / half - 0.58) / 0.42);
+        const t = Math.max(0, 1 - Math.hypot(out(x, w / 2), out(y, h / 2)));
+        image.data.set([255, 255, 255, 255 * t * t * (3 - 2 * t)], (y * w + x) * 4);
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+  }),
+}), { userData: { shared: true } }));
+/** The plane for it: length and width are the car's. */
+export const shadePlane = (length, width) => new THREE.PlaneGeometry(length * 1.28, width * 1.5).rotateX(-Math.PI / 2).translate(0, 0.035, 0);
+
+// The sky lights matte surfaces through the hemisphere light, which knows about storms and the night;
+// what the environment map adds is reflections alone.
+const SKYLIGHT = 'irradiance += getIBLIrradiance( geometryNormal );';
+const REFLECTED = `/* ${SKYLIGHT.slice(0, 14)} */`;
+const chunk = THREE.ShaderChunk.lights_fragment_maps;
+if (!chunk.includes(SKYLIGHT) && !chunk.includes(REFLECTED)) throw new Error('three.js changed its environment maps');
+THREE.ShaderChunk.lights_fragment_maps = chunk.replace(SKYLIGHT, REFLECTED);

@@ -1,12 +1,12 @@
 // The student's car, whichever of the ten it is: its bodywork, working lamps and a dashboard.
 // Model axes match the physics chassis: +x forward, +y up, +z right.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { REACH } from './night.js';
 import { isNight, night } from './nightview.js';
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
-import { bodyOf, buildBody, lampBoxes } from './vehicles.js';
+import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
+import { bodyOf, buildBody, lampBoxes, smooth, wheel } from './vehicles.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
 
 const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -77,7 +77,7 @@ class Windshield {
 
 /** The boxes' own colors, as one mesh. */
 const merged = (parts, material) => {
-  const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+  const mesh = new THREE.Mesh(smooth(parts), material);
   mesh.castShadow = true;
   return mesh;
 };
@@ -120,7 +120,6 @@ export class CarModel {
     this.cabin = new THREE.Group(); // hidden from the driver's seat too
     body.add(this.nose, this.cabin);
 
-    const dark = mat('#1b1e21');
     const box = (parent, material, w, h, d, x, y, z) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
       mesh.position.set(x, y, z);
@@ -131,7 +130,7 @@ export class CarModel {
 
     // Every car of the school is white, with a green stripe and the sign on its roof.
     const parts = buildBody(CAR);
-    const shades = mat('#ffffff', { vertexColors: true });
+    const [coat, shades] = [paintwork(PAINT), trimwork()];
     if (custom) {
       for (const { geometry, material, tinted } of custom.parts) {
         const mesh = new THREE.Mesh(geometry.clone(), Object.assign(material.clone(), tinted ? { color: new THREE.Color(PAINT) } : {}));
@@ -139,10 +138,11 @@ export class CarModel {
         this.nose.add(mesh);
       }
     } else {
-      this.nose.add(merged(parts.painted, mat(PAINT)), merged(parts.trim, shades));
-      this.cabin.add(merged(parts.roofs, mat(PAINT)), merged(parts.windows, shades));
-      for (const s of [-1, 1]) box(this.nose, mat('#1f5c3d'), 2 * axle + 0.5, 0.1, 0.02, 0, parts.belt - 0.2, s * half); // driving-school stripe
+      this.nose.add(merged(parts.painted, coat), merged(parts.trim, shades));
+      this.cabin.add(merged(parts.roofs, coat), merged(parts.windows, shades));
+      for (const s of [-1, 1]) box(this.nose, paintwork('#1f5c3d'), 2 * axle + 0.5, 0.1, 0.02, 0, parts.belt - 0.2, s * half); // driving-school stripe
     }
+    body.add(new THREE.Mesh(shadePlane(CAR.length, CAR.width), shade()));
     this.cabin.add(this.roofSign(parts.door - 0.05, parts.roof + 0.12));
 
     // Lamps. Each has an unlit and a lit material that we swap between.
@@ -197,9 +197,6 @@ export class CarModel {
     });
 
     // Wheels hang from the chassis; the suspension moves them each frame.
-    const tire = new THREE.CylinderGeometry(r, r, 0.24, 20).rotateX(Math.PI / 2);
-    const rim = new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.25, 9).rotateX(Math.PI / 2);
-    const rimMat = mat('#b9bec2', { flatShading: true });
     this.wheels = [0, 1, 2, 3].map((i) => {
       const steer = new THREE.Group();
       const spin = new THREE.Group();
@@ -207,15 +204,9 @@ export class CarModel {
         for (const { geometry, material } of custom.wheels[i]) spin.add(new THREE.Mesh(geometry.clone(), material.clone()));
         for (const mesh of spin.children) mesh.castShadow = true;
       } else if (!custom) {
-        const t = new THREE.Mesh(tire, dark);
-        t.castShadow = true;
-        spin.add(t, new THREE.Mesh(rim, rimMat));
-        for (let k = 0; k < 5; k++) { // spokes make the rotation visible
-          const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.04, r * 0.58, 0.255), dark);
-          spoke.position.set(Math.sin(k * 1.2566) * r * 0.31, Math.cos(k * 1.2566) * r * 0.31, 0);
-          spoke.rotation.z = -k * 1.2566;
-          spin.add(spoke);
-        }
+        const mesh = new THREE.Mesh(wheel(r, 0.24, i % 2 ? 1 : -1), shades);
+        mesh.castShadow = true;
+        spin.add(mesh);
       }
       steer.add(spin);
       steer.position.set(i < 2 ? axle : -axle, 0, (i % 2 ? 1 : -1) * (CAR.track / 2));
@@ -310,7 +301,7 @@ export class CarModel {
     const reach = REACH[high ? 'high' : 'low'];
     this.beam.intensity = !lightsOn ? 0 : dark ? (high ? 10 : 8) : 26 + weather.cloud * 22;
     Object.assign(this.beam, dark ? { decay: 0, distance: reach, angle: 0.62, penumbra: 0.85 } : { decay: 1, distance: 75, angle: 0.42, penumbra: 0.7 });
-    this.haze.opacity = 0.03 + weather.cloud * 0.05 + (high ? 0.02 : 0);
+    this.haze.opacity = 0.016 + weather.cloud * 0.018 + (high ? 0.01 : 0);
     for (const cone of this.cones) cone.visible = lightsOn && !(dark && this.plain);
     this.root.updateMatrixWorld();
     // Taller cars aim their lamps lower, so all reach equally far down the road.

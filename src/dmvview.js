@@ -1,9 +1,12 @@
 // Draws the DMV road test: its streets, shops and houses, and the marks for the three maneuvers.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addMesh, buildSky, canvasTexture, DECAL, freeze, geometry, lambert, limitSign, plaque, random, rebuilt, ROAD_CLOSED, signKit, SIGNS, TREES, YELLOW } from './world.js';
+import { addMesh, ASPHALT, freeze, geometry, limitSign, plaque, rebuilt, ROAD_CLOSED, signKit, SIGNS, YELLOW } from './world.js';
+import { buildSky } from './sky.js';
+import { canvasTexture, DECAL, lambert, lawn as grass, random, roadway, walls as wallsOf } from './surfaces.js';
+import { foliage, TREES } from './trees.js';
 import { buildParked, instances } from './downtown.js';
-import { BLUE, buildStores, drillSign, FACES, painter, speckled } from './lotview.js';
+import { BLUE, buildStores, drillSign, FACES, painter } from './lotview.js';
 import { box, paint } from './vehicles.js';
 import { BARS, BAY, BLOCKS, LANES, NARROW, PULL, RADIUS, REVERSE, SHOP, SHOPS, STREETS, TURN, WALKS, WIDE } from './dmv.js';
 import { CURB } from './lot.js';
@@ -93,9 +96,7 @@ function sweep(line, profile) {
 }
 
 function buildGround(scene) {
-  const road = speckled('#55565a', 0.16);
-  road.repeat.set(300 / 12, 190 / 12);
-  addMesh(scene, new THREE.PlaneGeometry(300, 190).rotateX(-Math.PI / 2), lambert('#ffffff', { map: road })).position.set(65, 0, -20);
+  addMesh(scene, new THREE.PlaneGeometry(300, 190).rotateX(-Math.PI / 2), roadway({ color: ASPHALT })).position.set(65, 0, -20);
 
   // What shows between the lawns far away
   const bases = BLOCKS.map(({ at: [x0, x1, n0, n1], round }) => new THREE.ShapeGeometry(blockShape([x0 + 0.1, x1 - 0.1, n0 + 0.1, n1 - 0.1], round, RADIUS - 0.1), 8));
@@ -151,7 +152,7 @@ function buildGround(scene) {
   lawn(-FAR, -45.3, MAPLE - NARROW, MAPLE + NARROW);
   lawn(215.3, FAR, MAPLE - NARROW, MAPLE + NARROW);
   lawn(w, e, -FAR, -75.3);
-  addMesh(scene, mergeGeometries(lawns), lambert('#ffffff', { map: speckled('#6f9c4d', 0.09), ...DECAL }));
+  addMesh(scene, mergeGeometries(lawns), grass('#7f9a55', DECAL));
 }
 
 function buildPaint(scene, net) {
@@ -212,7 +213,7 @@ const FACING = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 };
 function buildHouses(scene, net) {
   const [walls, trim] = houseModel();
   const poses = net.houses.map(({ x, n, face }, i) => ({ x, y: CURB, z: -n, yaw: FACING[face], color: WALLS[i % WALLS.length] }));
-  instances(scene, walls, lambert('#ffffff'), poses);
+  instances(scene, walls, wallsOf('siding', '#ffffff'), poses);
   instances(scene, trim, FACES, poses.map(({ color, ...p }) => p));
   // A path from each door, and a driveway beside the house
   const paths = net.houses.flatMap(({ x, n, face }) => {
@@ -238,7 +239,7 @@ function buildTrees(scene, net) {
   for (const n of [28, 48, 72, 92]) for (const x of [OAK - 8.6, OAK + 8.6]) myrtles.push({ x, y: CURB - 0.1, z: -n, scale: 0.8 + rnd() * 0.3, yaw: rnd() * 6 });
   for (let x = -40; x < 116; x += 24) myrtles.push({ x: x + 0.5, y: CURB - 0.1, z: -(MAPLE + 9), scale: 0.8 + rnd() * 0.3, yaw: rnd() * 6 });
   for (const t of [...oaks, ...pines, ...myrtles]) solids.push({ x: t.x, z: t.z, hx: 0.2, hz: 0.2, what: 'a tree' });
-  const leaves = lambert('#ffffff', { vertexColors: true, flatShading: true });
+  const leaves = foliage();
   instances(scene, TREES.oak(), leaves, oaks);
   instances(scene, TREES.pine(), leaves, pines);
   instances(scene, TREES.myrtle(), leaves, myrtles);

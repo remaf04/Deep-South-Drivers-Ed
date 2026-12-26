@@ -268,7 +268,7 @@ export class UI {
     Object.assign(this, { onPractice, canPractice, settings });
     this.story = story;
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
@@ -674,7 +674,7 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wiping = false, highBeams = false, parkBrake = false, defrost = false, check = null }) {
+  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wiping = false, wipersNote = wiping, highBeams = false, parkBrake = false, defrost = false, check = null }) {
     const { el } = this;
     this.drawCheck(check);
     for (const [name, on] of [['park', parkBrake], ['defrost', defrost], ['hazards', signals.hazard]]) {
@@ -694,6 +694,7 @@ export class UI {
       el.touch.querySelector('[data-command="lights"]').setAttribute('aria-pressed', v);
     });
     this.set('wiping', wiping, (v) => el.lights.classList.toggle('wiping', v));
+    this.set('wipers', wipersNote, (v) => { el.wipers.hidden = !v; }); // the reverse camera's picture needs the room
     this.set('beams', lightsOn && highBeams, (v) => {
       el.beam.classList.toggle('lit', v);
       el.touch.querySelector('[data-command="beams"]').setAttribute('aria-pressed', v);

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CrossingView } from './railroad.js';
+import { CAR } from './garage.js';
 import { eyeShine } from './night.js';
 import { night, PAINT, reflective, whenNight } from './nightview.js';
 
@@ -68,6 +69,78 @@ function buildRain(scene) {
     uniforms.drift.value.addScaledVector(wind, dt);
     // Seen from a moving car the drops slant towards you.
     uniforms.streak.value.copy(velocity).sub(wind).multiplyScalar(0.035);
+  };
+}
+
+// ---------------------------------------------------------------- spray
+
+const PUFFS = 12; // behind each wheel
+const SPRAYERS = 10; // cars that raise it at once, the nearest
+
+/** The mist that tires throw up from a wet road. */
+function buildSpray(scene) {
+  const most = PUFFS * SPRAYERS * 2;
+  const g = new THREE.BufferGeometry();
+  const attribute = (name, size) => {
+    const a = new THREE.BufferAttribute(new Float32Array(most * size), size).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute(name, a);
+    return a;
+  };
+  const at = attribute('position', 3);
+  const look = attribute('look', 2); // size in metres, and how thick
+  const material = new THREE.ShaderMaterial({
+    uniforms: { tall: { value: 500 }, ...night }, transparent: true, depthWrite: false,
+    vertexShader: `
+      attribute vec2 look;
+      uniform float tall;
+      varying float thick;
+      ${PAINT[0]}
+      void main() {
+        vec4 mv = viewMatrix * vec4(position, 1.0);
+        float far = length(mv.xyz);
+        thick = look.y * smoothstep(1.5, 5.0, far);
+        if (night > 0.0) thick *= 0.12 + 0.8 * beamAt(position);
+        gl_PointSize = min(200.0, look.x * tall * projectionMatrix[1][1] / far);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying float thick;
+      void main() {
+        float soft = max(0.0, 1.0 - length(gl_PointCoord - 0.5) * 2.0);
+        gl_FragColor = vec4(0.8, 0.84, 0.87, thick * soft * soft);
+      }`,
+  });
+  const points = new THREE.Points(g, material);
+  points.frustumCulled = points.visible = false;
+  points.userData.moves = true;
+  const size = new THREE.Vector2();
+  points.onBeforeRender = (renderer) => { material.uniforms.tall.value = (renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(size).y) / 2; };
+  scene.add(points);
+  let time = 0;
+  /** cars: [{ x, y, z, fx, fz (forward), v, back (m to the rear wheels), half }], nearest first. */
+  return (wet, dt, cars) => {
+    time += dt;
+    let n = 0;
+    if (wet > 0.15) {
+      for (const { x, y, z, fx, fz, v, back, half } of cars) {
+        if (v < 6 || n >= most) continue;
+        const strength = Math.min(1, (v - 6) / 16) * wet;
+        for (const side of [-1, 1]) {
+          for (let k = 0; k < PUFFS; k++, n++) {
+            const age = (time * 1.9 + k / PUFFS + (side > 0 ? 0.04 : 0)) % 1;
+            const shake = Math.sin((k * 12.9 + side) * 78.2 + Math.floor(time * 1.9 + k / PUFFS) * 3.7);
+            const along = -back - age * (1.2 + v * 0.17);
+            const across = side * half * 0.8 + shake * 0.28 * age;
+            at.setXYZ(n, x + fx * along - fz * across, y + 0.12 + age * (0.6 + 0.25 * shake), z + fz * along + fx * across);
+            look.setXY(n, 0.35 + age * 1.9, 0.34 * strength * (1 - age) * Math.min(1, age * 7));
+          }
+        }
+      }
+    }
+    points.visible = n > 0;
+    if (!n) return;
+    g.setDrawRange(0, n);
+    at.needsUpdate = look.needsUpdate = true;
   };
 }
 
@@ -275,10 +348,13 @@ export function flaggerSpot(net, road, s, dir) {
   return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, dx: p.dx * dir, dz: p.dz * dir };
 }
 
+const ahead = new THREE.Vector3();
+
 export class Effects {
   constructor(scene, net, hazards) {
     this.hazards = hazards;
     this.rain = buildRain(scene);
+    this.spray = buildSpray(scene);
     this.deer = new DeerView(scene);
     this.work = new WorkView(scene, net, hazards.cones);
     this.crossing = new CrossingView(scene, net);
@@ -290,9 +366,22 @@ export class Effects {
     this.crossing.glow(glows);
   }
 
-  /** velocity: the car's, as a THREE.Vector3; dt is 0 while paused. */
-  update(alpha, dt, velocity) {
-    this.rain(this.hazards.weather.rain, dt, velocity);
+  /** Whoever is near enough for their spray to be seen, the student first. root: the student's model. */
+  wheels(root, velocity) {
+    const { x, y, z } = root.position;
+    ahead.set(1, 0, 0).applyQuaternion(root.quaternion);
+    const own = { x, y: y - CAR.rideHeight, z, fx: ahead.x, fz: ahead.z, v: velocity.length(), back: CAR.axle, half: CAR.half };
+    const others = this.hazards.traffic.cars
+      .map((c) => ({ x: c.x, y: c.y, z: c.z, fx: Math.cos(c.heading), fz: Math.sin(c.heading), v: c.v, back: c.length * 0.3, half: c.width / 2, away: Math.hypot(c.x - x, c.z - z) }))
+      .filter((c) => c.away < 90).sort((a, b) => a.away - b.away);
+    return [own, ...others.slice(0, SPRAYERS - 1)];
+  }
+
+  /** velocity: the car's, as a THREE.Vector3; dt is 0 while paused; root: its model. */
+  update(alpha, dt, velocity, root) {
+    const { rain, wet } = this.hazards.weather;
+    this.rain(rain, dt, velocity);
+    this.spray(wet, dt, wet > 0.15 ? this.wheels(root, velocity) : []);
     this.deer.update(this.hazards, alpha, dt);
     this.work.update(dt || 1);
     this.crossing.update(this.hazards, alpha, dt);

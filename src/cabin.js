@@ -8,6 +8,7 @@ import { isNight } from './nightview.js';
 import { glassPane, rounded, SCREEN } from './rearview.js';
 import { OFF } from './songs.js';
 import { drawScreen } from './tuner.js';
+import { grainMap, paintwork } from './surfaces.js';
 import { bar, paint } from './vehicles.js';
 
 export const SEAT = -0.38;
@@ -21,12 +22,12 @@ export const EYE = { get x() { return -0.22 + CAR.ahead; }, get y() { return EYE
 // The windshield runs from the back edge of the hood up to the header.
 export const GLASS = { foot: [0.955, 0.765], top: [0.3, 1.36] };
 
-const SHELL = '#f4f5f2', SOFT = '#3a3e43', DARK = '#17191b', FRAME = '#4a4e52', METAL = '#a9b0b5';
+const SHELL = '#f4f5f2', SOFT = '#3a3e43', DARK = '#17191b', METAL = '#a9b0b5';
 /** Seats, dashboard and headliner of each class. */
 const TRIM = {
-  sedan: { cloth: '#5b6068', edge: '#454a51', dash: '#2b2e32', lining: '#b3afa6' },
-  suv: { cloth: '#8a8478', edge: '#5f5a51', dash: '#33363a', lining: '#c2beb4' },
-  pickup: { cloth: '#7a5f49', edge: '#4d3d31', dash: '#292a2c', lining: '#a5a199' },
+  sedan: { cloth: '#5b6068', edge: '#454a51', dash: '#2b2e32', lining: '#b3afa6', pillar: '#a39d92' },
+  suv: { cloth: '#8a8478', edge: '#5f5a51', dash: '#33363a', lining: '#c2beb4', pillar: '#b3ada0' },
+  pickup: { cloth: '#7a5f49', edge: '#4d3d31', dash: '#292a2c', lining: '#a5a199', pillar: '#968f84' },
 };
 export const SCREEN_TURN = (18 * Math.PI) / 180; // the center screen, toward the driver
 const DIAL = { max: 120, sweep: 1.5 * Math.PI, start: 1.25 * Math.PI };
@@ -51,16 +52,43 @@ function pad(w, h, d, x, y, z, lean = 0) {
     .translate(0, 0, 0.015 - d / 2).rotateY(Math.PI / 2).rotateZ(lean).translate(x, y, z);
 }
 
-// Inside the car the light is soft and even, whatever the sun and the ground outside do.
+// Inside the car the light is soft and even, whatever the sun and the ground outside do. Everything has a grain,
+// and what is metal shines as if it stood between the bright windows and the dark floor.
 const inside = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
 inside.userData.shared = true; // by one vehicle after another
+inside.onBeforeCompile = (shader) => {
+  shader.uniforms.grainMap = { value: grainMap() };
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vFacing, vToward;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vPlace = position;
+      vFacing = normal;
+      vToward = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform sampler2D grainMap;\nvarying vec3 vPlace, vFacing, vToward;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 n = normalize(vFacing);
+      vec3 share = abs(n) * abs(n);
+      vec3 q = vPlace * 5.0;
+      float grain = texture2D(grainMap, q.yz).r * share.x + texture2D(grainMap, q.xz).r * share.y + texture2D(grainMap, q.xy).r * share.z;
+      if (vColor.a > 0.3) {
+        float tilt = n.y + 0.35 * n.x + 0.25 * sin(vPlace.z * 9.0 + vPlace.x * 5.0);
+        diffuseColor.rgb *= mix(0.42, 1.25, smoothstep(-0.7, 0.9, tilt)) * (0.94 + 0.12 * grain);
+      } else {
+        diffuseColor.rgb *= 0.62 + 0.76 * grain;
+        float skim = 1.0 - abs(dot(n, normalize(vToward)));
+        diffuseColor.rgb += 0.045 * skim * skim * skim * max(0.0, n.y + 0.3); // daylight along the tops
+      }`);
+};
 
-function merged(parts, material = inside) {
+/** deep: darker towards the floor, for parts drawn where they stand in the room. */
+function merged(parts, { material = inside, deep = false } = {}) {
   const geometry = mergeGeometries(parts.map(([g, color]) => paint(g, color)));
   if (material === inside) {
-    const { normal, color } = geometry.attributes;
+    const { normal, color, position } = geometry.attributes;
     for (let i = 0; i < color.count; i++) {
-      const light = 0.78 + 0.2 * normal.getY(i) + 0.1 * normal.getX(i) + 0.05 * normal.getZ(i);
+      const sunk = deep ? 0.5 + 0.5 * THREE.MathUtils.smoothstep(position.getY(i), 0.3, 0.8) : 1;
+      const light = sunk * (0.76 + 0.24 * normal.getY(i) - 0.1 * normal.getX(i) + 0.05 * normal.getZ(i));
       color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
     }
   }
@@ -98,10 +126,10 @@ export class Cabin {
     this.trim = TRIM[CAR.class];
     const parts = [...this.bodywork(), ...this.doors(), ...this.dashboard(), ...this.seats()];
     for (const [g] of parts) g.scale(1, 1, this.wide);
-    const lit = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+    const coat = () => ({ material: paintwork('#ffffff', { vertexColors: true }) });
     const shell = ([, color]) => color === SHELL;
-    this.room.add(merged(parts.filter((part) => !shell(part))), merged(parts.filter(shell), lit()));
-    this.root.add(merged(this.outside(), lit()));
+    this.room.add(merged(parts.filter((part) => !shell(part)), { deep: true }), merged(parts.filter(shell), coat()));
+    this.root.add(merged(this.outside(), coat()));
     // One plain block throws the car's shadow.
     const shadow = new THREE.Mesh(block(CAR.length * 0.67, 1.05, CAR.width - 0.1, CAR.ahead - 0.3, 0.8 + CAR.lift, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     shadow.castShadow = true;
@@ -163,10 +191,10 @@ export class Cabin {
       [block(1.95, 0.04, 1.64, 0, 0.28, 0), DARK], // floor
       [block(0.4, 0.62, 1.72, -1.6, 0.6, 0), SOFT], // behind the rear seat
       [block(1.7, 0.035, 1.46, -0.5, 1.4, 0), this.trim.lining], // headliner
-      [bar([0.3, 1.385, -0.74], [0.3, 1.385, 0.74], 0.05, 0.07), FRAME], // windshield header
+      [bar([0.3, 1.385, -0.74], [0.3, 1.385, 0.74], 0.05, 0.07), this.trim.pillar], // windshield header
       [block(0.3, 0.02, 0.42, 0.13, 1.375, SEAT - 0.02), this.trim.lining], // sun visors, folded up
       [block(0.3, 0.02, 0.42, 0.13, 1.375, -SEAT + 0.02), this.trim.lining],
-      [bar([-1.34, 1.385, -0.72], [-1.34, 1.385, 0.72], 0.06, 0.06), FRAME],
+      [bar([-1.34, 1.385, -0.72], [-1.34, 1.385, 0.72], 0.06, 0.06), this.trim.pillar],
     ];
     if (kind === 'sedan') parts.push([block(0.62, 0.05, 1.6, -1.55, 0.93, 0), SOFT]); // shelf behind the rear seat
     if (kind === 'suv') { // the cargo area, with its own windows, up to the tailgate
@@ -176,11 +204,11 @@ export class Cabin {
         [block(-1.34 - top, 0.035, 1.46, (top - 1.34) / 2, 1.4, 0), this.trim.lining],
         [block(-1.8 - end, 0.04, 1.6, (end - 1.8) / 2, 0.6, 0), SOFT],
         [block(0.07, 0.6, 1.66, end, 0.62, 0), SOFT],
-        [bar([top, 1.385, -0.72], [top, 1.385, 0.72], 0.06, 0.08), FRAME],
+        [bar([top, 1.385, -0.72], [top, 1.385, 0.72], 0.06, 0.08), this.trim.pillar],
         ...[-1, 1].flatMap((side) => [
           [slab([[-1.78, 0.28], [-1.78, 0.93], [end, 0.9], [end, 0.28]], 0.06, side * 0.84), SHELL],
-          [bar([-1.34, 1.385, side * 0.715], [top, 1.385, side * 0.715], 0.05, 0.06), FRAME],
-          [bar([top, 1.4, side * 0.715], [end, 0.9, side * 0.8], 0.16, 0.06), FRAME],
+          [bar([-1.34, 1.385, side * 0.715], [top, 1.385, side * 0.715], 0.05, 0.06), this.trim.pillar],
+          [bar([top, 1.4, side * 0.715], [end, 0.9, side * 0.8], 0.16, 0.06), this.trim.pillar],
         ]),
       );
     }
@@ -198,12 +226,16 @@ export class Cabin {
         [block(0.42, 0.05, 0.09, -0.75, 0.66, side * 0.76), this.trim.dash],
         [block(0.12, 0.025, 0.02, 0.24, 0.77, side * 0.785), METAL], // handle
         [block(0.5, 0.16, 0.02, 0.1, 0.45, side * 0.785), this.trim.dash], // door pocket
-        [bar(at(0.95, 0.77, 0.83), at(0.3, 1.39, 0.715), 0.05, 0.05), FRAME], // windshield pillar
-        [bar(at(0.33, 1.385, 0.715), at(-1.36, 1.385, 0.715), 0.05, 0.06), FRAME], // over the windows
-        [bar(at(-0.38, 0.88, 0.83), at(-0.38, 1.4, 0.715), 0.13, 0.06), FRAME], // between the doors
+        [slab([[-0.96, 0.865], [0.32, 0.857], [0.93, 0.763], [0.93, 0.758], [0.32, 0.852], [-0.96, 0.86]], 0.004, side * 0.788), METAL], // a bright line along it
+        [slab([[-0.9, 0.58], [0.55, 0.58], [0.72, 0.68], [0.6, 0.735], [-0.9, 0.745]], 0.012, side * 0.786), this.trim.cloth], // its padded middle
+        [new THREE.CylinderGeometry(0.072, 0.072, 0.012, 24).rotateX(Math.PI / 2).translate(0.62, 0.47, side * 0.788), '#0c0d0e'], // loudspeaker
+        [new THREE.TorusGeometry(0.073, 0.004, 6, 24).translate(0.62, 0.47, side * 0.781), METAL],
+        [bar(at(0.95, 0.77, 0.83), at(0.3, 1.39, 0.715), 0.05, 0.05), this.trim.pillar], // windshield pillar
+        [bar(at(0.33, 1.385, 0.715), at(-1.36, 1.385, 0.715), 0.05, 0.06), this.trim.pillar], // over the windows
+        [bar(at(-0.38, 0.88, 0.83), at(-0.38, 1.4, 0.715), 0.13, 0.06), this.trim.pillar], // between the doors
         [bar(at(-0.38, 1.3, 0.715), at(-0.38, 0.9, 0.8), 0.045, 0.015), DARK], // seat belt
-        [bar(at(-0.98, 0.88, 0.83), at(-0.98, 1.4, 0.715), 0.06, 0.05), FRAME],
-        [bar(at(-1.34, 1.4, 0.715), at(-1.75, 0.92, 0.8), 0.14, 0.06), FRAME],
+        [bar(at(-0.98, 0.88, 0.83), at(-0.98, 1.4, 0.715), 0.06, 0.05), this.trim.pillar],
+        [bar(at(-1.34, 1.4, 0.715), at(-1.75, 0.92, 0.8), 0.14, 0.06), this.trim.pillar],
         [bar(at(0.72, 0.83, 0.85), at(0.72, 0.935, 0.98), 0.045, 0.03), DARK], // arm of the side mirror
       ];
     });
@@ -213,7 +245,15 @@ export class Cabin {
     return [
       [slab([[0.955, 0.28], [0.955, 0.795], [0.66, 0.835], [0.57, 0.825], [0.53, 0.78], [0.525, 0.72], [0.55, 0.62], [0.68, 0.5], [0.8, 0.42], [0.8, 0.28]], 1.6), this.trim.dash],
       [slab([[0.531, 0.745], [0.521, 0.745], [0.516, 0.725], [0.527, 0.72]], 1.56), METAL], // trim line
-      ...[-0.7, 0.27, 0.7].map((z) => [block(0.03, 0.05, z === 0.27 ? 0.1 : 0.12, 0.525, 0.785, z), DARK]), // vents
+      ...[-0.7, 0.27, 0.7].flatMap((z) => { // vents: a bright frame, a dark mouth and its blades
+        const across = z === 0.27 ? 0.1 : 0.12;
+        return [
+          [block(0.016, 0.058, across + 0.008, 0.533, 0.785, z), METAL], [block(0.02, 0.052, across + 0.002, 0.533, 0.785, z), '#050607'],
+          ...[-0.015, 0, 0.015].map((y) => [block(0.022, 0.004, across, 0.533, 0.785 + y, z), '#25282b']),
+          [block(0.026, 0.011, 0.008, 0.533, 0.785, z), METAL],
+        ];
+      }),
+      [slab([[0.664, 0.8365], [0.575, 0.8275], [0.572, 0.83], [0.661, 0.839]], 1.6), '#1b1d20'], // the seam along its top
       [block(0.03, 0.12, 0.42, 0.545, 0.655, 0.42), SOFT], // glove box
       // Hood and sides of the instrument binnacle
       [slab([[0.68, 0.82], [0.66, 0.905], [0.48, 0.915], [0.475, 0.9], [0.6, 0.885], [0.6, 0.82]], 0.4, SEAT), SOFT],
@@ -249,67 +289,134 @@ export class Cabin {
   }
 
   buildGauges() {
-    const [w, h] = [0.35, 0.095];
-    const face = facing(0.522, 0.852, SEAT * this.wide, 0.2);
-    const centers = [118, 394];
-    const { mesh } = panel(w, h, 512, (ctx, W, H) => {
-      ctx.fillStyle = '#0a0e12';
+    const [w, h] = [0.35, 0.112];
+    const [W, H] = [1280, 410]; // px
+    const face = facing(0.51, 0.834, SEAT * this.wide, 0.4);
+    face.add(merged([[w + 0.008, 0.004, 0, h / 2], [w + 0.008, 0.004, 0, -h / 2], [0.004, h, -w / 2, 0], [0.004, h, w / 2, 0]].map(([across, up, x, y]) => [block(across, up, 0.009, x, y, 0.002), METAL]))); // bezel
+    const at = (px, py, z = 0.003) => new THREE.Vector3((px / W - 0.5) * w, (0.5 - py / H) * h, z);
+    const dials = [[262, 208], [W - 262, 208]];
+    const R = 188;
+    const { mesh } = panel(w, h, W, (ctx) => {
+      const back = ctx.createLinearGradient(0, 0, 0, H);
+      back.addColorStop(0, '#0b0d10');
+      back.addColorStop(1, '#15181c');
+      ctx.fillStyle = back;
       ctx.fillRect(0, 0, W, H);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      centers.forEach((x, dial) => {
-        const y = H / 2 + 6;
-        const steps = dial ? 8 : 6;
-        ctx.strokeStyle = '#4fb6ff';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(x, y, 62, 0.75 * Math.PI, 0.25 * Math.PI);
-        ctx.stroke();
-        for (let i = 0; i <= steps * 2; i++) {
-          const a = 0.75 * Math.PI + (i / (steps * 2)) * DIAL.sweep;
-          const red = dial && i > 12;
-          ctx.strokeStyle = red ? '#ff4b3e' : '#eaf4fb';
-          ctx.lineWidth = i % 2 ? 2 : 4;
+      dials.forEach(([x, y], dial) => {
+        const ring = ctx.createLinearGradient(0, y - R, 0, y + R); // dark chrome, lit from above
+        for (const [stop, color] of [[0, '#d5dadd'], [0.22, '#6d7478'], [0.5, '#2c3134'], [0.8, '#555c60'], [1, '#9aa2a6']]) ring.addColorStop(stop, color);
+        const disc = ctx.createRadialGradient(x, y - 30, 10, x, y, R);
+        disc.addColorStop(0, '#1d2328');
+        disc.addColorStop(1, '#070809');
+        for (const [r, fill] of [[R + 6, '#000'], [R + 2, ring], [R - 7, '#050607'], [R - 10, disc]]) {
+          ctx.fillStyle = fill;
           ctx.beginPath();
-          ctx.moveTo(x + Math.cos(a) * 60, y + Math.sin(a) * 60);
-          ctx.lineTo(x + Math.cos(a) * (i % 2 ? 54 : 50), y + Math.sin(a) * (i % 2 ? 54 : 50));
-          ctx.stroke();
-          if (i % 2) continue;
-          ctx.fillStyle = red ? '#ff4b3e' : '#eaf4fb';
-          ctx.font = '700 15px Arial, Helvetica, sans-serif';
-          ctx.fillText(dial ? i / 2 : (i / 2) * 20, x + Math.cos(a) * 38, y + Math.sin(a) * 38);
+          ctx.arc(x, y, r, 0, 7);
+          ctx.fill();
         }
-        ctx.fillStyle = '#8fa6b5';
-        ctx.font = '700 12px Arial, Helvetica, sans-serif';
-        ctx.fillText(dial ? 'x1000' : 'MPH', x, y + 34);
+        const [steps, small] = dial ? [8, 5] : [6, 4];
+        const angle = (t) => 0.75 * Math.PI + t * DIAL.sweep;
+        const line = (a, from, to) => { ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * from, y + Math.sin(a) * from); ctx.lineTo(x + Math.cos(a) * to, y + Math.sin(a) * to); ctx.stroke(); };
+        if (dial) { // where the engine turns too fast
+          ctx.strokeStyle = '#d8261c';
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          ctx.arc(x, y, R - 19, angle(6.5 / 8), angle(1));
+          ctx.stroke();
+        }
+        for (let i = 0; i <= steps * small; i++) {
+          const long = i % small === 0;
+          ctx.strokeStyle = dial && i / small >= 6.5 ? '#ff5a4d' : '#f4f7f8';
+          ctx.lineWidth = long ? 6 : 2.5;
+          line(angle(i / (steps * small)), R - 15, long ? R - 40 : R - 28);
+          if (!long) continue;
+          const a = angle(i / (steps * small));
+          ctx.fillStyle = dial && i / small >= 7 ? '#ff5a4d' : '#f4f7f8';
+          ctx.font = `700 ${dial ? 38 : 34}px Arial, Helvetica, sans-serif`;
+          ctx.fillText(dial ? i / small : (i / small) * 20, x + Math.cos(a) * (R - 65), y + Math.sin(a) * (R - 63));
+        }
+        ctx.fillStyle = '#9fb0b8';
+        ctx.font = '700 23px Arial, Helvetica, sans-serif';
+        ctx.fillText(dial ? 'x1000 rpm' : 'MPH', x, y + 100);
       });
+      const frame = ctx.createLinearGradient(0, 86, 0, 324); // round the display in the middle
+      frame.addColorStop(0, '#565d61');
+      frame.addColorStop(1, '#23272a');
+      ctx.fillStyle = frame;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 172, 86, 344, 238, 22);
+      ctx.fill();
     });
     face.add(mesh);
-    const height = 512 * (h / w);
-    const at = (px, py, z = 0.003) => new THREE.Vector3((px / 512 - 0.5) * w, (0.5 - py / height) * h, z);
     const glow = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
-    this.needles = centers.map((px) => {
-      const needle = new THREE.Mesh(mergeGeometries([new THREE.BoxGeometry(0.0022, 0.044, 0.001).translate(0, 0.017, 0), new THREE.CylinderGeometry(0.005, 0.005, 0.002, 12).rotateX(Math.PI / 2).toNonIndexed()].map((g) => (g.index ? g.toNonIndexed() : g))), glow('#ff7a2f'));
-      needle.position.copy(at(px, height / 2 + 6));
-      face.add(needle);
+    // Red needles on dark caps
+    const pointer = new THREE.Shape([[-0.0019, -0.011], [0.0019, -0.011], [0.0009, 0.041], [-0.0009, 0.041]].map(([x, y]) => new THREE.Vector2(x, y)));
+    this.needles = dials.map(([x, y]) => {
+      const needle = new THREE.Mesh(new THREE.ShapeGeometry(pointer), glow('#ff2a1c'));
+      needle.position.copy(at(x, y));
+      const cap = new THREE.Mesh(new THREE.CircleGeometry(0.0068, 20), glow('#1a1d20'));
+      cap.position.copy(at(x, y, 0.004));
+      face.add(needle, cap);
       return needle;
     });
-    const arrow = (dir) => new THREE.ShapeGeometry(new THREE.Shape([[1, 0], [0, 1], [0, 0.4], [-1, 0.4], [-1, -0.4], [0, -0.4], [0, -1]].map(([x, y]) => new THREE.Vector2(x * 0.009, y * 0.009)))).rotateZ(dir < 0 ? Math.PI : 0);
+    // The display between them: speed, unit and gear
+    this.display = panel((320 / W) * w, (204 / H) * h, 320, () => {});
+    this.display.mesh.position.copy(at(W / 2, 205, 0.001));
+    this.displayed = null;
+    face.add(this.display.mesh);
+    const arrow = (dir) => new THREE.ShapeGeometry(new THREE.Shape([[1, 0], [0, 1], [0, 0.4], [-1, 0.4], [-1, -0.4], [0, -0.4], [0, -1]].map(([x, y]) => new THREE.Vector2(x * 0.008, y * 0.0068)))).rotateZ(dir < 0 ? Math.PI : 0);
     const lamp = (geometry, color, px, py) => { const m = new THREE.Mesh(geometry, glow(color)); m.position.copy(at(px, py)); face.add(m); return m; };
+    const mid = W / 2;
     this.lamps = {
-      left: lamp(arrow(-1), '#3dfc7a', 226, 40),
-      right: lamp(arrow(1), '#3dfc7a', 286, 40),
-      lights: lamp(new THREE.CircleGeometry(0.007, 14), '#3dfc7a', 256, 100),
+      left: lamp(arrow(-1), '#3dfc7a', mid - 124, 46),
+      right: lamp(arrow(1), '#3dfc7a', mid + 124, 46),
+      lights: lamp(new THREE.CircleGeometry(0.0055, 14), '#3dfc7a', mid - 124, 362),
       // The high beams' symbol: a lamp and its level rays
       high: lamp(mergeGeometries([
-        new THREE.CircleGeometry(0.0075, 14, -Math.PI / 2, Math.PI).translate(0.002, 0, 0),
-        ...[-1, 0, 1].map((i) => new THREE.PlaneGeometry(0.009, 0.0016).translate(-0.0055, i * 0.0045, 0)),
-      ]), '#3f8cff', 256, 72),
-      park: lamp(new THREE.CircleGeometry(0.007, 14), '#ff3b30', 232, 128),
-      defrost: lamp(new THREE.CircleGeometry(0.007, 14), '#ffb020', 280, 128),
+        new THREE.CircleGeometry(0.0065, 14, -Math.PI / 2, Math.PI).translate(0.002, 0, 0),
+        ...[-1, 0, 1].map((i) => new THREE.PlaneGeometry(0.008, 0.0014).translate(-0.005, i * 0.004, 0)),
+      ]), '#3f8cff', mid, 46),
+      park: lamp(new THREE.CircleGeometry(0.0055, 14), '#ff3b30', mid, 362),
+      defrost: lamp(new THREE.CircleGeometry(0.0055, 14), '#ffb020', mid + 124, 362),
     };
     this.dials = [0, 0]; // shown so far, 0..1
     this.room.add(face);
+  }
+
+  /** gear as on the lever, with the number that the gearbox has picked: D3, R or P. */
+  showDisplay(mph, gear) {
+    const key = `${mph}|${gear}|${isNight()}`;
+    if (key === this.displayed) return;
+    this.displayed = key;
+    this.display.redraw((ctx, W, H) => {
+      const dark = isNight();
+      const back = ctx.createLinearGradient(0, 0, 0, H);
+      back.addColorStop(0, dark ? '#1d2c26' : '#c9d6c4');
+      back.addColorStop(1, dark ? '#13201b' : '#a9b9a6');
+      ctx.fillStyle = back;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = dark ? '#a8e6c0' : '#10181a';
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'right';
+      ctx.font = '700 132px Arial, Helvetica, sans-serif';
+      ctx.fillText(mph, 196, 126);
+      ctx.textAlign = 'left';
+      ctx.font = '700 38px Arial, Helvetica, sans-serif';
+      ctx.fillText('mph', 212, 124);
+      ctx.fillRect(20, 144, W - 40, 3);
+      ctx.font = '700 44px Arial, Helvetica, sans-serif';
+      ['P', 'R', 'D'].forEach((g, i) => {
+        const on = gear[0] === g;
+        const x = 26 + i * 62;
+        ctx.globalAlpha = on ? 1 : 0.35;
+        ctx.fillText(g, x, 190);
+        ctx.globalAlpha = 1;
+      });
+      ctx.textAlign = 'right';
+      ctx.fillText(gear, W - 24, 190);
+    });
   }
 
   buildScreen() {
@@ -317,7 +424,7 @@ export class Cabin {
     const stand = facing(0.487, 0.842, 0.02, 0.18, -SCREEN_TURN);
     const plate = (grow, depth, z) => new THREE.ExtrudeGeometry(rounded(w + grow, h + grow, 0.012 + grow / 3), { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, z - depth);
     // A thin dark frame, in a housing that runs back into the dashboard
-    stand.add(merged([[plate(0.014, 0.016, -0.001), DARK], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
+    stand.add(merged([[plate(0.014, 0.016, -0.001), '#08090a'], [plate(0.018, 0.012, -0.004), METAL], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
     this.screen = panel(w, h, 520, () => {}, 0.008);
     this.shown = null;
     this.rear = new THREE.Group(); // the reverse camera's picture, over whichever page is on
@@ -336,14 +443,23 @@ export class Cabin {
   }
 
   buildWheel() {
-    const mount = facing(0.32, 0.8, SEAT * this.wide, 0.4);
+    const mount = facing(0.32, 0.793, SEAT * this.wide, 0.4);
     this.wheel = merged([
-      [new THREE.TorusGeometry(0.17, 0.0155, 10, 40), DARK],
-      ...[-1, 1].map((side) => [block(0.11, 0.032, 0.014, side * 0.105, 0.002, -0.006), SOFT]),
-      ...[-1, 1].map((side) => [block(0.05, 0.012, 0.016, side * 0.105, 0.002, -0.002), METAL]),
-      [block(0.036, 0.11, 0.014, 0, -0.105, -0.006), SOFT],
-      [new THREE.CylinderGeometry(0.058, 0.066, 0.034, 20).rotateX(Math.PI / 2), SOFT],
-      [new THREE.CylinderGeometry(0.02, 0.02, 0.038, 16).rotateX(Math.PI / 2), METAL],
+      [new THREE.TorusGeometry(0.186, 0.0155, 14, 64), '#1e2023'],
+      ...[0.35, Math.PI - 0.95].map((a) => [new THREE.TorusGeometry(0.186, 0.0172, 14, 10, 0.6).rotateZ(a), '#26292c']), // grips
+      ...Array.from({ length: 72 }, (_, i) => [ // the seam of its leather, stitch by stitch
+        new THREE.BoxGeometry(0.0016, 0.0068, 0.0016).rotateZ(i % 2 ? 0.5 : -0.5).translate(0.1722, 0, 0.0073).rotateZ((i / 72) * Math.PI * 2), '#a8a49b']),
+      ...[-1, 1].flatMap((side) => [
+        [block(0.118, 0.034, 0.014, side * 0.117, 0.004, -0.006), '#2a2d31'],
+        [new THREE.ExtrudeGeometry(new THREE.Shape([[0.062, -0.02], [0.17, -0.011], [0.17, -0.017], [0.062, -0.029]].map(([x, y]) => new THREE.Vector2(side * x, y))), { depth: 0.017, bevelEnabled: false }).translate(0, 0, -0.012), METAL], // bright blades under the spokes
+        ...[0.092, 0.122].map((x) => [block(0.022, 0.016, 0.004, side * x, 0.006, 0.003), '#0d0e10']),
+        ...[0.092, 0.122].map((x) => [block(0.009, 0.0024, 0.001, side * x, 0.006, 0.0056), '#c9ced1']),
+      ]),
+      ...[-1, 1].map((side) => [new THREE.BoxGeometry(0.014, 0.12, 0.014).rotateZ(side * 0.2).translate(side * 0.026, -0.116, -0.006), METAL]),
+      [block(0.04, 0.12, 0.01, 0, -0.115, -0.008), '#2a2d31'],
+      [pad(0.15, 0.115, 0.036, 0, 0, 0).rotateY(-Math.PI / 2), '#26292c'],
+      [new THREE.TorusGeometry(0.0195, 0.0024, 8, 28).translate(0, 0.004, 0.0185), METAL],
+      [new THREE.TorusGeometry(0.0095, 0.0018, 8, 20).translate(0, 0.004, 0.0185), METAL],
     ]);
     const column = merged([
       [new THREE.CylinderGeometry(0.034, 0.05, 0.26, 14).rotateX(Math.PI / 2).translate(0, 0, -0.15), this.trim.dash],
@@ -367,10 +483,12 @@ export class Cabin {
   /** cloud: 0..1, how dark the storm makes it. */
   update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false, rear = false, page = 'route', station = OFF }) {
     this.rear.visible = rear;
-    inside.color.setScalar(isNight() ? 0.16 : 1 - 0.45 * cloud);
+    inside.color.setScalar(isNight() ? 0.11 : 1 - 0.45 * cloud);
     this.wheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
     const ease = 1 - Math.exp(-10 * dt);
-    [car.mph / DIAL.max, revs(car) / 8].forEach((value, i) => {
+    const { rpm, gear } = gearbox(car);
+    this.showDisplay(Math.round(Math.abs(car.mph)), parkBrake && Math.abs(car.mph) < 1 ? 'P' : car.reversing ? 'R' : `D${gear}`);
+    [car.mph / DIAL.max, rpm / 8].forEach((value, i) => {
       this.dials[i] += (Math.min(1, value) - this.dials[i]) * ease;
       this.needles[i].rotation.z = DIAL.start - this.dials[i] * DIAL.sweep - Math.PI / 2;
     });
@@ -385,10 +503,10 @@ export class Cabin {
   }
 }
 
-/** Engine speed in thousands: an automatic gearbox changing up as the car gathers speed. */
-function revs(car) {
+/** Engine speed in thousands, and the gear: an automatic gearbox changing up as the car gathers speed. */
+function gearbox(car) {
   const gears = [0, 16, 30, 46, 68, 130];
   const v = Math.abs(car.speed) * MPH;
   const g = Math.max(1, gears.findIndex((top) => v < top));
-  return 0.8 + (g === 1 ? v / 16 : 0.35 + 0.65 * ((v - gears[g - 1]) / (gears[g] - gears[g - 1]))) * 2 + car.throttle * 0.7;
+  return { gear: g, rpm: 0.8 + (g === 1 ? v / 16 : 0.35 + 0.65 * ((v - gears[g - 1]) / (gears[g] - gears[g - 1]))) * 2 + car.throttle * 0.7 };
 }

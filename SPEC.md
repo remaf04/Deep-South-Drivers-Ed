@@ -579,6 +579,25 @@
 - Tire hum rises in pitch and loudness with speed. Wind starts at about 30 mph. Crickets are heard only at night, stopped and in dry weather, and fade in slowly.
 - All sound stops while the page is hidden.
 
+## Graphics upgrade (before Milestone 28)
+Same driving, physics, right-hand U.S. lane rules, phone controls and Milestones 1–27; a new look, after a reference video.
+- **Dry Deep South daylight by default:** Sun-bleached asphalt with grain, tire wear, tar cracks and weathered lines; dry grass, dirt and gravel shoulders with red-clay streaks in Alabama; W-beam guardrails with bolted posts.
+- **Reflections and soft shadows:** The sky shows in car paint, glass and chrome. ACES tone mapping. A soft shadow under every car.
+- **Sky and trees:** A blue-to-warm-haze sky dome with cumulus clouds and matching haze; trees made of many clumps of leaves on dark bark.
+- **Rain only in storms:** Wet, reflecting asphalt, tire spray, an overcast sky, raindrops on the windshield and "Wipers · Auto" belong to active rainstorms, and fade back to dry when the storm clears.
+- **U.S. left-hand-drive cockpit:** Grained dash and doors, bright trim, a stitched steering wheel, and a dual-dial cluster (MPH and tachometer) with red needles and a digital speed and gear display in the middle. Navigation, the reverse camera and the radio stay on the Milestone 25 screen; the mirrors keep working; there is no phone on the dash.
+- **U.S. roadside:** Overhead green interstate exit signs, white-on-black mile markers and Deep South billboards, next to the yellow diamond warning signs that were already there.
+
+### Graphics upgrade decisions
+- Everything is still drawn by the game: textures on canvases when it starts, the clouds once by the graphics chip. No image or model files.
+- Three pictures of the sky are kept for reflections (clear day, storm, night). They change places halfway through a storm's arrival, when both are equally bright, so nothing jumps.
+- Guardrails run along the interstate (both sides and the median) and on the outside of bends on the country roads. They are solid. There are gaps at the ramp's merge, in work zones, at the railroad and where deer cross.
+- Billboards stand on one steel post, 15 m from the pavement, facing drivers on the route. Hitting the post counts as a collision. Every business on them is made up.
+- Mile markers stand every fifth of a mile on the interstate and US-82, white on black as asked for. (Real U.S. ones are green.)
+- From the driver's seat on a computer, the speed, limit and lights move from the bottom to a slim strip at the top, so that the new cluster can be seen. Phones keep their layout.
+- Trees are drawn in full only near the car; farther off, a version with a quarter of the corners takes over.
+- The Milestone 29 landmarks are not part of this. Its mile markers and overhead interstate signs are now done.
+
 ## Milestone 28 (Free-Roam Cruise Mode)
 Status: not built yet.
 - **Free-Roam Cruise Mode & Pull-Off Stops:** Add **Free Cruise Mode** to the main menu (no exam failure or point deductions, optional coaching tips, Day/Night toggle supported) with pull-off **Welcome Centers**, **Gas Stations**, and **Interstate Rest Areas** where players can park to switch vehicles or toggle Day/Night.

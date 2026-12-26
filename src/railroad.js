@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { reflective } from './nightview.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addMesh, canvasTexture, lambert, signText } from './world.js';
+import { canvasTexture, lambert } from './surfaces.js';
+import { addMesh, signText } from './world.js';
 import { box, paint } from './vehicles.js';
 import { TRAIN } from './hazards.js';
 

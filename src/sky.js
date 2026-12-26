@@ -1,0 +1,225 @@
+// The sky of every place to drive: a dome with fair-weather clouds and a storm ceiling, the haze on the horizon,
+// the sun or the moon, and the picture of all that which shows in paint, glass, chrome and wet asphalt.
+import * as THREE from 'three';
+import { buildStars, isNight, MOON, whenNight } from './nightview.js';
+import { wet } from './surfaces.js';
+
+export const VIEW_DISTANCE = 950;
+const SUN = new THREE.Vector3(-60, 85, 45);
+
+// Colors as the light adds up, before the tone mapping. shine: how strongly the sky shows in things.
+const CLEAR = { fog: new THREE.Color('#d9dccf'), near: 170, far: VIEW_DISTANCE - 40, sun: 3.1, sky: 1.45, exposure: 1.06, shine: 1 };
+const STORM = { fog: new THREE.Color('#6d777d'), near: 40, far: 430, sun: 0.35, sky: 1.3, exposure: 1.1, shine: 1 };
+const DARK = { fog: new THREE.Color('#0c1526'), near: 60, far: 700, sun: 0.75, sky: 0.42, exposure: 1.6, shine: 1 };
+const DARK_STORM = { fog: new THREE.Color('#0a0f17'), near: 30, far: 400, sun: 0.05, sky: 0.5, exposure: 1.6, shine: 0.8 };
+const BLUES = { day: ['#1d62ad', '#7fb4dc'], dark: ['#040813', '#070e1d'] }; // straight up, and halfway down
+
+const NOISE = `
+  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+  float layers(vec2 p) {
+    float sum = 0.0, share = 0.5;
+    for (int i = 0; i < 6; i++) { sum += noise(p) * share; p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; share *= 0.5; }
+    return sum;
+  }`;
+
+/** All the clouds there are, drawn once: across, the way round; up, the root of the height. Red: cumulus; green: the light on it; blue: the storm; alpha: thin high cloud. */
+const BAKE = `
+  varying vec2 vUv;
+  ${NOISE}
+  void main() {
+    float up = vUv.y * vUv.y * 90.0; // degrees above the horizon
+    float round = vUv.x * 360.0;
+    float body = 0.0, light = 0.0;
+    // Rows of cumulus, from far and small to near and large, each over the ones behind it
+    for (int row = 0; row < 4; row++) {
+      float r = float(row);
+      float base = row == 0 ? 3.5 : row == 1 ? 8.0 : row == 2 ? 16.0 : 33.0;
+      float across = row == 0 ? 12.0 : row == 1 ? 24.0 : row == 2 ? 40.0 : 60.0; // degrees from one to the next: 360 divides by each
+      for (int side = -1; side <= 1; side++) {
+        float cell = floor(round / across) + float(side);
+        float id = mod(cell, 360.0 / across) + r * 57.0;
+        if (hash(vec2(id, 3.7)) < 0.32) continue;
+        vec2 size = across * vec2(0.3 + 0.3 * hash(vec2(id, 9.1)), 0.13 + 0.12 * hash(vec2(id, 5.3)));
+        vec2 at = vec2(round - (cell + 0.5 + 0.5 * (hash(vec2(id, 1.9)) - 0.5)) * across, up - base - across * 0.12 * hash(vec2(id, 7.7)));
+        vec2 d = at / size;
+        if (d.y < 0.0) d.y *= 3.4; // flat underneath
+        vec2 q = at / across * 7.0 + id * 3.1;
+        float puff = layers(q);
+        float thick = 1.0 - length(d) + (puff - 0.5) * 1.7;
+        float mine = smoothstep(0.02, 0.34, thick);
+        float shade = clamp(0.42 + 0.5 * d.y + (layers(q + vec2(0.35, -0.45)) - puff) * -2.2 - 0.1 * thick, 0.0, 1.0);
+        light = mix(light, shade, mine);
+        body = max(body, mine);
+      }
+    }
+    float a = radians(round), e = radians(up);
+    vec2 plane = vec2(cos(a), sin(a)) * cos(e) / (sin(e) + 0.16); // a flat ceiling
+    float roll = layers(plane * 0.9 + 1.4 * vec2(layers(plane * 0.7 + 3.0), layers(plane * 0.7 + 9.0)));
+    float storm = smoothstep(0.22, 0.78, roll);
+    float thin = smoothstep(0.52, 0.85, layers(plane * vec2(0.5, 2.1) + 20.0)) * 0.55;
+    gl_FragColor = vec4(body, light, storm, thin);
+  }`;
+
+const DOME = [`
+  varying vec3 vWay;
+  varying float vRound;
+  void main() {
+    vWay = position;
+    vRound = uv.x;
+    gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; // behind everything, wherever the camera is
+  }`, `
+  uniform sampler2D cloudMap;
+  uniform vec3 haze, high, middle, sunWay, sunTint, below;
+  uniform float storm, dark, ground;
+  varying vec3 vWay;
+  varying float vRound;
+  void main() {
+    vec3 way = normalize(vWay);
+    float up = max(way.y, 0.0);
+    vec4 cloud = texture2D(cloudMap, vec2(vRound, sqrt(asin(min(up, 1.0)) / 1.5708)));
+    float sun = max(dot(way, sunWay), 0.0);
+    vec3 fair = mix(haze, middle, smoothstep(0.0, 0.26, up));
+    fair = mix(fair, high, smoothstep(0.12, 0.85, up));
+    float day = 1.0 - dark;
+    fair = mix(fair, vec3(0.95, 0.95, 0.93), cloud.a * smoothstep(0.1, 0.4, up) * day);
+    fair += sunTint * day * (0.28 * pow(sun, 6.0) + 0.5 * pow(sun, 90.0) + 14.0 * smoothstep(0.9994, 0.9998, sun) * (1.0 - ground));
+    vec3 cumulus = mix(vec3(0.42, 0.48, 0.57), vec3(1.12, 1.08, 1.02), cloud.g) + 0.2 * sunTint * pow(sun, 8.0);
+    cumulus = mix(haze, cumulus, smoothstep(0.02, 0.24, up)); // far ones stand in the haze
+    fair = mix(fair, cumulus, cloud.r * smoothstep(0.015, 0.06, up) * day);
+    vec3 heavy = mix(vec3(0.045, 0.056, 0.068), vec3(0.3, 0.33, 0.35), cloud.b) * (1.0 - 0.955 * dark);
+    heavy = mix(haze, heavy, smoothstep(0.0, 0.2, up));
+    vec3 color = mix(fair, heavy, storm);
+    color = mix(color, below * (1.0 - 0.6 * storm), ground * smoothstep(0.0, -0.08, way.y));
+    gl_FragColor = vec4(color, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`];
+
+/** What all the domes share; the renderer fills in the clouds. */
+const shared = { cloudMap: { value: null }, sunWay: { value: SUN.clone().normalize() }, sunTint: { value: new THREE.Color('#ffdca0') }, below: { value: new THREE.Color('#4d5340') } };
+const domeShape = () => new THREE.SphereGeometry(1, 64, 32);
+const domeMaterial = (uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: DOME[0], fragmentShader: DOME[1], side: THREE.DoubleSide, depthWrite: false, fog: false });
+
+let renderer = null;
+const reflections = {}; // 'day', 'storm' and 'dark': what shows in shiny things
+
+/** Give it the renderer once, before the first frame. Without one (in the tests) there is no sky to see. */
+export function setUpSky(webgl) {
+  renderer = webgl;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  drawClouds();
+  // A phone may throw away what was drawn while another app was in front.
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    for (const key of Object.keys(reflections)) delete reflections[key];
+    drawClouds();
+  });
+}
+
+function drawClouds() {
+  const target = new THREE.WebGLRenderTarget(2048, 1024, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping });
+  const material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: BAKE, depthTest: false, blending: THREE.NoBlending });
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  plate.frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(plate);
+  renderer.setRenderTarget(target);
+  renderer.render(scene, new THREE.Camera());
+  renderer.setRenderTarget(null);
+  plate.geometry.dispose();
+  material.dispose();
+  shared.cloudMap.value?.dispose();
+  shared.cloudMap.value = target.texture;
+}
+
+const BRIGHT = { day: 0.62, storm: 0.24 }; // about how much light each picture gives, so that one can stand in for the other halfway
+
+/** The picture of the sky for shiny things: 'day', 'storm' or 'dark'. */
+function reflection(key) {
+  if (reflections[key]) return reflections[key];
+  const dark = key === 'dark';
+  const [high, middle] = dark ? BLUES.dark : BLUES.day;
+  const scene = new THREE.Scene();
+  const value = (v) => ({ value: v });
+  const dome = new THREE.Mesh(domeShape(), domeMaterial({
+    ...shared, haze: value(dark ? DARK.fog : key === 'storm' ? STORM.fog : CLEAR.fog), high: value(new THREE.Color(high)), middle: value(new THREE.Color(middle)),
+    storm: value(key === 'storm' ? 1 : 0), dark: value(dark ? 1 : 0), ground: value(1), below: value(new THREE.Color(dark ? '#06080b' : '#4d5340')),
+  }));
+  dome.frustumCulled = false;
+  scene.add(dome);
+  const maker = new THREE.PMREMGenerator(renderer);
+  reflections[key] = maker.fromScene(scene).texture;
+  maker.dispose();
+  dome.geometry.dispose();
+  dome.material.dispose();
+  return reflections[key];
+}
+
+/** Draw what the coming drive will need, so that no storm has to wait for it. */
+export function readySky() {
+  if (!renderer) return;
+  for (const key of isNight() ? ['dark'] : ['day', 'storm']) reflection(key);
+}
+
+/** Sky, haze, clouds, and the sun or the moon. lit: streetlights brighten the night. Returns update(position, { cloud, wet }). */
+export function buildSky(scene, { lit = false } = {}) {
+  const uniforms = {
+    ...shared, haze: { value: CLEAR.fog.clone() }, high: { value: new THREE.Color() }, middle: { value: new THREE.Color() },
+    storm: { value: 0 }, dark: { value: 0 }, ground: { value: 0 },
+  };
+  const dome = new THREE.Mesh(domeShape(), domeMaterial(uniforms));
+  dome.frustumCulled = false;
+  dome.renderOrder = 90; // after all that is solid, so that only the open sky is drawn
+  scene.add(dome);
+  const stars = buildStars(scene);
+  scene.fog = new THREE.Fog(CLEAR.fog, CLEAR.near, CLEAR.far);
+  uniforms.haze.value = scene.fog.color;
+  const skylight = new THREE.HemisphereLight('#d8ecff', '#7d8a55', CLEAR.sky);
+  scene.add(skylight);
+  const sun = new THREE.DirectionalLight('#fff1d6', CLEAR.sun);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 240 });
+  sun.shadow.normalBias = 0.05;
+  scene.add(sun, sun.target);
+  const hues = { day: ['#cfe4ff', '#86825c', '#ffeccb'], dark: lit ? ['#d9cfc4', '#6f6a66', '#a9bfff'] : ['#8fa9e0', '#39456a', '#a9bfff'] };
+  whenNight((on) => {
+    const [above, below, disc] = on ? hues.dark : hues.day;
+    skylight.color.set(above);
+    skylight.groundColor.set(below);
+    sun.color.set(disc);
+    sun.shadow.intensity = on ? 0 : 1; // the moon's would not be worth their price
+    const [high, middle] = on ? BLUES.dark : BLUES.day;
+    uniforms.high.value.set(high);
+    uniforms.middle.value.set(middle);
+    uniforms.dark.value = on ? 1 : 0;
+  });
+
+  const update = (position, { cloud, wet: soaked }) => {
+    const dark = isNight();
+    const [fair, foul] = dark ? [DARK, DARK_STORM] : [CLEAR, STORM];
+    const mix = (key) => fair[key] + (foul[key] - fair[key]) * cloud;
+    scene.fog.color.copy(fair.fog).lerp(foul.fog, cloud);
+    scene.fog.near = mix('near');
+    scene.fog.far = mix('far');
+    sun.intensity = mix('sun');
+    skylight.intensity = mix('sky') * (lit && dark ? 1.7 : 1);
+    uniforms.storm.value = cloud;
+    wet.value = soaked;
+    if (dark) sun.position.copy(MOON).multiplyScalar(110).add(position);
+    else sun.position.copy(SUN).add(position);
+    sun.target.position.copy(position);
+    stars.update(position, cloud);
+    if (!renderer) return;
+    renderer.toneMappingExposure = mix('exposure');
+    const key = dark ? 'dark' : cloud < 0.5 ? 'day' : 'storm';
+    scene.environment = reflection(key);
+    // The two pictures change places halfway, when both are made as bright as each other.
+    scene.environmentIntensity = mix('shine') * (dark ? 1 : (BRIGHT.day + (BRIGHT.storm - BRIGHT.day) * cloud) / BRIGHT[key]);
+  };
+  return { update, stars };
+}

@@ -352,7 +352,7 @@ export class Cabin {
     face.add(mesh);
     const glow = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
     // Red needles on dark caps
-    const pointer = new THREE.Shape([[-0.0019, -0.011], [0.0019, -0.011], [0.0009, 0.041], [-0.0009, 0.041]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const pointer = new THREE.Shape([[-0.0019, -0.003], [0.0019, -0.003], [0.0009, 0.041], [-0.0009, 0.041]].map(([x, y]) => new THREE.Vector2(x, y)));
     this.needles = dials.map(([x, y]) => {
       const needle = new THREE.Mesh(new THREE.ShapeGeometry(pointer), glow('#ff2a1c'));
       needle.position.copy(at(x, y));

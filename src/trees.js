@@ -110,16 +110,16 @@ function grow({ wood, tufts, from, to }, fine) {
 export const TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, spec]) => [kind, () => grow(spec, 1)]));
 export const FAR_TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, spec]) => [kind, () => grow({ ...spec, wood: () => spec.wood().slice(0, kind === 'myrtle' ? 3 : 1) }, 0)]));
 
-/** Leaves and bark. ragged: light shows between the leaves at the edge of each tuft. */
-export function foliage({ ragged = true, extend = null } = {}) {
+/** Leaves and bark. Light shows between the leaves at the edge of each tuft. */
+export function foliage({ extend = null } = {}) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafMap() });
   material.onBeforeCompile = (shader) => {
     extend?.(shader);
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
       vec3 leaf = texture2D(map, vMapUv).rgb;
-      ${ragged ? 'if (vColor.a > 0.5 && abs(dot(normalize(vNormal), normalize(vViewPosition))) < smoothstep(0.36, 0.1, leaf.g) * 0.8) discard;' : ''}
+      if (vColor.a > 0.5 && abs(dot(normalize(vNormal), normalize(vViewPosition))) < smoothstep(0.36, 0.1, leaf.g) * 0.8) discard;
       diffuseColor.rgb *= vColor.a > 0.5 ? (0.045 + leaf * 4.3) : leaf * 4.2;`);
   };
-  material.customProgramCacheKey = () => `leaves ${ragged} ${!!extend}`;
+  material.customProgramCacheKey = () => `leaves ${!!extend}`;
   return material;
 }

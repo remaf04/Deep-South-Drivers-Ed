@@ -17,7 +17,7 @@ export const YELLOW = '#f0b323';
 export const WHITE = '#eeeeea';
 const DETAIL_DISTANCE = 400; // m: trees, poles, signs and buildings farther away are not drawn
 const CHUNK = 110; // m, squares of forest that are drawn or skipped together
-const CLOSE = 35; // m from such a square within which its trees show all their leaves
+const CLOSE = 45; // m from such a square within which its trees show all their leaves
 
 /** Per-state ground colours: base, alternate, bare soil, road edge. */
 const GROUND = {
@@ -1056,8 +1056,9 @@ function buildTrees(scene, net, blocked, hides, solids) {
     }
   }
   // Every square of forest twice, for close by and for far off, where fewer corners will do
+  const leaves = foliage({ extend: rising });
   const looks = [[TREES, true], [FAR_TREES, false]].map(([kinds, close]) => ({
-    close, material: foliage({ ragged: close, extend: rising }), shapes: Object.fromEntries(Object.entries(kinds).map(([k, make]) => [k, make()])),
+    close, material: leaves, shapes: Object.fromEntries(Object.entries(kinds).map(([k, make]) => [k, make()])),
   }));
   const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();

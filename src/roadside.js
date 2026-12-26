@@ -83,10 +83,10 @@ const steel = (rough) => {
     ctx.fillRect(6, 0, 2, h); // where one beam laps over the next
     for (const [x, ys] of [[18, [18, 46, 82, 110]], [40, [18, 46, 82, 110]], [w / 2, [64]]]) {
       for (const y of ys) {
-        for (const [r, color] of [[6, rough ? '#b0b0b0' : '#5d6265'], [4.4, rough ? '#505050' : '#cfd4d6']]) {
+        for (const [r, color] of [[7.5, rough ? '#a0a0a0' : '#7f868a'], [5.5, rough ? '#606060' : '#c3c9cc']]) {
           ctx.fillStyle = color;
           ctx.beginPath();
-          ctx.arc(x, y, r, 0, 7);
+          ctx.ellipse(x, y, r * 0.45, r, 0, 0, 7); // the picture is stretched along the beam
           ctx.fill();
         }
       }

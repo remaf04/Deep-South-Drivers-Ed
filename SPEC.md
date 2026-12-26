@@ -532,8 +532,8 @@
 
 ## Milestone 26 (10-vehicle U.S. garage, realistic traffic fleet & `.glb` support)
 Status: not built yet.
-- **Selectable 10-Vehicle U.S. Garage:** Add a Vehicle Selector on the main menu (and at Cruise Mode gas stations) letting players choose any of these 10 everyday American road vehicles, grouped by class with authentic dimensions, ride height, hood silhouette, interior trim, and `cannon-es` physics tuning:
-  - **Full-Size Pickup Trucks (tall ride height, wide sculpted hood, longer `5.8m` wheelbase, heavier mass & braking inertia):**
+- **Selectable 10-Vehicle U.S. Garage:** Add a Vehicle Selector on the main menu letting players choose any of these 10 everyday American road vehicles, grouped by class with authentic dimensions, ride height, hood silhouette, interior trim, and `cannon-es` physics tuning:
+  - **Full-Size Pickup Trucks (tall ride height, wide sculpted hood, `5.8m` overall length on a wheelbase of about `3.7m`, heavier mass & braking inertia):**
     1. **Ford F-150**
     2. **Chevrolet Silverado 1500**
     3. **Ram 1500**
@@ -550,15 +550,30 @@ Status: not built yet.
 - **`.glb` Asset Pipeline + Procedural Fallback:** Configure `GLTFLoader` with `DRACOLoader` support (`public/models/<slug>.glb`, e.g., `ford-f150.glb`, `toyota-camry.glb`, `toyota-rav4.glb`) so external 3D models load automatically when dropped into `public/models/`, while rendering distinct procedural silhouettes, grille/headlight signatures, and vehicle-specific hood/cabin profiles by default.
 
 ### Milestone 26 decisions
-- Using clean genericized badge shapes with authentic body proportions, grille signatures, and accurate physics/dimensions keeps the build copyright-safe while making every model distinct from the driver's seat and exterior view.
+- The menu shows the real vehicle names as plain text. No manufacturer logos, emblems or badge lettering appear anywhere, on the cars or in the menu, and the main menu says: `"Not affiliated with or endorsed by any vehicle manufacturer"`. Body proportions, grille and headlight shapes, and physics make each model distinct from the driver's seat and exterior view.
 - Vehicle length, wheelbase, and turning radius dynamically scale the parallel parking box tolerance (`+0.8m` bay length for full-size pickups), the Milestone 25 backup camera trajectory lines, and Mistake Picture car outlines so grading stays fair across all 10 vehicles.
-- Story Mode defaults to the **Toyota Camry**, while Free Play and Free Cruise allow any of the 10 vehicles (remembered on the device).
+- Story Mode defaults to the **Toyota Camry**, while Free Play allows any of the 10 vehicles (remembered on the device). Switching vehicles at gas stations comes with Free Cruise Mode in Milestone 28.
 
-## Milestone 27 (Deep South landmarks, U.S. radio & Free-Roam Cruise Mode)
+## Milestone 27 (Dashboard radio & driving sounds)
 Status: not built yet.
-- **Interactive Dashboard Radio:** Add a radio tuner mode/tab on the larger Milestone 25 infotainment screen (plus a compact HUD radio toggle) with regional presets (`Delta Blues FM`, `Southern Rock 104`, `Nashville Country`, `Atlanta Hits`, `NPR News`, and `Off`) using public internet radio streams via HTML5 `<audio>` with an automatic Web Audio procedural music fallback if a stream is offline or blocked on mobile (auto-switching back to the backup camera whenever shifted into `R`).
+- **Interactive Dashboard Radio:** Add a radio tuner mode/tab on the larger Milestone 25 infotainment screen (plus a compact HUD radio toggle) with regional presets (`Delta Blues FM`, `Southern Rock 104`, `Nashville Country`, `Atlanta Hits`, and `Off`), auto-switching back to the backup camera whenever shifted into `R`. Each station plays its own style of original music, made in the browser with Web Audio.
 - **Layered Ambient Soundscape:** Add speed-mapped tire-on-asphalt hum, wind rush at highway speeds, rain-on-roof sound effects, and night cricket ambience when stopped at night (ducking smoothly whenever the Milestone 23 Examiner's Voice speaks).
+
+### Milestone 27 decisions
+- The radio plays built-in music only: no internet streams, no recordings and no existing songs. It works offline, a station can never go down, and the game keeps its "zero external assets" rule.
+- There is no news station, because built-in music can't stand in for one.
+- Radio audio automatically lowers its volume alongside game sounds whenever the Examiner's Voice speaks, and respects the global `M` mute toggle and Settings volume slider.
+- Shifting into `R` always overrides the infotainment screen with the Milestone 25 reverse camera while keeping the radio audio playing in the background.
+
+## Milestone 28 (Free-Roam Cruise Mode)
+Status: not built yet.
 - **Free-Roam Cruise Mode & Pull-Off Stops:** Add **Free Cruise Mode** to the main menu (no exam failure or point deductions, optional coaching tips, Day/Night toggle supported) with pull-off **Welcome Centers**, **Gas Stations**, and **Interstate Rest Areas** where players can park to switch vehicles or toggle Day/Night.
+
+### Milestone 28 decisions
+- Free Cruise allows any of the 10 Milestone 26 vehicles, and the choice is remembered on the device.
+
+## Milestone 29 (Deep South landmarks)
+Status: not built yet.
 - **Shared Deep South Roadside Sights:** Add kudzu-draped trees/embankments, yellow-block roadside diners (`WAFFLE DINER`), gas station canopies, highway mile markers, and overhead green Interstate gantries (`I-55`, `I-20`, `I-65`, `I-75`, `I-85`).
 - **State-Specific Landmarks (Night-Glow Lit & Culled Beyond 400m):**
   - **Mississippi:** Steel truss Mississippi River bridge crossing, Delta cotton fields with grain silos, a wooden juke joint with glowing neon blues signage, and a `"Welcome to Mississippi: The Magnolia State"` highway monument.
@@ -566,7 +581,5 @@ Status: not built yet.
   - **Tennessee:** Cumberland/Smoky foothill rock cuts and a lit highway tunnel, a `"SEE ROCK CITY"` painted barn roof, a Nashville-inspired neon guitar billboard, a scenic mountain pull-off overlook, and a `"Welcome to Tennessee: The Volunteer State"` sign.
   - **Georgia:** A giant roadside Peach water tower, a historic brick courthouse town square with a glowing clocktower, an Atlanta skyline silhouette (with lit spire) on the urban approach, and a `"Welcome to Georgia: The Peach State"` sign.
 
-### Milestone 27 decisions
-- Radio audio automatically lowers its volume alongside game sounds whenever the Examiner's Voice speaks, and respects the global `M` mute toggle and Settings volume slider.
-- Shifting into `R` always overrides the infotainment screen with the Milestone 25 reverse camera while keeping the radio audio playing in the background.
+### Milestone 29 decisions
 - All landmarks use lightweight procedural geometry, instancing where repeated, and glow materials at night (no extra dynamic point lights) so mobile frame rates stay smooth.

@@ -6,6 +6,8 @@ import { CAR, MPH } from './physics.js';
 import { ICONS } from './ui.js';
 import { isNight } from './nightview.js';
 import { glassPane, rounded, SCREEN } from './rearview.js';
+import { OFF } from './songs.js';
+import { drawScreen } from './tuner.js';
 import { bar, paint } from './vehicles.js';
 
 export const SEAT = -0.38;
@@ -318,44 +320,19 @@ export class Cabin {
     stand.add(merged([[plate(0.014, 0.016, -0.001), DARK], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
     this.screen = panel(w, h, 520, () => {}, 0.008);
     this.shown = null;
-    this.rear = new THREE.Group(); // the reverse camera's picture, over the directions
+    this.rear = new THREE.Group(); // the reverse camera's picture, over whichever page is on
     this.rear.position.z = 0.001;
     this.rear.visible = false;
     stand.add(this.screen.mesh, this.rear);
     this.room.add(stand);
   }
 
-  /** The center screen repeats the next instruction. */
-  showRoute(instruction) {
-    const key = instruction ? `${instruction.move}|${instruction.text}` : '';
+  /** The center screen: the next instruction, or the radio. page and station as in src/tuner.js. */
+  showScreen(instruction, page, station) {
+    const key = `${page}|${station}|${page === 'route' && instruction ? `${instruction.move}|${instruction.text}` : ''}`;
     if (key === this.shown) return;
     this.shown = key;
-    this.screen.redraw((ctx, W, H) => {
-      ctx.fillStyle = '#10304a';
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = '#0b2233';
-      ctx.fillRect(0, H - 40, W, 40);
-      ctx.fillStyle = '#9fc4dc';
-      ctx.font = '600 21px Arial, Helvetica, sans-serif';
-      ctx.textBaseline = 'middle';
-      ctx.fillText("Driver's Ed", 18, H - 19);
-      if (!instruction) return;
-      ctx.save();
-      ctx.translate(18, (H - 40) / 2 - 76);
-      ctx.scale(3.8, 3.8);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 4.5;
-      ctx.lineCap = ctx.lineJoin = 'round';
-      ctx.stroke(new Path2D(ICONS[instruction.move] ?? ICONS.back));
-      ctx.restore();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 41px Arial, Helvetica, sans-serif';
-      const lines = [''];
-      for (const word of instruction.text.split(' ')) {
-        if (ctx.measureText(`${lines.at(-1)} ${word}`).width > W - 206) lines.push(word); else lines[lines.length - 1] += ` ${word}`;
-      }
-      lines.slice(0, 4).forEach((line, i, all) => ctx.fillText(line.trim(), 190, (H - 40) / 2 + (i - (all.length - 1) / 2) * 46, W - 204));
-    });
+    this.screen.redraw((ctx, W, H) => drawScreen(ctx, W, H, { page, station, instruction, icon: ICONS[instruction?.move] ?? ICONS.back }));
   }
 
   buildWheel() {
@@ -388,7 +365,7 @@ export class Cabin {
   }
 
   /** cloud: 0..1, how dark the storm makes it. */
-  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false, rear = false }) {
+  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false, rear = false, page = 'route', station = OFF }) {
     this.rear.visible = rear;
     inside.color.setScalar(isNight() ? 0.16 : 1 - 0.45 * cloud);
     this.wheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
@@ -404,7 +381,7 @@ export class Cabin {
     this.lamps.park.visible = parkBrake;
     this.lamps.defrost.visible = defrost;
     this.shifter.rotation.z += ((car.reversing ? -0.3 : 0.2) - this.shifter.rotation.z) * ease;
-    this.showRoute(instruction);
+    this.showScreen(instruction, page, station);
   }
 }
 

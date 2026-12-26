@@ -29,6 +29,7 @@ import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
 import { glassPane, RearCamera, SCREEN } from './rearview.js';
 import { Sound } from './audio.js';
+import { hit, nextStation, Tuner } from './tuner.js';
 import { NightWatch } from './night.js';
 import { Glows, isNight, setNight } from './nightview.js';
 import { loader, slugs } from 'virtual:models';
@@ -115,6 +116,7 @@ const story = new Story(store);
 let ready = false;
 let garageOpen = false; // once everything that hangs in the car is there
 const settings = new Settings(store, applySettings);
+const tuner = new Tuner(); // which page the dashboard screen shows
 const speaker = new Speaker(undefined, () => applySettings());
 const narrator = new Narrator(speaker, (on) => sound.duck(on));
 const ui = new UI({ net, scenarios, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
@@ -163,6 +165,7 @@ function applySettings() {
   if (!ready) return; // voices can turn up before the rest is there
   const { values, steering } = settings;
   sound.setVolume(values.sounds);
+  sound.tune(values.radio);
   speaker.volume = values.speech;
   narrator.setOn(values.voice && !!speaker.voice && !sound.muted);
   car.keySteering = steering.keys;
@@ -368,6 +371,7 @@ function setUp(scenario, plan, goingOn = false) {
   crash = null;
   advice = null;
   net.lights.reset();
+  tuner.reset();
   lightsOn = !!plan && !!scenario.night && practice.kind !== 'dark'; // a practice starts with them on
   highBeams = defrost = false;
   parkBrake = !!hazards.check; // the DMV's car is handed over parked
@@ -429,7 +433,7 @@ addEventListener('keydown', (e) => {
   command(COMMAND_KEYS[e.code]);
 });
 
-const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin' };
+const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin', KeyT: 'radio' };
 const CHECK_KEYS = { KeyX: 'hazards', Digit1: 'hand-left', Digit2: 'hand-right', Digit3: 'hand-stop' }; // only during the safety check
 const LOOK_KEYS = { KeyZ: 'left', KeyX: 'right' }; // held, not tapped
 const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
@@ -438,9 +442,10 @@ const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
 function command(name) {
   if (!name || !running || crash !== null) return;
   if (name === 'drawer') { ui.toggleDrawer(); return; }
-  if (checking() && !['camera', 'menu'].includes(name)) { inspect(name); return; }
+  if (checking() && !['camera', 'menu', 'radio'].includes(name)) { inspect(name); return; }
   ui.keepDrawer();
   if (name === 'horn') sound.horn();
+  if (name === 'radio') tuneTo(nextStation(settings.values.radio));
   if (name === 'hazards') signals.toggleHazard();
   if (name === 'defrost') toggleDefrost();
   if (name === 'park') togglePark();
@@ -452,6 +457,36 @@ function command(name) {
   if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
   if (name === 'menu') pauseDrive();
 }
+/** Another station, or none; the dashboard screen shows it for a moment. */
+function tuneTo(station) {
+  settings.set('radio', station);
+  tuner.peek();
+}
+
+/** What a point of the window has on the dashboard screen: a tab, a preset, or null. */
+const finger = new THREE.Raycaster();
+function onDashboard({ clientX, clientY }) {
+  if (!cockpit || !running || crash !== null || car.reversing) return null; // the camera's picture covers it
+  finger.setFromCamera(new THREE.Vector2((clientX / innerWidth) * 2 - 1, 1 - (clientY / innerHeight) * 2), camera);
+  const [touched] = finger.intersectObject(model.inside.screen.mesh);
+  return touched ? hit(touched.uv.x, 1 - touched.uv.y, tuner.page) : null;
+}
+const TAP = { time: 500, way: 12 }; // ms and px; a longer or wider touch turns the view instead
+const { domElement: view } = renderer;
+view.addEventListener('pointerdown', (e) => {
+  const target = onDashboard(e);
+  if (!target) return;
+  const done = (up) => {
+    if (up.pointerId !== e.pointerId) return;
+    for (const type of ['pointerup', 'pointercancel']) removeEventListener(type, done);
+    if (up.type !== 'pointerup' || up.timeStamp - e.timeStamp > TAP.time || Math.hypot(up.clientX - e.clientX, up.clientY - e.clientY) > TAP.way) return;
+    if (target.page) tuner.choose(target.page);
+    else { tuner.choose('radio'); settings.set('radio', target.station); }
+  };
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, done);
+});
+view.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') view.style.cursor = onDashboard(e) ? 'pointer' : ''; });
+
 function toggleDefrost() { defrost = !defrost; sound.relay(defrost); }
 function togglePark() { parkBrake = !parkBrake; sound.relay(!parkBrake); }
 
@@ -491,7 +526,8 @@ addEventListener('keyup', (e) => {
   keys.delete(e.code);
   if (LOOK_KEYS[e.code]) glance.release(LOOK_KEYS[e.code]);
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) narrator.hush(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { narrator.hush(); sound.sleep(); } else sound.wake(); });
+for (const type of ['pointerup', 'keydown']) addEventListener(type, () => sound.wake()); // a phone may need a tap to let it play on
 addEventListener('blur', () => {
   keys.clear();
   for (const side of Object.values(LOOK_KEYS)) glance.release(side);
@@ -791,7 +827,7 @@ function frame(now) {
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity));
   drawGlows();
-  sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z));
+  sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z), isNight());
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
   ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wiping: model.wiping, highBeams, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
@@ -804,8 +840,9 @@ function frame(now) {
   if (bigRear.visible && !(rearPlaced++ % 15)) placeRear();
   if (!backing) rearPlaced = 0;
   mirrors.backing = backing;
+  if (running && !backing) tuner.update(dt);
   if (cockpit) {
-    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams, rear: backing });
+    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams, rear: backing, page: tuner.page, station: settings.values.radio });
     camera.updateMatrixWorld();
     const far = weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds
     mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror, bigRear], mirror.visible);
@@ -829,4 +866,4 @@ ui.showMenu();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

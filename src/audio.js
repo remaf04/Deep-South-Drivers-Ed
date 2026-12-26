@@ -1,16 +1,21 @@
-// Procedural sound: turn-signal relay, engine and road noise, deduction chime, coaching cue, railroad bell.
+// Procedural sound: turn-signal relay, engine, tires, wind and weather, deduction chime, coaching cue, railroad bell, radio.
+import { mix, nightCrickets, roofRain } from './ambience.js';
+import { Radio } from './radio.js';
+import { OFF } from './songs.js';
+
 export class Sound {
   constructor() {
     this.ctx = null;
     this.muted = false;
     this.volume = 1; // from the settings
     this.ducked = false; // the examiner is speaking
+    this.station = OFF;
   }
 
   /** Must be called from a user gesture; safe to call repeatedly. */
   start() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.wake();
       return;
     }
     const ctx = this.ctx = new AudioContext();
@@ -32,18 +37,31 @@ export class Sound {
       return { osc, ratio };
     });
 
-    // Tires and wind
-    const loop = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
-    this.roadGain = new GainNode(ctx, { gain: 0 });
-    loop.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 420, Q: 0.5 }))
-      .connect(this.roadGain).connect(this.master);
-    loop.start();
-
-    // Rain on the roof
-    const patter = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true, playbackRate: 0.8 });
-    this.rainGain = new GainNode(ctx, { gain: 0 });
-    patter.connect(new BiquadFilterNode(ctx, { type: 'highpass', frequency: 1400 })).connect(this.rainGain).connect(this.master);
-    patter.start();
+    // Tires on asphalt, the wind, rain on the road and on the roof, and crickets: mix() sets them every frame
+    const round = (buffer, filter, playbackRate = 1) => {
+      const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, playbackRate });
+      const tone = new BiquadFilterNode(ctx, filter);
+      const gain = new GainNode(ctx, { gain: 0 });
+      source.connect(tone).connect(gain).connect(this.master);
+      source.start();
+      return { source, tone, gain };
+    };
+    const rate = 24000; // plenty for rain and crickets
+    const record = (...channels) => {
+      const buffer = ctx.createBuffer(channels.length, channels[0].length, rate);
+      channels.forEach((samples, i) => buffer.copyToChannel(samples, i));
+      return buffer;
+    };
+    this.hum = round(this.noise, { type: 'bandpass', frequency: 200, Q: 0.9 });
+    this.wind = round(this.noise, { type: 'bandpass', frequency: 800, Q: 0.4 }, 0.83);
+    // Gusts, so that the rush is never quite steady
+    const gust = new OscillatorNode(ctx, { frequency: 0.23 });
+    this.gust = new GainNode(ctx, { gain: 0 });
+    gust.connect(this.gust).connect(this.wind.gain.gain);
+    gust.start();
+    this.rain = round(this.noise, { type: 'highpass', frequency: 1400 }, 0.8);
+    this.drops = round(record(roofRain(rate)), { type: 'lowpass', frequency: 2600 });
+    this.crickets = round(record(...nightCrickets(rate)), { type: 'highpass', frequency: 2500 });
 
     // A passing train
     const roll = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true, playbackRate: 0.35 });
@@ -51,6 +69,30 @@ export class Sound {
     roll.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 260 })).connect(this.trainGain).connect(this.master);
     roll.start();
     this.nextStrike = 0;
+
+    this.radio = new Radio(ctx, this.master);
+    this.radio.tune(this.station);
+  }
+
+  /** Sound again after the page was hidden; phones may want a tap first. */
+  wake() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
+  sleep() { this.ctx?.suspend(); }
+
+  /** A radio station's slug, or 'off'. Between two of them there is a moment of static. */
+  tune(slug) {
+    if (slug === this.station) return;
+    this.station = slug;
+    if (!this.radio) return;
+    this.radio.tune(slug);
+    if (slug === OFF) return;
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    const hiss = new AudioBufferSourceNode(ctx, { buffer: this.noise });
+    const gain = new GainNode(ctx, { gain: 0.06 });
+    gain.gain.setValueAtTime(0.06, t);
+    gain.gain.linearRampToValueAtTime(0, t + 0.22);
+    hiss.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1800, Q: 0.6 })).connect(gain).connect(this.master);
+    hiss.start(t, Math.random() * 0.7, 0.24);
   }
 
   /** One stroke of the crossing bell: a few uneven partials that ring down. */
@@ -158,7 +200,7 @@ export class Sound {
   }
 
   /** crossing: { bell, rumble }, 0..1 by distance from the railroad crossing and the train. */
-  update(speed, throttle, running, rain = 0, { bell = 0, rumble = 0 } = {}) {
+  update(speed, throttle, running, rain = 0, { bell = 0, rumble = 0 } = {}, night = false) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const v = Math.abs(speed);
@@ -176,7 +218,13 @@ export class Sound {
       this.strike(bell);
     }
     this.trainGain.gain.setTargetAtTime(running ? rumble * 1.2 : 0, t, 0.15);
-    this.rainGain.gain.setTargetAtTime(running ? rain * 0.09 : 0, t, 0.2);
-    this.roadGain.gain.setTargetAtTime(running ? Math.min(0.16, v * v * 0.0003) : 0, t, 0.1);
+    const now = mix({ speed, rain, night, running });
+    for (const name of ['hum', 'wind', 'rain', 'drops']) this[name].gain.gain.setTargetAtTime(now[name], t, running ? 0.15 : 0.05);
+    this.crickets.gain.gain.setTargetAtTime(now.crickets, t, now.crickets ? 0.9 : 0.12); // they start up again slowly
+    this.hum.tone.frequency.setTargetAtTime(now.humHz, t, 0.1);
+    this.hum.source.playbackRate.setTargetAtTime(now.humRate, t, 0.1);
+    this.wind.tone.frequency.setTargetAtTime(now.windHz, t, 0.1);
+    this.gust.gain.setTargetAtTime(now.wind * 0.3, t, 0.15);
+    this.radio.update(running);
   }
 }

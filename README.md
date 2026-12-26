@@ -1,6 +1,6 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 26: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. Story Mode links it all in six graded chapters, saves your progress and ends with a driver's license. Tap a deduction on the scorecard to see the moment from above, read what to do instead and practice just that skill, which never counts. The examiner speaks directions, warnings and coaching tips with the device's own voice, and Settings has the volumes, steering feel and text size. A Day / Night switch puts every road test in the dark, with low and high beams (`H` and `N`), oncoming headlights to dim for and deer whose eyes shine back. The dashboard screen becomes a reverse camera with guide lines in R. Free play lets you choose one of ten everyday American vehicles, each with its own size, seat height, turning circle and brakes, and the traffic is made of the same ten. See `SPEC.md` for the full plan.
+Milestone 27: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. Story Mode links it all in six graded chapters, saves your progress and ends with a driver's license. Tap a deduction on the scorecard to see the moment from above, read what to do instead and practice just that skill, which never counts. The examiner speaks directions, warnings and coaching tips with the device's own voice, and Settings has the volumes, steering feel and text size. A Day / Night switch puts every road test in the dark, with low and high beams (`H` and `N`), oncoming headlights to dim for and deer whose eyes shine back. The dashboard screen becomes a reverse camera with guide lines in R. Free play lets you choose one of ten everyday American vehicles, each with its own size, seat height, turning circle and brakes, and the traffic is made of the same ten. The dashboard radio (`T`) has four stations of original music that the game makes up as it plays, and you hear the tires, the wind, rain on the roof and, stopped at night, crickets. See `SPEC.md` for the full plan.
 
 ```
 npm install
@@ -48,7 +48,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/night.js` | How far the beams reach and which cars they would dazzle (no rendering) |
 | `src/nightview.js` | Night's stars, glows, reflective paint and pools of light |
 | `src/voice.js` | What the examiner says and when, and the device's voice that says it |
-| `src/settings.js` | Voice, volumes, steering feel, text size and the chosen car, kept on the device (pure logic) |
+| `src/settings.js` | Voice, volumes, steering feel, text size, the chosen car and radio station, kept on the device (pure logic) |
 | `src/story.js` | Story Mode: chapters, saved progress, the single sitting and the license |
 | `src/predrive.js` | The examiner's safety check before the drive |
 | `src/dmv.js` | The DMV road test: its streets, people, cars and maneuvers |
@@ -57,6 +57,10 @@ It then runs full screen and without a connection. New versions download by them
 | `src/install.js`, `src/sw.js` | Install button, offline copy, automatic updates |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |
 | `src/car.js`, `src/audio.js` | Car model and lamps; procedural sound |
+| `src/songs.js` | The four radio stations: songs made up from a seed, note by note (pure logic) |
+| `src/radio.js` | The radio's instruments, made with Web Audio |
+| `src/tuner.js` | The dashboard screen's pages, tabs and station buttons |
+| `src/ambience.js` | How loud tires, wind, rain and crickets are; the sound of rain and crickets (pure logic) |
 
 ## Your own vehicle models
 

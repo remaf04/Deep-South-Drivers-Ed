@@ -7,6 +7,7 @@ import { CHECKS } from './predrive.js';
 import { feedback } from './feedback.js';
 import { drawShot } from './picture.js';
 import { CLASS_NAMES, VEHICLES, vehicleOf } from './garage.js';
+import { stationOf } from './songs.js';
 
 const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
@@ -33,7 +34,7 @@ export const ICONS = {
 const ARMS = { 'hand-left': ['M34 31H78', 'Arm straight out'], 'hand-right': ['M34 31H58V7', 'Arm bent up'], 'hand-stop': ['M34 31H58V55', 'Arm bent down'] };
 const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
 const CONTROLS = [
-  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
+  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['T', 'radio'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
 /** Miles from 1,000 feet up, then every foot down to 0: [number, unit]. */
@@ -268,7 +269,7 @@ export class UI {
     this.story = story;
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
-        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
+        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -283,6 +284,7 @@ export class UI {
     });
     this.el['to-menu'].addEventListener('click', onMenu);
     this.el.lights.addEventListener('click', () => { onCommand('lights'); this.el.lights.blur(); }); // keep the keyboard for driving
+    this.el.radio.addEventListener('click', () => { onCommand('radio'); this.el.radio.blur(); });
     this.touch = new TouchControls(this.el.touch, onCommand, view, glance);
     this.el.glances.addEventListener('pointerdown', (e) => {
       const button = e.target.closest('button');
@@ -444,6 +446,12 @@ export class UI {
     for (const radio of el['garage-list'].querySelectorAll('input')) radio.checked = values.vehicle === radio.value;
     el['car-name'].textContent = vehicleOf(values.vehicle).name;
     silhouette(el['open-garage'].querySelector('svg'), vehicleOf(values.vehicle));
+    const station = stationOf(values.radio);
+    el['radio-name'].textContent = el.station.textContent = station?.name ?? 'Radio off';
+    for (const button of [el.radio, el.touch.querySelector('[data-command="radio"]')]) {
+      button.setAttribute('aria-pressed', !!station);
+      button.setAttribute('aria-label', `Radio: ${station?.name ?? 'off'}. Next station${button === el.radio ? ' (T)' : ''}`);
+    }
     el.scenarios.classList.toggle('night', values.night);
     el['set-fps'].checked = values.fps;
     el.fps.hidden = !values.fps;

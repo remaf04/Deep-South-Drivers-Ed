@@ -64,6 +64,8 @@
     </button>
   </section>
 
+  <button id="radio" type="button" aria-pressed="false"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 15h26v18H7zM12 15 28 6"/><circle cx="15" cy="24" r="4"/><path d="M24 21h5M24 27h5"/></svg><span id="radio-name"></span><kbd>T</kbd></button>
+
   <p id="tip" role="status" hidden>Rotate phone horizontally for wider road view
     <button type="button" id="tip-close" aria-label="Dismiss"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 11l18 18M29 11 11 29"/></svg></button></p>
 
@@ -93,7 +95,9 @@
       <button type="button" class="more" data-command="horn" aria-label="Horn"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 16v8h7l12 8V8l-12 8zM30 15c3 3 3 7 0 10"/></svg></button>
       <button type="button" class="more" data-command="hazards" aria-label="Hazard lights"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6 36 33H4zM20 17l7 11H13z"/></svg></button>
       <button type="button" class="more" data-command="defrost" aria-label="Defroster"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 12c9-6 21-6 30 0l-4 14c-7-3-15-3-22 0zM13 36c-3-4 3-6 0-10M20 35c-3-4 3-6 0-10M27 36c-3-4 3-6 0-10"/></svg></button>
+      <button type="button" class="more" data-command="radio" aria-pressed="false"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 15h26v18H7zM12 15 28 6"/><circle cx="15" cy="24" r="4"/><path d="M24 21h5M24 27h5"/></svg></button>
       <button type="button" class="more" data-command="park" aria-label="Parking brake"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11"/><path d="M17 26V14h4a3.5 3.5 0 0 1 0 7h-4M6 9a18 18 0 0 0 0 22M34 9a18 18 0 0 1 0 22"/></svg></button>
+      <span class="more" id="station" role="status"></span>
     </div>
     <div class="keys" id="touch-right">
       <button type="button" id="gear" data-command="gear"><b>D</b><b>R</b></button>
@@ -168,7 +172,7 @@
       </div>
       <small id="voice-note"></small>
       <label class="slide"><span>Voice volume</span><input type="range" id="set-speech" min="0" max="100" step="5"><output></output></label>
-      <label class="slide"><span>Game sounds</span><input type="range" id="set-sounds" min="0" max="100" step="5"><output></output></label>
+      <label class="slide"><span>Game sounds and radio</span><input type="range" id="set-sounds" min="0" max="100" step="5"><output></output></label>
     </section>
     <fieldset>
       <legend>Steering</legend>

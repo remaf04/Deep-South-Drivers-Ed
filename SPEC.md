@@ -562,7 +562,6 @@
 - A `.glb` file changes only how a vehicle looks. Its size, physics and grading always come from the garage. The files are found when the game is built, so nothing is requested that isn't there, and without any the loader is left out.
 
 ## Milestone 27 (Dashboard radio & driving sounds)
-Status: not built yet.
 - **Interactive Dashboard Radio:** Add a radio tuner mode/tab on the larger Milestone 25 infotainment screen (plus a compact HUD radio toggle) with regional presets (`Delta Blues FM`, `Southern Rock 104`, `Nashville Country`, `Atlanta Hits`, and `Off`), auto-switching back to the backup camera whenever shifted into `R`. Each station plays its own style of original music, made in the browser with Web Audio.
 - **Layered Ambient Soundscape:** Add speed-mapped tire-on-asphalt hum, wind rush at highway speeds, rain-on-roof sound effects, and night cricket ambience when stopped at night (ducking smoothly whenever the Milestone 23 Examiner's Voice speaks).
 
@@ -571,6 +570,14 @@ Status: not built yet.
 - There is no news station, because built-in music can't stand in for one.
 - Radio audio automatically lowers its volume alongside game sounds whenever the Examiner's Voice speaks, and respects the global `M` mute toggle and Settings volume slider.
 - Shifting into `R` always overrides the infotainment screen with the Milestone 25 reverse camera while keeping the radio audio playing in the background.
+- The radio is off until the student turns it on. The station is remembered on the device.
+- One button goes through the four stations and `Off`: `T` or the button in the corner on a computer, and a button in the Controls drawer on a phone. From the driver's seat, the tabs and station buttons on the dashboard screen can also be clicked or tapped.
+- A new station shows itself on the dashboard screen for 5 seconds, then the directions come back. If the student picks the Radio tab, it stays until they pick Directions or start another drive.
+- Songs are made up from a seed as they play: key, tempo, chords, tunes and drums differ from song to song, so a station doesn't loop. Songs have no titles or words.
+- The music waits while the drive is paused and goes on from the same note. It can play during the DMV safety check, but the examiner never asks for it.
+- The volume slider in Settings is now called "Game sounds and radio". There is no separate radio volume.
+- Tire hum rises in pitch and loudness with speed. Wind starts at about 30 mph. Crickets are heard only at night, stopped and in dry weather, and fade in slowly.
+- All sound stops while the page is hidden.
 
 ## Milestone 28 (Free-Roam Cruise Mode)
 Status: not built yet.

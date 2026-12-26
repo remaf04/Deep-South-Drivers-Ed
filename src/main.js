@@ -825,7 +825,7 @@ function frame(now) {
   const moved = running ? dt : 0;
   const { weather } = hazards;
   model.update(car, signals, alpha, moved, lightsOn, weather, lightsOn && highBeams, !!checking());
-  trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isNight());
+  trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isNight(), model.root.position);
   updateCamera(dt);
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity), model.root);

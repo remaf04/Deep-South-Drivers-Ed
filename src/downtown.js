@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  addMesh, approaches, ASPHALT, freeze, limitSign, plaque, plate, polygon, rebuilt, ROAD_CLOSED, signKit, signText, WHITE, words, YELLOW, yawTowards,
+  addMesh, approaches, ASPHALT, freeze, limitSign, plaque, plate, rebuilt, ROAD_CLOSED, signKit, signText, WHITE, words, YELLOW, yawTowards,
 } from './world.js';
 import { buildSky } from './sky.js';
 import { canvasTexture, DECAL, lambert, paintwork, random, roadway, shade, shadePlane, trimwork, walls } from './surfaces.js';
@@ -11,6 +11,7 @@ import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
 import { bodyOf, box, buildModel, paint } from './vehicles.js';
 import { PAINTS, trafficKind, VEHICLES } from './garage.js';
+import { Batch, SHOP_H, Storefronts } from './storefronts.js';
 import { lightPools, litAtNight, reflective, whenNight } from './nightview.js';
 
 const HALF = 13;
@@ -36,21 +37,61 @@ export function instances(scene, g, material, poses) {
   return mesh;
 }
 
-/** Parked cars: { x, y, z, kind, yaw, color }. */
+const NEAR = 32; // m within which a parked car is drawn with all its curves
+const FAR = 260; // and beyond which it is not drawn
+
+/**
+ * Parked cars: { x, y, z, kind, yaw, color }. Returns sort(position), to call as the student moves: it hands each car
+ * to the fine or to the plain copy of its kind.
+ */
 export function buildParked(scene, parked) {
+  const fleets = [];
   for (const vehicle of VEHICLES) {
     const poses = parked.filter((c) => c.kind === vehicle.slug);
     if (!poses.length) continue;
-    instances(scene, shadePlane(vehicle.length, vehicle.width), shade(), poses.map(({ color, ...p }) => p)).castShadow = false;
+    const plain = poses.map(({ color, ...p }) => p);
+    instances(scene, shadePlane(vehicle.length, vehicle.width), shade(), plain).castShadow = false;
     const body = bodyOf(vehicle.slug);
     if (body) {
-      for (const { geometry, material, tinted } of body.whole) instances(scene, geometry, material, tinted ? poses : poses.map(({ color, ...p }) => p));
+      for (const { geometry, material, tinted } of body.whole) instances(scene, geometry, material, tinted ? poses : plain);
       continue;
     }
-    const { shell, fixed, brake, head } = buildModel(vehicle);
-    instances(scene, shell, paintwork('#ffffff'), poses);
-    instances(scene, mergeGeometries([fixed, paint(brake, '#5e1014'), paint(head, '#aeb6ba')]), trimwork(), poses.map(({ color, ...p }) => p));
+    const copies = (fine) => {
+      const { shell, fixed, brake, head } = buildModel(vehicle, fine);
+      return [instances(scene, shell, paintwork('#ffffff'), poses), instances(scene, mergeGeometries([fixed, paint(brake.clone(), '#5e1014'), paint(head.clone(), '#aeb6ba')]), trimwork(), plain)];
+    };
+    const [fine, far] = [copies(true), copies(false)];
+    for (const mesh of far) mesh.castShadow = false; // the soft one under it is enough
+    const spots = poses.map(({ color }, i) => { const m = new THREE.Matrix4(); fine[0].getMatrixAt(i, m); return { m, x: m.elements[12], z: m.elements[14], color: new THREE.Color(color) }; });
+    fleets.push({ fine, far, spots });
   }
+  let last = null;
+  const sort = ({ x, z }) => {
+    if (last && Math.hypot(x - last.x, z - last.z) < 3) return;
+    last = { x, z };
+    for (const { fine, far, spots } of fleets) {
+      let [near, away] = [0, 0];
+      for (const spot of spots) {
+        const gap = Math.hypot(spot.x - x, spot.z - z);
+        if (gap > FAR) continue;
+        const close = gap < NEAR;
+        const at = close ? near++ : away++;
+        const [shell, fixed] = close ? fine : far;
+        shell.setMatrixAt(at, spot.m);
+        shell.setColorAt(at, spot.color);
+        fixed.setMatrixAt(at, spot.m);
+      }
+      for (const [meshes, count] of [[fine, near], [far, away]]) {
+        for (const mesh of meshes) {
+          mesh.count = count;
+          mesh.visible = count > 0;
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        }
+      }
+    }
+  };
+  return sort;
 }
 
 // ---------------------------------------------------------------- streets
@@ -142,9 +183,8 @@ function blocks() {
 // ---------------------------------------------------------------- buildings
 
 const SHOPS = ['DINER', 'BOOKS', 'PHARMACY', 'HARDWARE', 'BARBER', 'RECORDS', 'BAKERY', 'FIRST BANK', 'FLORIST', 'PAWN', 'TAILOR', 'COFFEE', 'BBQ', 'SHOES', 'THEATRE', 'SCHOOL']; // the last is only for the school
-const AWNINGS = ['#8c2f28', '#2f5d46', '#2c4a72', '#a8742a'];
-const BRICKS = ['#a65b45', '#c79a72', '#d9cbb0', '#8d4a3c', '#b9b4a8', '#7c6a5c', '#c4785a', '#9aa3a6'];
-const SHOP_H = 4.2;
+const BRICKS = ['#c47a5e', '#ddb189', '#e9dabd', '#b3604c', '#d6cab6', '#b7977a', '#d8916c', '#cdb99c']; // walls upstairs
+const STONES = ['#e2d5bb', '#cfa585', '#d9c9a8', '#c98f73', '#e6dfd0', '#c8b496']; // and at street level
 const FLOOR = 3.5;
 
 function buildBuildings(scene, solids) {
@@ -164,15 +204,20 @@ function buildBuildings(scene, solids) {
         ctx.fillRect(x - 4, 18, ww + 8, 72);
         ctx.fillStyle = '#a89f8e';
         ctx.fillRect(x - 6, 84, ww + 12, 6);
-        ctx.fillStyle = '#3a4c58';
+        ctx.fillStyle = '#5b7180';
         ctx.fillRect(x, 22, ww, 60);
         const sky = ctx.createLinearGradient(0, 22, 0, 60);
-        sky.addColorStop(0, '#8fa9b8');
-        sky.addColorStop(1, '#3a4c58');
+        sky.addColorStop(0, '#c3d6e0');
+        sky.addColorStop(1, '#5b7180');
         ctx.fillStyle = sky;
         ctx.fillRect(x, 22, ww, 38);
+        ctx.fillStyle = 'rgba(240,230,208,0.75)'; // curtains
+        for (const s of [0, 1]) { ctx.beginPath(); ctx.moveTo(x + s * ww, 22); ctx.lineTo(x + ww * (s ? 0.66 : 0.34), 22); ctx.quadraticCurveTo(x + ww * (s ? 0.78 : 0.22), 50, x + ww * (s ? 0.88 : 0.12), 82); ctx.lineTo(x + s * ww, 82); ctx.fill(); }
         ctx.fillStyle = '#f2ede2';
         ctx.fillRect(x + ww / 2 - 2, 22, 4, 60);
+        ctx.fillRect(x, 48, ww, 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)'; // the shadow of the wall over it
+        ctx.fillRect(x, 22, ww, 5);
       }
     });
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -199,58 +244,12 @@ function buildBuildings(scene, solids) {
     t.repeat.set(1 / 8, 1 / 8);
     return t;
   };
-  const shopLights = () => canvasTexture(1024, 512, (ctx, W, H) => {
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, H);
-    ctx.scale(0.5, 0.5);
-    SHOPS.forEach((name, i) => {
-      const x = (i % 4) * 512;
-      const y = Math.floor(i / 4) * 256;
-      ctx.fillStyle = i % 5 === 3 ? '#4a3216' : '#ffcf8c';
-      for (const [a, b] of [[14, 190], [308, 190], [220, 72]]) ctx.fillRect(x + a, y + 110, b, 116);
-      ctx.fillStyle = '#ffe9c0';
-      signText(ctx, name, x + 256, y + 35, 46, 470);
-    });
-  });
-  const shops = canvasTexture(2048, 1024, (ctx, W, H) => {
-    SHOPS.forEach((name, i) => {
-      const x = (i % 4) * 512;
-      const y = Math.floor(i / 4) * 256;
-      ctx.fillStyle = '#4a4038';
-      ctx.fillRect(x, y, 512, 256);
-      for (const [a, b] of [[14, 190], [308, 190]]) {
-        ctx.fillStyle = '#e9dfc9';
-        ctx.fillRect(x + a - 5, y + 104, b + 10, 128);
-        ctx.fillStyle = '#41545f';
-        ctx.fillRect(x + a, y + 110, b, 116);
-      }
-      ctx.fillStyle = '#2b3a42';
-      ctx.fillRect(x + 220, y + 100, 72, 156);
-      for (let k = 0; k < 16; k++) {
-        ctx.fillStyle = k % 2 ? '#f3ead7' : AWNINGS[i % 4];
-        ctx.fillRect(x + k * 32, y + 66, 32, 34);
-      }
-      ctx.fillStyle = AWNINGS[(i + 1) % 4];
-      ctx.fillRect(x, y, 512, 64);
-      ctx.fillStyle = '#fff6e0';
-      signText(ctx, name, x + 256, y + 35, 46, 470);
-    });
-  });
-  const batch = () => ({ position: [], normal: [], uv: [], color: [], index: [] });
-  const [plainA, plainB, shopB, flat] = [batch(), batch(), batch(), batch()];
-  const color = new THREE.Color();
-  /** corners: bottom left, bottom right, top right, top left as seen from outside. */
-  const face = (b, corners, n, [u0, v0, u1, v1], tint) => {
-    const k = b.position.length / 3;
-    b.position.push(...corners.flat());
-    for (let i = 0; i < 4; i++) { b.normal.push(...n); color.set(tint); b.color.push(color.r, color.g, color.b); }
-    b.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-    b.index.push(k, k + 1, k + 2, k, k + 2, k + 3);
-  };
+  const [plainA, plainB, flat, bricks] = [new Batch(), new Batch(), new Batch(), new Batch()];
+  const fronts = new Storefronts(SHOPS.map((name) => ({ name })));
   const base = LEVEL + CURB;
   let shop = 0;
   /** front: the arm (N, E, S, W) of the side with shops. */
-  const building = (x0, x1, z0, z1, floors, fronts, name = null) => {
+  const building = (x0, x1, z0, z1, floors, streets, name = null) => {
     const top = base + SHOP_H + floors * FLOOR;
     const tint = BRICKS[Math.floor(rnd() * BRICKS.length)];
     const b = rnd() < 0.5 ? plainA : plainB;
@@ -259,22 +258,28 @@ function buildBuildings(scene, solids) {
       const long = Math.hypot(bx - ax, bz - az);
       const n = [ARMS[arm].x, 0, ARMS[arm].z];
       const ring = (lo, hi) => [[ax, lo, az], [bx, lo, bz], [bx, hi, bz], [ax, hi, az]];
-      face(b, ring(base + SHOP_H, top), n, [0, 0, Math.max(1, Math.round(long / 4)), floors], tint);
-      if (fronts.includes(arm)) {
+      b.face(ring(base + SHOP_H, top), n, [0, 0, Math.max(1, Math.round(long / 4)), floors], tint);
+      if (streets.includes(arm)) {
         const units = Math.max(1, Math.round(long / 13));
         for (let u = 0; u < units; u++) {
           const i = name ? SHOPS.indexOf(name) : shop++ % (SHOPS.length - 1);
-          const mix = (t, h) => [ax + (bx - ax) * t, h, az + (bz - az) * t];
-          face(shopB, [mix(u / units, base), mix((u + 1) / units, base), mix((u + 1) / units, base + SHOP_H), mix(u / units, base + SHOP_H)], n,
-            [(i % 4) / 4, 1 - (Math.floor(i / 4) + 1) / 4, (i % 4 + 1) / 4, 1 - Math.floor(i / 4) / 4], '#ffffff');
+          const at = (t) => [ax + (bx - ax) * t, az + (bz - az) * t];
+          fronts.add(i, at(u / units), at((u + 1) / units), [n[0], n[2]], base, { tint: STONES[(i * 3 + floors) % STONES.length], cover: name || SHOPS[i] === 'FIRST BANK' ? null : SHOPS[i] === 'THEATRE' ? 'canopy' : i % 3 === 1 ? 'plain' : 'striped' });
         }
-      } else face(flat, ring(base, base + SHOP_H), n, [0, 0, 1, 1], tint);
+      } else bricks.face(ring(base, base + SHOP_H), n, undefined, tint);
+      // A ledge over the ground floor
+      const ledge = 0.16;
+      const [px, pz] = [n[0] * ledge, n[2] * ledge];
+      const [y0, y1] = [base + SHOP_H - 0.1, base + SHOP_H + 0.12];
+      flat.face([[ax + px, y0, az + pz], [bx + px, y0, bz + pz], [bx + px, y1, bz + pz], [ax + px, y1, az + pz]], n, undefined, '#efe5cf');
+      flat.face([[ax + px, y1, az + pz], [bx + px, y1, bz + pz], [bx, y1, bz], [ax, y1, az]], [0, 1, 0], undefined, '#efe5cf');
+      flat.face([[ax, y0, az], [bx, y0, bz], [bx + px, y0, bz + pz], [ax + px, y0, az + pz]], [0, -1, 0], undefined, '#c9bea6');
       // Parapet
       const [ox, oz] = [n[0] * 0.25, n[2] * 0.25];
-      face(flat, [[ax + ox, top - 0.3, az + oz], [bx + ox, top - 0.3, bz + oz], [bx + ox, top + 0.7, bz + oz], [ax + ox, top + 0.7, az + oz]], n, [0, 0, 1, 1], '#e4dcc9');
-      face(flat, [[ax + ox, top + 0.7, az + oz], [bx + ox, top + 0.7, bz + oz], [bx, top + 0.7, bz], [ax, top + 0.7, az]], [0, 1, 0], [0, 0, 1, 1], '#e4dcc9');
+      flat.face([[ax + ox, top - 0.3, az + oz], [bx + ox, top - 0.3, bz + oz], [bx + ox, top + 0.7, bz + oz], [ax + ox, top + 0.7, az + oz]], n, [0, 0, 1, 1], '#e4dcc9');
+      flat.face([[ax + ox, top + 0.7, az + oz], [bx + ox, top + 0.7, bz + oz], [bx, top + 0.7, bz], [ax, top + 0.7, az]], [0, 1, 0], [0, 0, 1, 1], '#e4dcc9');
     }
-    face(flat, [[x0, top + 0.4, z1], [x1, top + 0.4, z1], [x1, top + 0.4, z0], [x0, top + 0.4, z0]], [0, 1, 0], [0, 0, 1, 1], '#6b6864');
+    flat.face([[x0, top + 0.4, z1], [x1, top + 0.4, z1], [x1, top + 0.4, z0], [x0, top + 0.4, z0]], [0, 1, 0], [0, 0, 1, 1], '#6b6864');
     solids.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, height: top - base, what: 'a building' });
   };
   const lots = (from, to) => {
@@ -301,18 +306,16 @@ function buildBuildings(scene, solids) {
   for (const [p, q] of lots(x0, x1)) { building(p, q, z0 - 20, z0, tall(), ['S']); building(p, q, z1, z1 + 20, tall(), ['N']); }
   for (const [p, q] of lots(z0, z1)) { building(x0 - 20, x0, p, q, tall(), ['E']); building(x1, x1 + 20, p, q, tall(), ['W']); }
 
-  const put = (b, material, lit = null) => {
-    const g = new THREE.BufferGeometry();
-    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(b[name], size));
-    g.setIndex(b.index);
-    const mesh = addMesh(scene, g, material);
-    mesh.castShadow = true;
-    if (lit) litAtNight(mesh, (day) => lambert('#ffffff', { vertexColors: true, map: day.map, emissive: '#ffffff', emissiveMap: lit(), emissiveIntensity: 0.8 }));
+  const put = (b, map, lit) => {
+    const mesh = b.mesh(walls('brick', '#ffffff', { vertexColors: true, map }, '#ffffff'));
+    scene.add(mesh);
+    litAtNight(mesh, () => lambert('#ffffff', { vertexColors: true, map, emissive: '#ffffff', emissiveMap: lit(), emissiveIntensity: 0.8 }));
   };
-  put(plainA, walls('brick', '#ffffff', { vertexColors: true, map: windows[0] }, '#ffffff'), () => upstairs(0));
-  put(plainB, walls('brick', '#ffffff', { vertexColors: true, map: windows[1] }, '#ffffff'), () => upstairs(1));
-  put(shopB, lambert('#ffffff', { vertexColors: true, map: shops }), shopLights);
-  put(flat, lambert('#ffffff', { vertexColors: true }));
+  put(plainA, windows[0], () => upstairs(0));
+  put(plainB, windows[1], () => upstairs(1));
+  scene.add(flat.mesh(walls('stucco', '#ffffff', { vertexColors: true })));
+  scene.add(bricks.mesh(walls('brick', '#ffffff', { vertexColors: true })));
+  fronts.finish(scene);
 }
 
 // ---------------------------------------------------------------- along the curbs
@@ -339,11 +342,12 @@ function buildCurbside(scene, net, solids) {
       for (const s of [34, 48, 62]) trees.push({ ...at(road, s, side * (PAVED + 1.5)), y: LEVEL + CURB - 0.1, scale: 0.75 + rnd() * 0.3, yaw: rnd() * 6 });
     }
   }
-  buildParked(scene, cars);
+  const sortParked = buildParked(scene, cars);
+  let sortNeighbours = null;
   const fitNeighbours = rebuilt(scene, (group) => {
     for (const s of solids.filter((o) => o.beside)) solids.splice(solids.indexOf(s), 1);
     const { neighbour, lat } = bay;
-    buildParked(group, bay.cars.map((s, i) => {
+    sortNeighbours = buildParked(group, bay.cars.map((s, i) => {
       const pose = at(bay.road, s, lat);
       solids.push({ x: pose.x, z: pose.z, hx: neighbour.front, hz: neighbour.half, yaw: pose.yaw, height: 1.4, what: 'a parked car', beside: true });
       return { ...pose, y: LEVEL, kind: neighbour.slug, color: ['#971d22', '#1f3c6b'][i] };
@@ -357,7 +361,7 @@ function buildCurbside(scene, net, solids) {
   ]);
   instances(scene, lamp, lambert('#ffffff', { vertexColors: true }), lamps.map((p) => ({ ...p, y: LEVEL + CURB })));
   for (const p of lamps) solids.push({ x: p.x, z: p.z, hx: 0.11, hz: 0.11, what: 'a street light' });
-  return { lamps, fitNeighbours };
+  return { lamps, fitNeighbours, sort(position) { sortParked(position); sortNeighbours(position); } };
 }
 
 // ---------------------------------------------------------------- signs
@@ -554,7 +558,7 @@ export function buildDowntown(scene, net) {
   const solids = [];
   const fitBay = buildStreets(scene, net);
   buildBuildings(scene, solids);
-  const { lamps: posts, fitNeighbours } = buildCurbside(scene, net, solids);
+  const { lamps: posts, fitNeighbours, sort } = buildCurbside(scene, net, solids);
   const lamps = posts.map(({ x, z }) => ({ x, y: LEVEL + CURB + 4.6, z }));
   const beacons = buildSigns(scene, net, solids);
   const signals = buildSignals(scene, net, solids);
@@ -579,6 +583,7 @@ export function buildDowntown(scene, net) {
       signals.glow(glows, eye);
     },
     update(position, weather) {
+      sort(position);
       const now = performance.now() / 1000;
       updateSky(position, weather);
       signals.refresh(last === null ? 0 : Math.min(0.1, now - last));

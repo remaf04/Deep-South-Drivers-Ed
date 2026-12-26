@@ -301,16 +301,17 @@ export function buildDmv(scene, net) {
   buildGround(scene);
   const fitBay = buildPaint(scene, net);
   const parked = net.curbside.map((c) => ({ ...c, y: 0, z: -c.n, yaw: c.side > 0 ? Math.PI : 0 }));
-  buildParked(scene, parked.slice(1));
+  const sort = buildParked(scene, parked.slice(1));
+  let sortNeighbour = null;
   // The car in front of the parking space makes room for a pickup
   const fitNeighbour = rebuilt(scene, (group) => {
     solids[0].x = net.curbside[0].x;
-    buildParked(group, [{ ...parked[0], x: solids[0].x }]);
+    sortNeighbour = buildParked(group, [{ ...parked[0], x: solids[0].x }]);
   });
   for (const side of [1, -1]) buildStores(scene, SHOPS.filter((s) => s[3] === side).map(([name, x0, x1, , color]) => ({ name, color, x0, width: x1 - x0 })), side * SHOP.from, side, SHOP.deep);
   buildHouses(scene, net);
   solids.push(...buildTrees(scene, net));
   const showSigns = buildSigns(scene, net, solids);
   freeze(scene);
-  return { solids, beacons: [], fit() { fitBay(); fitNeighbour(); }, update(position, weather) { updateSky(position, weather); showSigns(position.x, -position.z); } };
+  return { solids, beacons: [], fit() { fitBay(); fitNeighbour(); }, update(position, weather) { updateSky(position, weather); sort(position); sortNeighbour(position); showSigns(position.x, -position.z); } };
 }

@@ -1,8 +1,10 @@
 // The rearview mirror and both side mirrors: cameras that look back, drawn to small textures.
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isNight } from './nightview.js';
 import { CAR } from './physics.js';
 import { EYE, wide } from './cabin.js';
+import { glassPane, rounded } from './rearview.js';
 
 const DEG = Math.PI / 180;
 const FAR = 500; // m
@@ -31,15 +33,15 @@ const rearWindow = () => picture(1024, 300, (ctx) => {
   ctx.fillStyle = '#1d2124';
   ctx.beginPath();
   ctx.rect(0, 0, 1024, 300);
-  ctx.moveTo(150, 26);
-  ctx.lineTo(874, 26);
-  ctx.quadraticCurveTo(896, 26, 906, 48);
-  ctx.lineTo(972, 240);
-  ctx.quadraticCurveTo(978, 264, 956, 264);
-  ctx.lineTo(68, 264);
-  ctx.quadraticCurveTo(46, 264, 52, 240);
-  ctx.lineTo(118, 48);
-  ctx.quadraticCurveTo(128, 26, 150, 26);
+  ctx.moveTo(88, 8);
+  ctx.lineTo(936, 8);
+  ctx.quadraticCurveTo(958, 8, 966, 30);
+  ctx.lineTo(1010, 256);
+  ctx.quadraticCurveTo(1014, 282, 992, 282);
+  ctx.lineTo(32, 282);
+  ctx.quadraticCurveTo(10, 282, 14, 256);
+  ctx.lineTo(58, 30);
+  ctx.quadraticCurveTo(66, 8, 88, 8);
   ctx.fill('evenodd');
   for (const x of [210, 694]) { ctx.beginPath(); ctx.roundRect(x, 206, 120, 110, 24); ctx.fill(); }
 });
@@ -53,13 +55,22 @@ const flank = (inner) => picture(160, 108, (ctx) => {
   ctx.beginPath(); ctx.moveTo(146, 47); ctx.lineTo(160, 56); ctx.lineTo(160, 108); ctx.lineTo(152, 108); ctx.lineTo(145, 62); ctx.fill();
 });
 
+/** What holds the glass: thin at its edge, and rounded off behind. */
+function housing(w, h, r, deep) {
+  const lip = 0.003;
+  const g = new THREE.ExtrudeGeometry(rounded(w + lip, h + lip, r), { depth: deep - 0.006, steps: 4, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.0025, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -deep + 0.002);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, -p.getZ(i) / deep)); p.setXY(i, p.getX(i) * (1 - 0.35 * t * t), p.getY(i) * (1 - 0.4 * t * t)); }
+  return toCreasedNormals(g, 0.7);
+}
+
 export class Mirrors {
   /** few: a phone, which draws at most one mirror a frame. */
   constructor(few) {
     this.few = few;
     this.turn = 0;
     this.root = new THREE.Group(); // goes into the car, from the ground up
-    const plastic = new THREE.MeshLambertMaterial({ color: '#1b1e21' });
+    const plastic = new THREE.MeshStandardMaterial({ color: '#1b1e21', roughness: 0.45 });
     this.all = Object.fromEntries(Object.entries(MIRRORS).map(([name, spec]) => {
       const [w, h] = spec.size;
       const target = new THREE.WebGLRenderTarget(...spec.pixels, { samples: 4, type: THREE.HalfFloatType });
@@ -67,18 +78,18 @@ export class Mirrors {
       const camera = new THREE.PerspectiveCamera(tall, w / h, 0.5, FAR);
       const frame = name === 'center' ? rearWindow() : flank(Math.sign(-spec.at[2]));
       const mount = new THREE.Group();
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: target.texture, fog: false }));
+      const bend = name === 'center' ? 0.018 : 0.026; // of the corners
+      const glass = new THREE.Mesh(glassPane(w, h, bend), new THREE.MeshBasicMaterial({ map: target.texture, fog: false }));
       glass.scale.x = -1;
-      const over = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: frame, transparent: true, fog: false }));
+      const over = new THREE.Mesh(glassPane(w, h, bend), new THREE.MeshBasicMaterial({ map: frame, transparent: true, fog: false }));
       over.position.z = 0.001;
-      const depth = name === 'center' ? 0.025 : 0.09;
-      const shell = new THREE.Mesh(new THREE.BoxGeometry(w + 0.018, h + 0.016, depth).translate(0, 0, -depth / 2 - 0.001), plastic);
+      const shell = new THREE.Mesh(housing(w, h, bend, name === 'center' ? 0.02 : 0.06), plastic);
       mount.add(shell, glass, over);
       this.root.add(mount);
       return [name, { spec, target, camera, frame, mount, eye: new THREE.Vector3(), aim: new THREE.Vector3() }];
     }));
     // The stalk that holds the center mirror to the windshield header
-    this.stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.06, 10), plastic);
+    this.stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, 0.06, 12), plastic);
     this.root.add(this.stalk);
     this.point = new THREE.Vector3();
     this.rest = false; // draw them a third as often

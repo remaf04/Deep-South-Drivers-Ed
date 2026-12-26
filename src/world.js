@@ -16,16 +16,17 @@ import { FAR_TREES, foliage, TREES } from './trees.js';
 export const YELLOW = '#f0b323';
 export const WHITE = '#eeeeea';
 const DETAIL_DISTANCE = 400; // m: trees, poles, signs and buildings farther away are not drawn
-const CHUNK = 110; // m, squares of forest that are drawn or skipped together
-const CLOSE = 45; // m from such a square within which its trees show all their leaves
+const CHUNK = 72; // m, squares of forest that are drawn or skipped together
+const CLOSE = 34; // m from such a square within which its trees show all their leaves
 
 /** Per-state ground colours: base, alternate, bare soil, road edge. */
 const GROUND = {
-  MS: { base: '#93975a', alt: '#c0a869', soil: '#a68c66', edge: '#a89a84' },
-  AL: { base: '#87904e', alt: '#a69352', soil: '#a9583a', edge: '#a56a50' },
-  TN: { base: '#5d8542', alt: '#83994f', soil: '#83765c', edge: '#96928a' },
-  GA: { base: '#7a9a52', alt: '#9aa85f', soil: '#b06a48', edge: '#b9b4a8' },
+  MS: { base: '#949463', alt: '#bba671', soil: '#a68c66', edge: '#a89a84' },
+  AL: { base: '#8a8c5a', alt: '#a6945c', soil: '#a9583a', edge: '#a56a50' },
+  TN: { base: '#77855a', alt: '#939562', soil: '#83765c', edge: '#96928a' },
+  GA: { base: '#868f60', alt: '#a19e6a', soil: '#b06a48', edge: '#b9b4a8' },
 };
+const STRAW = new THREE.Color('#8b5f41'); // the pine needles on the ground of the woods
 
 // ---------------------------------------------------------------- helpers
 
@@ -104,6 +105,7 @@ function groundColor(target, x, z, out, slope) {
   const patch = smoothstep(0.05, 0.45, rolling(x * 1.9 + 50, z * 1.9)); // fields and meadows
   const c = new THREE.Color();
   let bareness = 0;
+  const woods = (1 - smoothstep(0.15, 0.4, rolling(x * 1.9 + 50, z * 1.9))) * smoothstep(9, 15, out) * (1 - smoothstep(60, 110, out)); // where buildTrees() puts them
   target.setRGB(0, 0, 0);
   dirt.setRGB(0, 0, 0);
   for (const state of STATES) {
@@ -119,7 +121,8 @@ function groundColor(target, x, z, out, slope) {
       dirt[k] += p.soil[k] * w[state];
     }
   }
-  return bareness;
+  dirt.lerp(STRAW, woods * (1 - w.TN * 0.6) * 0.8);
+  return Math.min(1, bareness + woods * 0.2);
 }
 
 function buildTerrain(scene, net, material) {
@@ -366,7 +369,7 @@ function buildPavement(scene, net) {
   }
   for (const [layout, parts] of batches) addMesh(scene, mergeGeometries(parts), layout.material);
   addMesh(scene, mergeGeometries(curbParts), lambert('#c9c5b9'));
-  addMesh(scene, mergeGeometries(grassParts), lawn('#8a9658'));
+  addMesh(scene, mergeGeometries(grassParts), lawn('#8e9068'));
 
   for (const node of net.nodes) {
     const g = new THREE.PlaneGeometry(node.half * 2, node.half * 2).rotateX(-Math.PI / 2);
@@ -1027,6 +1030,7 @@ function buildTrees(scene, net, blocked, hides, solids) {
   const rnd = random(42);
   const { minX, minZ, nx, nz, step, out } = net.terrain;
   const chunks = new Map();
+  const scrub = random(43); // its own dice, so that the trees stay where they are
   const woods = DEER_ZONES.flatMap(({ road, from, to }) => [from, (from + to) / 2, to, to + 120].map((s) => net.sample(net.road[road], s)));
   for (let j = 1; j < nz - 1; j++) {
     for (let i = 1; i < nx - 1; i++) {
@@ -1046,6 +1050,16 @@ function buildTrees(scene, net, blocked, hides, solids) {
       const species = rnd();
       const kind = forest.mix.find(([, share]) => species <= share)[0];
       if (net.clearance(x, z) < 10 || Math.abs(z - net.rail.z) < 8) continue; // the railroad keeps its line clear
+      if (o < 34 && !hides(x, z)) {
+        // Low growth where the woods begin, on the side of the road; it gives way like any bush
+        for (let k = scrub() < 0.75 ? 2 : 1; k > 0; k--) {
+          const [sx, sz] = [x + (scrub() - 0.5) * 7, z + (scrub() - 0.5) * 7];
+          if (net.clearance(sx, sz) < 9.5 || blocked(sx, sz) || hides(sx, sz) || Math.abs(sz - net.rail.z) < 8) continue;
+          const patch = `scrub|${Math.floor(sx / CHUNK)}|${Math.floor(sz / CHUNK)}`;
+          if (!chunks.has(patch)) chunks.set(patch, []);
+          chunks.get(patch).push({ x: sx, z: sz, y: net.terrainHeight(sx, sz), scale: 0.7 + scrub() * 0.6, turn: scrub() * 6.3, tint: 0.8 + scrub() * 0.4 });
+        }
+      }
       const key = `${kind}|${Math.floor(x / CHUNK)}|${Math.floor(z / CHUNK)}`;
       if (!chunks.has(key)) chunks.set(key, []);
       const scale = 0.75 + rnd() * 0.55;

@@ -8,8 +8,9 @@ import { isNight } from './nightview.js';
 import { glassPane, rounded, SCREEN } from './rearview.js';
 import { OFF } from './songs.js';
 import { drawScreen } from './tuner.js';
+import { bar, beveled, hoodOf, paint, tailOf } from './bodies.js';
 import { grainMap, paintwork } from './surfaces.js';
-import { bar, paint } from './vehicles.js';
+import { smooth } from './vehicles.js';
 
 export const SEAT = -0.38;
 const EYE_HEIGHT = 1.18;
@@ -22,7 +23,7 @@ export const EYE = { get x() { return -0.22 + CAR.ahead; }, get y() { return EYE
 // The windshield runs from the back edge of the hood up to the header.
 export const GLASS = { foot: [0.955, 0.765], top: [0.3, 1.36] };
 
-const SHELL = '#f4f5f2', SOFT = '#3a3e43', DARK = '#17191b', METAL = '#a9b0b5';
+const SHELL = '#c3c8c9', /* in the full sun; the school's white */ SOFT = '#3a3e43', DARK = '#17191b', METAL = '#a9b0b5';
 /** Seats, dashboard and headliner of each class. */
 const TRIM = {
   sedan: { cloth: '#5b6068', edge: '#454a51', dash: '#2b2e32', lining: '#b3afa6', pillar: '#a39d92' },
@@ -37,6 +38,18 @@ const DIAL = { max: 120, sweep: 1.5 * Math.PI, start: 1.25 * Math.PI };
 function slab(points, width, z = 0) {
   const shape = points instanceof THREE.Shape ? points : new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
   return new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false }).translate(0, 0, z - width / 2);
+}
+
+/** A rounded post between two points: w along the car, d across it. */
+function post(a, b, w, d) {
+  const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
+  const line = to.clone().sub(from);
+  const g = new THREE.CylinderGeometry(1, 1, line.length(), 14);
+  const { position } = g.attributes;
+  const full = (k) => Math.sign(k) * Math.abs(k) ** 0.7;
+  for (let i = 0; i < position.count; i++) position.setXYZ(i, (full(position.getX(i)) * w) / 2, position.getY(i), (full(position.getZ(i)) * d) / 2);
+  g.computeVertexNormals();
+  return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), line.normalize())).translate(...from.add(to).multiplyScalar(0.5).toArray());
 }
 
 const block = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -75,9 +88,9 @@ inside.onBeforeCompile = (shader) => {
         float tilt = n.y + 0.35 * n.x + 0.25 * sin(vPlace.z * 9.0 + vPlace.x * 5.0);
         diffuseColor.rgb *= mix(0.42, 1.25, smoothstep(-0.7, 0.9, tilt)) * (0.94 + 0.12 * grain);
       } else {
-        diffuseColor.rgb *= 0.62 + 0.76 * grain;
+        diffuseColor.rgb *= 0.44 + 1.12 * grain;
         float skim = 1.0 - abs(dot(n, normalize(vToward)));
-        diffuseColor.rgb += 0.045 * skim * skim * skim * max(0.0, n.y + 0.3); // daylight along the tops
+        diffuseColor.rgb += 0.075 * skim * skim * skim * max(0.0, n.y + 0.3) * (0.3 + 1.4 * grain); // daylight along the tops, rough where the grain is deep
       }`);
 };
 
@@ -129,7 +142,9 @@ export class Cabin {
     const coat = () => ({ material: paintwork('#ffffff', { vertexColors: true }) });
     const shell = ([, color]) => color === SHELL;
     this.room.add(merged(parts.filter((part) => !shell(part)), { deep: true }), merged(parts.filter(shell), coat()));
-    this.root.add(merged(this.outside(), coat()));
+    const outside = merged(this.outside(), coat());
+    outside.geometry = smooth([outside.geometry]);
+    this.root.add(outside);
     // One plain block throws the car's shadow.
     const shadow = new THREE.Mesh(block(CAR.length * 0.67, 1.05, CAR.width - 0.1, CAR.ahead - 0.3, 0.8 + CAR.lift, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     shadow.castShadow = true;
@@ -142,43 +157,16 @@ export class Cabin {
 
   /** The car's own bodywork in sight from the seat: hood, and whatever is behind the back seat. */
   outside() {
-    const { front: L, half, width: W, axle, wheelRadius, class: kind, ahead, lift, ridges, shape: { sill, hood, deck, cabin } } = CAR;
+    const { front: L, width: W, wheelRadius, class: kind, ahead, lift, shape: { hood, cabin } } = CAR;
     const foot = [0.93 + ahead, 0.79 + lift];
     // The nose is a little lower than the real one, so that in the middle of a lane both lane
     // lines run just outside its front corners. From a higher seat more of the hood shows.
     const eye = [EYE.x, EYE.y + CAR.rideHeight];
     const nose = [L - 0.05, Math.min(hood[0], eye[1] - { sedan: 0.252, suv: 0.235, pickup: 0.215 }[kind] * (L - 0.05 - eye[0]))];
-    const middle = [foot[0] + (nose[0] - foot[0]) * 0.53, foot[1] - (foot[1] - nose[1]) * 0.386];
-    const arch = wheelRadius + 0.07;
-    const side = new THREE.Shape();
-    side.moveTo(foot[0], sill).lineTo(axle - arch, sill).absarc(axle, wheelRadius, arch, Math.PI, 0, true)
-      .lineTo(nose[0], sill).lineTo(L, nose[1] - 0.09).lineTo(...nose).lineTo(...middle).lineTo(...foot);
-    const round = (g) => { // off towards the bumper
-      const { position } = g.attributes;
-      for (let i = 0; i < position.count; i++) {
-        const t = Math.max(0, (position.getX(i) - foot[0]) / (L - foot[0]));
-        position.setZ(i, position.getZ(i) * (1 - 0.07 * t * t));
-      }
-      g.computeVertexNormals();
-      return g;
-    };
-    const parts = [[round(slab(side, W)), SHELL]];
-    for (const [w, across, h] of ridges) {
-      const ridge = [[foot[0], foot[1] - 0.04], [foot[0], foot[1] + 0.004], [middle[0], middle[1] + h], [nose[0] - 0.12, nose[1] + h * 0.5], [nose[0] - 0.02, nose[1] - 0.04], [middle[0], middle[1] - 0.04]];
-      for (const s of across ? [-1, 1] : [0]) parts.push([round(slab(ridge, w, s * across)), SHELL]);
-    }
+    const parts = hoodOf(CAR, nose[1], foot).map((g) => [g, SHELL]);
     if (kind === 'pickup') {
-      const back = cabin[0][0] - 0.03;
-      const wall = [[back, sill], [back, deck[0]], [-L, deck[1]], [-L, sill]];
-      parts.push(
-        ...[-1, 1].map((s) => [slab(wall, 0.09, s * (half - 0.045)), SHELL]),
-        [block(0.07, deck[1] - sill, W - 0.1, -L + 0.035, (deck[1] + sill) / 2, 0), SHELL], // tailgate
-        [block(back + L, 0.03, W - 0.18, (back - L) / 2, wheelRadius + arch + 0.04, 0), DARK],
-      );
-    } else if (kind === 'sedan') {
-      const back = -1.79 + ahead;
-      parts.push([slab([[-L, deck[1] - 0.3], [-L + 0.05, sill], [back, sill], [back, 0.915 + lift], [-L + 0.05, deck[1] - 0.04]], W), SHELL]);
-    }
+      parts.push(...tailOf(CAR, cabin[0][0] - 0.03).map((g) => [g, SHELL]), [block(cabin[0][0] - 0.1 + L, 0.03, W - 0.34, (cabin[0][0] - L) / 2, wheelRadius * 2 + 0.12, 0), DARK]);
+    } else if (kind === 'sedan') parts.push(...tailOf(CAR, -1.79 + ahead).map((g) => [g, SHELL]));
     return parts;
   }
 
@@ -191,7 +179,8 @@ export class Cabin {
       [block(1.95, 0.04, 1.64, 0, 0.28, 0), DARK], // floor
       [block(0.4, 0.62, 1.72, -1.6, 0.6, 0), SOFT], // behind the rear seat
       [block(1.7, 0.035, 1.46, -0.5, 1.4, 0), this.trim.lining], // headliner
-      [bar([0.3, 1.385, -0.74], [0.3, 1.385, 0.74], 0.05, 0.07), this.trim.pillar], // windshield header
+      [post([0.3, 1.39, -0.74], [0.3, 1.39, 0.74], 0.055, 0.034), this.trim.pillar], // windshield header
+      [post([0.327, 1.374, -0.72], [0.327, 1.374, 0.72], 0.012, 0.012), DARK], // and its seal
       [block(0.3, 0.02, 0.42, 0.13, 1.375, SEAT - 0.02), this.trim.lining], // sun visors, folded up
       [block(0.3, 0.02, 0.42, 0.13, 1.375, -SEAT + 0.02), this.trim.lining],
       [bar([-1.34, 1.385, -0.72], [-1.34, 1.385, 0.72], 0.06, 0.06), this.trim.pillar],
@@ -230,13 +219,14 @@ export class Cabin {
         [slab([[-0.9, 0.58], [0.55, 0.58], [0.72, 0.68], [0.6, 0.735], [-0.9, 0.745]], 0.012, side * 0.786), this.trim.cloth], // its padded middle
         [new THREE.CylinderGeometry(0.072, 0.072, 0.012, 24).rotateX(Math.PI / 2).translate(0.62, 0.47, side * 0.788), '#0c0d0e'], // loudspeaker
         [new THREE.TorusGeometry(0.073, 0.004, 6, 24).translate(0.62, 0.47, side * 0.781), METAL],
-        [bar(at(0.95, 0.77, 0.83), at(0.3, 1.39, 0.715), 0.05, 0.05), this.trim.pillar], // windshield pillar
-        [bar(at(0.33, 1.385, 0.715), at(-1.36, 1.385, 0.715), 0.05, 0.06), this.trim.pillar], // over the windows
-        [bar(at(-0.38, 0.88, 0.83), at(-0.38, 1.4, 0.715), 0.13, 0.06), this.trim.pillar], // between the doors
+        [post(at(0.95, 0.77, 0.838), at(0.3, 1.395, 0.722), 0.036, 0.034), this.trim.pillar], // windshield pillar
+        [post(at(0.968, 0.778, 0.826), at(0.318, 1.4, 0.708), 0.009, 0.009), DARK], // and its seal along the glass
+        [post(at(0.33, 1.39, 0.72), at(-1.36, 1.39, 0.72), 0.04, 0.045), this.trim.pillar], // over the windows
+        [post(at(-0.38, 0.88, 0.83), at(-0.38, 1.4, 0.72), 0.1, 0.05), this.trim.pillar], // between the doors
         [bar(at(-0.38, 1.3, 0.715), at(-0.38, 0.9, 0.8), 0.045, 0.015), DARK], // seat belt
-        [bar(at(-0.98, 0.88, 0.83), at(-0.98, 1.4, 0.715), 0.06, 0.05), this.trim.pillar],
-        [bar(at(-1.34, 1.4, 0.715), at(-1.75, 0.92, 0.8), 0.14, 0.06), this.trim.pillar],
-        [bar(at(0.72, 0.83, 0.85), at(0.72, 0.935, 0.98), 0.045, 0.03), DARK], // arm of the side mirror
+        [post(at(-0.98, 0.88, 0.83), at(-0.98, 1.4, 0.72), 0.05, 0.045), this.trim.pillar],
+        [post(at(-1.34, 1.4, 0.72), at(-1.75, 0.92, 0.8), 0.12, 0.05), this.trim.pillar],
+        [post(at(0.745, 0.822, 0.85), at(0.725, 0.925, 0.965), 0.026, 0.018), DARK], // arm of the side mirror
       ];
     });
   }
@@ -248,13 +238,15 @@ export class Cabin {
       ...[-0.7, 0.27, 0.7].flatMap((z) => { // vents: a bright frame, a dark mouth and its blades
         const across = z === 0.27 ? 0.1 : 0.12;
         return [
-          [block(0.016, 0.058, across + 0.008, 0.533, 0.785, z), METAL], [block(0.02, 0.052, across + 0.002, 0.533, 0.785, z), '#050607'],
+          [beveled(0.016, 0.06, across + 0.01, 0.005).translate(0.533, 0.785, z), METAL], [block(0.02, 0.052, across + 0.002, 0.533, 0.785, z), '#050607'],
           ...[-0.015, 0, 0.015].map((y) => [block(0.022, 0.004, across, 0.533, 0.785 + y, z), '#25282b']),
           [block(0.026, 0.011, 0.008, 0.533, 0.785, z), METAL],
         ];
       }),
       [slab([[0.664, 0.8365], [0.575, 0.8275], [0.572, 0.83], [0.661, 0.839]], 1.6), '#1b1d20'], // the seam along its top
       [block(0.03, 0.12, 0.42, 0.545, 0.655, 0.42), SOFT], // glove box
+      [beveled(0.1, 0.018, 1.62, 0.008).translate(0.985, 0.787, 0), '#1c1f22'], // the cowl below the windshield, and its slots
+      ...[-0.55, -0.2, 0.2, 0.55].map((z) => [block(0.05, 0.004, 0.22, 0.99, 0.797, z), '#08090a']),
       // Hood and sides of the instrument binnacle
       [slab([[0.68, 0.82], [0.66, 0.905], [0.48, 0.915], [0.475, 0.9], [0.6, 0.885], [0.6, 0.82]], 0.4, SEAT), SOFT],
       [block(0.13, 0.1, 0.015, 0.545, 0.855, SEAT - 0.195), SOFT],

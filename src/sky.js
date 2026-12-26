@@ -94,7 +94,11 @@ const DOME = [`
     vec3 heavy = mix(vec3(0.045, 0.056, 0.068), vec3(0.3, 0.33, 0.35), cloud.b) * (1.0 - 0.955 * dark);
     heavy = mix(haze, heavy, smoothstep(0.0, 0.2, up));
     vec3 color = mix(fair, heavy, storm);
-    color = mix(color, below * (1.0 - 0.6 * storm), ground * smoothstep(0.0, -0.08, way.y));
+    if (ground > 0.0) { // what stands round a car: pale pavement, then grass, and a dark line of trees against the sky
+      float crowns = 0.055 + 0.022 * sin(vRound * 97.0) + 0.018 * sin(vRound * 251.0 + 1.3);
+      vec3 low = mix(below * 1.1, below * vec3(2.3, 2.0, 2.6), smoothstep(-0.12, -0.4, way.y));
+      color = mix(color, mix(below * vec3(0.4, 0.45, 0.4), low, smoothstep(0.0, -0.05, way.y)) * (1.0 - 0.6 * storm), 1.0 - smoothstep(crowns - 0.02, crowns + 0.02, way.y));
+    }
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>

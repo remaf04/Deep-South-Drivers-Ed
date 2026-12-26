@@ -277,6 +277,8 @@ export function ground() {
         vec3 bare = vSoil.rgb * dirt * 4.2 * (0.7 + 1.4 * broad.r);
         float shows = smoothstep(0.38, 0.62, vSoil.w + (streak - 0.215) * 2.6 + (blades.g - 0.2) * 0.5);
         shows *= smoothstep(0.02, 0.2, vSoil.w);
+        float dry = smoothstep(0.2, 0.3, broad.r + (streak - 0.215) * 0.5); // sunburnt patches
+        grass = mix(grass, vec3(dot(grass, vec3(0.42, 0.5, 0.08))) * vec3(1.16, 1.02, 0.66), 0.22 + 0.45 * dry);
         diffuseColor.rgb = mix(grass, bare, shows) * (1.0 - 0.3 * wet);`);
   };
   return material;
@@ -364,12 +366,12 @@ export function trimwork(extra = {}) {
 
 /** The dark that a car keeps under itself: soft, for a plane somewhat larger than the car. */
 export const shade = once(() => Object.assign(new THREE.MeshBasicMaterial({
-  color: '#07080a', transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  color: '#07080a', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   map: canvasTexture(128, 64, (ctx, w, h) => {
     const image = ctx.createImageData(w, h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const out = (v, half) => Math.max(0, (Math.abs(v + 0.5 - half) / half - 0.58) / 0.42);
+        const out = (v, half) => Math.max(0, (Math.abs(v + 0.5 - half) / half - 0.62) / 0.38);
         const t = Math.max(0, 1 - Math.hypot(out(x, w / 2), out(y, h / 2)));
         image.data.set([255, 255, 255, 255 * t * t * (3 - 2 * t)], (y * w + x) * 4);
       }
@@ -378,7 +380,7 @@ export const shade = once(() => Object.assign(new THREE.MeshBasicMaterial({
   }),
 }), { userData: { shared: true } }));
 /** The plane for it: length and width are the car's. */
-export const shadePlane = (length, width) => new THREE.PlaneGeometry(length * 1.28, width * 1.5).rotateX(-Math.PI / 2).translate(0, 0.035, 0);
+export const shadePlane = (length, width) => new THREE.PlaneGeometry(length * 1.2, width * 1.36).rotateX(-Math.PI / 2).translate(0, 0.035, 0);
 
 // The sky lights matte surfaces through the hemisphere light, which knows about storms and the night;
 // what the environment map adds is reflections alone.

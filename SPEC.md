@@ -598,6 +598,22 @@ Same driving, physics, right-hand U.S. lane rules, phone controls and Milestones
 - Trees are drawn in full only near the car; farther off, a version with a quarter of the corners takes over.
 - The Milestone 29 landmarks are not part of this. Its mile markers and overhead interstate signs are now done.
 
+## Visual polish pass (before Milestone 28)
+Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees and cockpit lose their blocky look.
+- **Cars:** Curved hoods, roofs, trunks and bumpers for all ten vehicles, whether driven, in traffic or parked. Dark recessed wheel wells, rounded 3D mirrors, inset tinted glass, chrome or black grilles and sculpted taillights. The log truck has softened edges. A darker, tighter contact shadow sits under every car.
+- **Downtown and strip stores:** Recessed glass with displays behind it and the sky on it, awnings over the sidewalk downtown, and warmer, brighter brick and stone.
+- **Roadside:** Thicker, tapered trunks; fuller, overlapping crowns with loose leaves; low scrub and pine straw where the woods begin; muted olive and Bermuda grass with dry patches. Alabama keeps its red clay.
+- **Cockpit:** Slim rounded pillars, mirror arms and mirror frames; grained, matte dash, doors and cowl; a curved, painted-looking hood.
+- **Reflections:** The sky picture for reflections now has a horizon, a line of trees and pale pavement below, so paint and glass have something to catch.
+
+### Visual polish decisions
+- Collision sizes, physics and the size of the mirror glass are unchanged. The front edge of the hood stays where it was, because drivers judge their lane position by it.
+- Car bodies are shaped from cross-sections, with beveled pieces for bumpers, grilles, mirrors and lamps. Boxes with beveled edges alone would still look like boxes.
+- Each car has two versions: a full one up close, and one with about a sixth of the corners farther off. Parked cars beyond 260 m are not drawn.
+- The new scrub gives way like the bushes already there; it is not solid, and keeps clear of the road and the railroad.
+- Trees stand exactly where they did, so sight lines and collisions are the same.
+- Still no image or model files. A `.glb` in `public/models` replaces a car as before.
+
 ## Milestone 28 (Free-Roam Cruise Mode)
 Status: not built yet.
 - **Free-Roam Cruise Mode & Pull-Off Stops:** Add **Free Cruise Mode** to the main menu (no exam failure or point deductions, optional coaching tips, Day/Night toggle supported) with pull-off **Welcome Centers**, **Gas Stations**, and **Interstate Rest Areas** where players can park to switch vehicles or toggle Day/Night.

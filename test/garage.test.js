@@ -7,7 +7,8 @@ import { CityNetwork } from '../src/city.js';
 import { BAY as LOT_BAY, LotNetwork } from '../src/lot.js';
 import { BAY as DMV_BAY, DmvNetwork } from '../src/dmv.js';
 import { DEFAULTS, Settings } from '../src/settings.js';
-import { buildBody, buildModel, lampBoxes } from '../src/vehicles.js';
+import { buildBody, lampBoxes } from '../src/bodies.js';
+import { buildModel } from '../src/vehicles.js';
 import { backPath } from '../src/rearview.js';
 
 const own = CAR.slug;
@@ -93,14 +94,14 @@ test('the choice is kept on the device, and nothing else gets in', () => {
 });
 
 test('bodies are as big as they say, with every lamp on them', () => {
-  for (const v of VEHICLES) {
-    const { shell, fixed, brake, head } = buildModel(v);
+  for (const v of VEHICLES) for (const [fine, most] of [[true, 14000], [false, 2600]]) { // up close, and far off
+    const { shell, fixed, brake, head } = buildModel(v, fine);
     for (const g of [shell, fixed]) g.computeBoundingBox();
     const { min, max } = shell.boundingBox.clone().union(fixed.boundingBox);
     assert.ok(Math.abs(max.x - v.front) < 0.1 && Math.abs(min.x + v.front) < 0.14, `${v.name} ${min.x} ${max.x}`);
     assert.ok(Math.abs(max.y - v.height) < 0.06 && min.y > -0.01, `${v.name} ${min.y} ${max.y}`);
     assert.ok(max.z < v.half + 0.2, v.name);
-    assert.ok(shell.attributes.position.count / 3 + fixed.attributes.position.count / 3 < 3000, `${v.name}: too many triangles`);
+    assert.ok(shell.attributes.position.count / 3 + fixed.attributes.position.count / 3 < most, `${v.name}: too many triangles`);
     assert.ok(brake.attributes.position.count && head.attributes.position.count);
     assert.ok(lampBoxes(v).brake.every(([, h, , , y]) => y + h / 2 < v.shape.deck[1] + 0.05), v.name);
     assert.ok(buildBody(v).belt < v.height);

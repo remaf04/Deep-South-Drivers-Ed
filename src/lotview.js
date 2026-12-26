@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { addMesh, ASPHALT, freeze, limitSign, plate, rebuilt, signKit, signText, SIGNS, WHITE, YELLOW } from './world.js';
 import { buildSky } from './sky.js';
 import { canvasTexture, DECAL, lambert, lawn, random, roadway } from './surfaces.js';
+import { Storefronts } from './storefronts.js';
 import { foliage, TREES } from './trees.js';
 import { buildParked, DowntownEffects, instances } from './downtown.js';
 import { coneModel } from './effects.js';
@@ -20,7 +21,7 @@ function buildGround(scene) {
   // Grass all round, with the lot cut out of it; its edge is the curb.
   const outer = new THREE.Shape([[-700, -700], [700, -700], [700, 700], [-700, 700]].map(([x, n]) => new THREE.Vector2(x, n)));
   outer.holes.push(new THREE.Path(OUTLINE.map(([x, n]) => new THREE.Vector2(x, n))));
-  addMesh(scene, new THREE.ExtrudeGeometry(outer, { depth: CURB, bevelEnabled: false }).rotateX(-Math.PI / 2), lawn('#7f9a55'));
+  addMesh(scene, new THREE.ExtrudeGeometry(outer, { depth: CURB, bevelEnabled: false }).rotateX(-Math.PI / 2), lawn('#8a9063'));
 
   const slab = (x0, x1, n0, n1, top, color) => box(x1 - x0, top + 0.1, n1 - n0, (x0 + x1) / 2, (top - 0.1) / 2, -(n0 + n1) / 2, color);
   const parts = [];
@@ -165,34 +166,17 @@ const STORES = [['FRESH MARKET', '#2f6b4a', 40], ['SHOES', '#8c2f28', 16], ['HAR
 /** Stores in a row. Each: { name, color, x0, width }; n: their front; side: 1 faces south, -1 north. */
 export function buildStores(scene, stores, n, side = 1, deep = 20) {
   const parts = [];
-  for (const { name, color, x0, width } of stores) {
+  const fronts = new Storefronts(stores.map(({ name, color, width }) => ({ name, cloth: color, wide: Math.min(11, width * 0.8) })));
+  stores.forEach(({ color, x0, width }, i) => {
     const tall = width > 20 ? 7.4 : 6;
     const mid = x0 + width / 2;
-    const map = canvasTexture(1024, 384, (ctx, w, h) => {
-      const m = w / width; // px per metre
-      const y = (up) => h - (up * h) / tall;
-      ctx.fillStyle = '#d9cdb6';
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#b9a98c';
-      ctx.fillRect(0, y(0.7), w, h);
-      for (let a = 1; a < width - 2; a += 3.2) {
-        const door = Math.abs(a + 1.4 - width / 2) < 1.7;
-        ctx.fillStyle = '#efe9dc';
-        ctx.fillRect(a * m - 4, y(3) - 4, 2.8 * m + 8, y(door ? 0 : 0.7) - y(3) + 8);
-        ctx.fillStyle = door ? '#22313a' : '#3f5561';
-        ctx.fillRect(a * m, y(3), 2.8 * m, y(door ? 0 : 0.7) - y(3));
-      }
-      ctx.fillStyle = color;
-      ctx.fillRect(0, y(4), w, y(3.3) - y(4));
-      ctx.save();
-      ctx.scale(m / (h / tall), 1);
-      signText(ctx, name, (w / 2) * (h / tall / m), (y(4.2) + y(tall - 0.5)) / 2, (h / tall) * 1.15, w * 0.9 * (h / tall / m));
-      ctx.restore();
-    });
-    addMesh(scene, new THREE.PlaneGeometry(width, tall).rotateY(side > 0 ? 0 : Math.PI).translate(mid, CURB + tall / 2, -n), lambert('#ffffff', { map }));
-    const back = -n - side * 0.05;
-    parts.push(box(width, tall, deep - 0.1, mid, CURB + tall / 2, back - (side * (deep - 0.1)) / 2, '#cbbfa8'), box(width, 0.3, deep + 0.4, mid, CURB + tall + 0.1, back - (side * (deep - 0.1)) / 2, '#e8e0cf'), box(width, 0.14, 1.8, mid, CURB + 3.35, -n + side * 0.9, color));
-  }
+    const [left, right] = side > 0 ? [x0, x0 + width] : [x0 + width, x0];
+    fronts.add(i, [left, -n], [right, -n], [0, side], CURB, { tint: ['#e0d2b6', '#d3b08e', '#e6dcc6', '#cf9c7e'][i % 4], tall, sign: [tall - 1.9, tall - 0.75], cover: null });
+    const back = -n - side * 0.5; // behind the windows
+    parts.push(box(width, tall, deep - 0.5, mid, CURB + tall / 2, back - (side * (deep - 0.5)) / 2, '#cbbfa8'), box(width, 0.3, deep + 0.7, mid, CURB + tall + 0.1, -n - side * (deep / 2 - 0.15), '#efe5cf'));
+    parts.push(box(width, 0.16, 1.9, mid, CURB + 3.25, -n + side * 0.95, color));
+  });
+  fronts.finish(scene);
   addMesh(scene, mergeGeometries(parts), FACES).castShadow = true;
 }
 
@@ -232,12 +216,12 @@ export function buildLot(scene, net) {
   const solids = net.solids();
   buildGround(scene);
   const fit = buildPaint(scene);
-  buildParked(scene, net.parked.map((c) => ({ ...c, y: 0, z: -c.n, yaw: (c.north * Math.PI) / 2 })));
+  const sort = buildParked(scene, net.parked.map((c) => ({ ...c, y: 0, z: -c.n, yaw: (c.north * Math.PI) / 2 })));
   solids.push(...buildFurniture(scene, net));
   buildStrip(scene);
   buildSigns(scene, net, solids);
   freeze(scene);
-  return { solids, beacons: [], fit, update: updateSky };
+  return { solids, beacons: [], fit, update(position, weather) { updateSky(position, weather); sort(position); } };
 }
 
 const matrix = new THREE.Matrix4();

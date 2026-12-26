@@ -6,12 +6,13 @@ import { isNight, night } from './nightview.js';
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
-import { bodyOf, buildBody, lampBoxes, smooth, wheel } from './vehicles.js';
+import { buildBody, lampBoxes, lampShape } from './bodies.js';
+import { bodyOf, smooth, wheel } from './vehicles.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
 
 const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
-const PAINT = '#f4f5f2';
+const PAINT = '#e9ebe8';
 
 /** Two wipers and the raindrops they clear, on a windshield plane. */
 class Windshield {
@@ -110,7 +111,7 @@ export class CarModel {
   /** Draws the vehicle that CAR is now. Take anything of your own out of it first. */
   fit() {
     if (this.body) { discard(this.root, [this.glow]); this.root.clear(); }
-    const { front: L, half, wheelRadius: r, axle, shape: { cabin } } = CAR;
+    const { front: L, wheelRadius: r, axle, shape: { cabin } } = CAR;
     const custom = bodyOf(CAR.slug);
     const body = new THREE.Group();
     this.body = body;
@@ -119,14 +120,6 @@ export class CarModel {
     this.nose = new THREE.Group(); // outer bodywork that the driver's own view replaces
     this.cabin = new THREE.Group(); // hidden from the driver's seat too
     body.add(this.nose, this.cabin);
-
-    const box = (parent, material, w, h, d, x, y, z) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-      mesh.position.set(x, y, z);
-      mesh.castShadow = true;
-      parent.add(mesh);
-      return mesh;
-    };
 
     // Every car of the school is white, with a green stripe and the sign on its roof.
     const parts = buildBody(CAR);
@@ -140,7 +133,8 @@ export class CarModel {
     } else {
       this.nose.add(merged(parts.painted, coat), merged(parts.trim, shades));
       this.cabin.add(merged(parts.roofs, coat), merged(parts.windows, shades));
-      for (const s of [-1, 1]) box(this.nose, paintwork('#1f5c3d'), 2 * axle + 0.5, 0.1, 0.02, 0, parts.belt - 0.2, s * half); // driving-school stripe
+      const stripe = new THREE.Mesh(parts.stripe(0.13, 0.09), paintwork('#1f5c3d')); // of the driving school
+      this.nose.add(stripe);
     }
     body.add(new THREE.Mesh(shadePlane(CAR.length, CAR.width), shade()));
     this.cabin.add(this.roofSign(parts.door - 0.05, parts.roof + 0.12));
@@ -152,9 +146,10 @@ export class CarModel {
     const white = lamp('#8d9296', '#ffffff');
     const head = lamp('#dfe5e8', '#ffffff');
     const tail = new THREE.MeshBasicMaterial({ color: '#a01812' });
-    const add = (type, parent, [w, h, d, x, y, z], halo) => {
-      const mesh = box(parent, type.off, w, h, d, x, y, z);
-      mesh.castShadow = false;
+    const add = (type, parent, at, halo, kind) => {
+      const [, , d, x, y, z] = at;
+      const mesh = new THREE.Mesh(lampShape(CAR, at, kind), type.off);
+      parent.add(mesh);
       mesh.visible = !custom; // a loaded model has lamps of its own, which these light up
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
         map: this.glow, color: type.on.color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.75,
@@ -172,7 +167,7 @@ export class CarModel {
     };
     const lamps = lampBoxes(CAR);
     this.brakeLamps = lamps.brake.map((at, i) => add(red, body, at, i < 2 ? 0.95 : 0.5));
-    this.brakeLamps.push(add(red, this.cabin, lamps.high, 0.5));
+    this.brakeLamps.push(add(red, this.cabin, lamps.high, 0.5, 'high'));
     this.reverseLamps = lamps.reverse.map((at) => add(white, body, at, 0.4));
     // At night they light the road behind the car a little
     this.reverseGlow = new THREE.Mesh(new THREE.PlaneGeometry(7, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
@@ -182,7 +177,7 @@ export class CarModel {
     this.reverseGlow.visible = false;
     body.add(this.reverseGlow);
     this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, lamps[side][0], 0.75), add(amber, this.nose, lamps[side][1], 0.7)]]));
-    this.headLamps = lamps.head.map((at, i) => add(head, this.nose, at, i < 2 ? 1.1 : 0.45));
+    this.headLamps = lamps.head.map((at, i) => add(head, this.nose, at, i < 2 ? 1.1 : 0.45, 'head'));
 
     const haze = new THREE.ConeGeometry(1.7, 13, 20, 1, true).translate(0, -6.5, 0).rotateZ(Math.PI / 2 - 0.045);
     const fade = [];
@@ -204,7 +199,7 @@ export class CarModel {
         for (const { geometry, material } of custom.wheels[i]) spin.add(new THREE.Mesh(geometry.clone(), material.clone()));
         for (const mesh of spin.children) mesh.castShadow = true;
       } else if (!custom) {
-        const mesh = new THREE.Mesh(wheel(r, 0.24, i % 2 ? 1 : -1), shades);
+        const mesh = new THREE.Mesh(smooth([wheel(r, 0.24, i % 2 ? 1 : -1)]), shades);
         mesh.castShadow = true;
         spin.add(mesh);
       }

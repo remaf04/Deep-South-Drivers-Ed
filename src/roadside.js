@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEER_ZONES } from './hazards.js';
+import { CROSSOVER } from './stops.js';
 import { canvasTexture, lambert, random } from './surfaces.js';
 import { reflective } from './nightview.js';
 import { paint } from './vehicles.js';
@@ -36,7 +37,9 @@ export function railRuns(net) {
       const { work } = road;
       const shut = (work && side !== -1 && s > work.from - 10 && s < work.end + 30)
         || DEER_ZONES.some((zone) => zone.road === road.id && s > zone.from - 70 && s < zone.to + 90)
-        || (road.rail && Math.abs(s - road.rail.s) < 45);
+        || (road.rail && Math.abs(s - road.rail.s) < 45)
+        || (!side && road.id === CROSSOVER.road && s > CROSSOVER.from - 4 && s < CROSSOVER.to + 4)
+        || net.stops.some((o) => o.road === road && o.side === side && Math.abs(s - o.s) < o.half + 34);
       const { x, z } = pose(net, road, s, side && (side > 0 ? net.pavedRight(road, s) + 1.2 : -road.paved - 1.2));
       const crowded = side && net.near(x, z).some((hit) => hit.road !== road && hit.out < 5.5);
       if (shut || crowded) end(s); else start ??= s;
@@ -372,7 +375,7 @@ const ADS = [
   },
 ];
 /** [road, distance along it, which ad]. Always on the right, for drivers on the route. */
-const BILLBOARDS = [['us82', 760, 3], ['us82', 1540, 1], ['delta-hwy', 468, 0], ['red-clay-rd', 545, 4], ['county-12', 330, 2], ['interstate', 420, 5], ['interstate', 1345, 2], ['interstate', 1965, 1]];
+const BILLBOARDS = [['us82', 760, 3], ['us82', 1540, 1], ['delta-hwy', 468, 0], ['red-clay-rd', 520, 4], ['county-12', 330, 2], ['interstate', 420, 5], ['interstate', 1392, 2], ['interstate', 1965, 1]];
 
 /** Returns blocked(x, z): is this in front of one, where trees would hide it? */
 function buildBillboards(scene, net, solids) {

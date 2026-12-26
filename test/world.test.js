@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { RoadNetwork, LANE } from '../src/network.js';
 import { Traffic } from '../src/traffic.js';
 import { buildWorld } from '../src/world.js';
+import { buildStops } from '../src/stopsview.js';
+import { AISLE, LOT } from '../src/stops.js';
 import { CityNetwork, PAVED } from '../src/city.js';
 import { buildDowntown } from '../src/downtown.js';
 import { DEER_ZONES } from '../src/hazards.js';
@@ -17,11 +19,11 @@ const pen = new Proxy({}, {
 globalThis.document = { createElement: () => ({ getContext: () => pen }) };
 
 const net = new RoadNetwork();
-const { solids } = buildWorld(new THREE.Scene(), net);
+const { solids } = buildWorld(new THREE.Scene(), net, buildStops);
 
 test('every kind of obstacle is solid', () => {
   const kinds = new Set(solids.map((s) => s.what));
-  for (const what of ['a tree', 'a sign', 'a traffic light pole', 'a barricade', 'a building', 'the water tower', 'construction equipment', 'the flagger', 'a utility pole', 'a crossing signal', 'a guardrail', 'a billboard']) assert.ok(kinds.has(what), what);
+  for (const what of ['a tree', 'a sign', 'a traffic light pole', 'a barricade', 'a building', 'the water tower', 'construction equipment', 'the flagger', 'a utility pole', 'a crossing signal', 'a guardrail', 'a billboard', 'a gas pump', 'a parked car', 'a lamp post']) assert.ok(kinds.has(what), what);
 });
 
 test('nothing solid stands on the pavement', () => {
@@ -45,6 +47,19 @@ test('nothing solid stands on the pavement', () => {
       assert.ok(!inside || !net.pavedNode(node, s.x, s.z), `${s.what} in the ${node.id} intersection`);
     }
     if (reach > 2) assert.ok(net.clearance(s.x, s.z) > reach * 0.5, `${s.what} too close`);
+  }
+});
+
+test('a pull-off keeps its driveways and its aisle clear, and room to park', () => {
+  for (const stop of net.stops) {
+    const inside = solids.filter((s) => stop.distance(s.x, s.z) === 0).map((s) => ({ ...stop.local(s.x, s.z), r: Math.hypot(s.hx, s.hz), hx: s.hx, what: s.what }));
+    for (const s of inside) {
+      if (s.o < LOT.to - 1) assert.ok(['a parked car', 'a gas pump', 'a canopy post', 'a sign'].includes(s.what), `${s.what} on the lot of ${stop.id}`);
+      if (s.o < LOT.from) for (const side of [-1, 1]) assert.ok(Math.abs(s.a - side * (stop.half - stop.gate / 2)) > stop.gate / 2 - 1.5, `${s.what} in the driveway of ${stop.id} at ${s.a.toFixed(1)}`);
+      if (s.what === 'a parked car') assert.ok(s.o - s.hx > AISLE + 1.6, `${s.what} in the aisle of ${stop.id}`);
+    }
+    const free = stop.stalls.filter(({ a }) => !inside.some((s) => s.what === 'a parked car' && Math.abs(s.a - a) < 1));
+    assert.ok(free.length >= 6, stop.id);
   }
 });
 

@@ -2,6 +2,8 @@
 // timing, hills and lookups. No rendering, so tests can run it in Node.
 // World axes: +x east, +z south, +y up; metres. Route tables below use (east, north).
 
+import { layStops } from './stops.js';
+
 export const LANE = 3.7; // 12 ft
 const DS = 2; // spacing of centreline samples
 const CELL = 32; // lookup hash
@@ -184,12 +186,14 @@ export class RoadNetwork {
     this.node = Object.fromEntries(this.nodes.map((n) => [n.id, n]));
     this.roads = [];
     this.road = {};
+    this.stops = []; // pull-offs, on the country map
     this.workZones = [];
     for (const def of [...map.route, ...(map.others ?? [])]) this.addRoad(def);
     this.route = map.route.map(({ id }) => this.road[id]);
     if (map === COUNTRY) this.finishCountry();
 
     this.gradeRoads();
+    if (map === COUNTRY) this.stops = layStops(this);
     if (this.rail) this.rail.h = this.sample(this.rail.road, this.rail.s).h;
     this.buildIndex();
     this.buildTerrain();
@@ -394,6 +398,12 @@ export class RoadNetwork {
         { d: Math.max(Math.abs(x - node.x), Math.abs(z - node.z)) - node.half, h: node.h }));
     }
 
+    const roadOut = this.stops.length ? out.slice() : out;
+    for (const stop of this.stops) {
+      const { x: cx, z: cz } = stop.at(0, stop.deep / 2);
+      visit(cx, cz, REACH, (x, z) => ({ d: stop.distance(x, z), h: stop.level(stop.local(x, z).a) }));
+    }
+
     if (this.rail) { // a level bed for the track
       for (let i = 0; i < nx; i++) {
         const x = minX + i * GRID;
@@ -419,7 +429,7 @@ export class RoadNetwork {
         height[n] = Math.min(ceiling[n], lerp(roadH[n] - 0.45, h, smoothstep(13, 48, o)));
       }
     }
-    this.terrain = { minX, minZ, nx, nz, step: GRID, height, out };
+    this.terrain = { minX, minZ, nx, nz, step: GRID, height, out: roadOut };
   }
 
   /** Height of the terrain mesh, interpolated on the same triangles it is drawn with. */
@@ -456,6 +466,7 @@ export class RoadNetwork {
       if (out < VERGE) h = Math.max(h, node.h - Math.max(0, out) * VERGE_SLOPE);
     }
     for (const hit of this.near(x, z)) h = Math.max(h, hit.h - Math.max(0, hit.out) * VERGE_SLOPE);
+    for (const stop of this.stops) h = Math.max(h, stop.height(x, z) ?? h);
     return h;
   };
 

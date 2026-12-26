@@ -90,6 +90,7 @@ export class Exam {
     this.onLaneChange = onLaneChange; // ('left' | 'right', place)
     this.onTip = () => {}; // a coaching tip appeared
     this.coaching = false; // Practice Mode; takes effect at the next restart
+    this.free = false; // Free Cruise: tips at most, never points
     this.restart();
   }
 
@@ -203,7 +204,7 @@ export class Exam {
   }
 
   deduct(kind, points, message, fatal = false) {
-    if (this.failed) return;
+    if (this.failed || this.free) return;
     const soaked = Math.min(this.bonus, points);
     this.bonus -= soaked;
     this.score = Math.max(0, this.score - (points - soaked));
@@ -239,12 +240,14 @@ export class Exam {
     if (state.signal) this.lastSignal[state.signal] = this.time;
     if (state.look) this.lastLook[state.look] = this.time;
     this.zone = state.place?.zone ?? this.zone;
+    if (this.free && state.place?.road && state.place.road !== this.road) this.coach.used.clear(); // a cruise can go on for hours
     this.road = state.place?.road ?? this.road;
     this.checkReverse(dt, state);
     this.settleLooks();
     if (state.lot) this.checkLot(dt, state);
     if (state.lot?.street) { this.checkSpeed(dt, state); this.checkDeparture(dt, state); }
-    if (!state.lot) this.checkRoad(dt, state);
+    if (!state.lot && !state.pulledIn) this.checkRoad(dt, state);
+    if (state.pulledIn) { this.checkSpeed(dt, state); this.clearRoad(); }
     this.coach.update(dt, { paused: !!state.alarm, stopped: state.mph < 1 });
   }
 
@@ -266,6 +269,9 @@ export class Exam {
     this.checkCity(state);
     this.checkDeparture(dt, state);
   }
+
+  /** At a pull-off: no lanes, no intersections, nothing left over from the road. */
+  clearRoad() { this.approach = this.crossing = this.lane = this.pass = null; this.laneGrace = TURN_GRACE; }
 
   /** Every time the car starts to back up. speed is signed, in m/s. */
   checkReverse(dt, { speed = 0, lot = null, camera = false }) {

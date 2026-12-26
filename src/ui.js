@@ -264,11 +264,11 @@ class TouchControls {
 }
 
 export class UI {
-  constructor({ net, scenarios, story, settings, onStart, onStory, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, onSettings, onTestVoice, glance, view }) {
-    Object.assign(this, { onPractice, canPractice, settings });
+  constructor({ net, scenarios, story, settings, onStart, onStory, onCruise, onGarageClosed, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, onSettings, onTestVoice, glance, view }) {
+    Object.assign(this, { onPractice, canPractice, onGarageClosed, settings });
     this.story = story;
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
@@ -301,6 +301,13 @@ export class UI {
       button.blur(); // keep the keyboard for driving
       onCommand(button.dataset.command);
     });
+    this.el.stop.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      button.blur(); // keep the keyboard for driving
+      onCommand(button.dataset.command);
+    });
+    this.el['cruise-go'].addEventListener('click', () => onCruise());
     this.drawer = this.el.touch.querySelector('#touch-drawer');
     this.frames = { count: 0, since: 0 };
     this.watchSettings(onSettings, onTestVoice);
@@ -411,13 +418,16 @@ export class UI {
       el['garage-list'].append(group);
     }
     el['garage-list'].addEventListener('change', ({ target }) => settings.set('vehicle', target.value));
-    el['open-garage'].addEventListener('click', () => {
-      el.garage.hidden = false;
-      const chosen = el['garage-list'].querySelector(':checked');
-      chosen.focus({ preventScroll: true });
-      chosen.closest('label').scrollIntoView({ block: 'center' });
-    });
+    el['open-garage'].addEventListener('click', () => this.openGarage());
     el['close-garage'].addEventListener('click', () => this.closeGarage());
+  }
+
+  openGarage() {
+    this.touch.release();
+    this.el.garage.hidden = false;
+    const chosen = this.el['garage-list'].querySelector(':checked');
+    chosen.focus({ preventScroll: true });
+    chosen.closest('label').scrollIntoView({ block: 'center' });
   }
 
   get inGarage() { return !this.el.garage.hidden; }
@@ -427,7 +437,7 @@ export class UI {
 
   closeGarage() {
     this.el.garage.hidden = true;
-    this.el['open-garage'].focus({ preventScroll: true });
+    if (this.inMenu) this.el['open-garage'].focus({ preventScroll: true }); else this.onGarageClosed();
   }
 
   /** Show what is set. voice: { available, missing }. */
@@ -444,7 +454,9 @@ export class UI {
     for (const radio of el.settings.querySelectorAll('[type="radio"]')) radio.checked = values[radio.name] === radio.value;
     for (const radio of el.daytime.querySelectorAll('input')) radio.checked = values.night === (radio.value === 'night');
     for (const radio of el['garage-list'].querySelectorAll('input')) radio.checked = values.vehicle === radio.value;
-    el['car-name'].textContent = vehicleOf(values.vehicle).name;
+    el['car-name'].textContent = el['stop-car'].textContent = vehicleOf(values.vehicle).name;
+    el['stop-now'].textContent = values.night ? 'It is night' : 'It is day';
+    el['stop-then'].textContent = values.night ? 'Turn to day' : 'Turn to night';
     silhouette(el['open-garage'].querySelector('svg'), vehicleOf(values.vehicle));
     const station = stationOf(values.radio);
     el['radio-name'].textContent = el.station.textContent = station?.name ?? 'Radio off';
@@ -538,8 +550,9 @@ export class UI {
 
   showMenu() {
     this.touch.release();
-    document.body.classList.remove('driving', 'checking', 'practice');
+    document.body.classList.remove('driving', 'checking', 'practice', 'cruise');
     this.el.check.hidden = true;
+    this.drawStop(null);
     this.el.card.hidden = this.el.license.hidden = true;
     this.el.menu.hidden = false;
     this.el.nav.style.display = 'none';
@@ -588,8 +601,12 @@ export class UI {
 
   /** score: what the student has left, when a chapter goes on in another place. */
   startExam(scenario, score = 100, practice = false) {
-    document.body.classList.toggle('practice', practice);
-    document.body.classList.toggle('night', !!scenario.night);
+    document.body.classList.toggle('practice', practice || !!scenario.free); // no score on show
+    document.body.classList.toggle('cruise', !!scenario.free);
+    const [title, note] = scenario.free ? ['FREE CRUISE', 'No score, just drive'] : ['PRACTICE', 'Does not count'];
+    this.el.rehearsal.children[0].textContent = title;
+    this.el.rehearsal.children[1].textContent = note;
+    this.darken(!!scenario.night);
     this.practice = practice;
     this.el['check-skip'].textContent = `Skip this step${practice ? '' : ' (-2 pts)'}`;
     document.body.classList.add('driving');
@@ -603,6 +620,24 @@ export class UI {
     this.setScore(score, false);
     this.toggleDrawer(scenario.level === 'dmv');
     delete this.shown.check;
+  }
+
+  /** Night has a few buttons of its own. */
+  darken(on) {
+    if (document.body.classList.toggle('night', on) !== this.dark) dispatchEvent(new Event('resize')); // the layout changed
+    this.dark = on;
+  }
+
+  /** Parked at a stop, or null: what can be done there. */
+  drawStop(stop) {
+    const { el } = this;
+    this.set('stop', stop?.id ?? '', () => {
+      el.stop.hidden = !stop;
+      document.body.classList.toggle('parked', !!stop);
+      if (!stop) return;
+      el['stop-name'].textContent = stop.name;
+      el['stop-about'].textContent = stop.about;
+    });
   }
 
   // -------------------------------------------------------------- safety check
@@ -674,9 +709,10 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wiping = false, wipersNote = wiping, highBeams = false, parkBrake = false, defrost = false, check = null }) {
+  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wiping = false, wipersNote = wiping, highBeams = false, parkBrake = false, defrost = false, check = null, stop = null }) {
     const { el } = this;
     this.drawCheck(check);
+    this.drawStop(stop);
     for (const [name, on] of [['park', parkBrake], ['defrost', defrost], ['hazards', signals.hazard]]) {
       this.set(`on-${name}`, on, (v) => this.drawer.querySelector(`[data-command="${name}"]`).setAttribute('aria-pressed', v));
     }

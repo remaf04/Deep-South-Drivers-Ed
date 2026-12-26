@@ -12,6 +12,9 @@ import { checkScenario, DmvHazards, DmvNetwork, DmvTraffic, dmvScenario } from '
 import { buildDmv } from './dmvview.js';
 import { buildScenarios, cityScenario, Trip } from './route.js';
 import { buildWorld } from './world.js';
+import { buildStops } from './stopsview.js';
+import { STALL } from './stops.js';
+import { CruiseTrip, cruiseScenario, LOT_LIMIT } from './cruise.js';
 import { readySky, setUpSky, VIEW_DISTANCE } from './sky.js';
 import { Exam, violations } from './rules.js';
 import { CHAPTERS, Story } from './story.js';
@@ -49,7 +52,7 @@ function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic)
   const hazards = new HazardsType(net, traffic);
   return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons), glows: world.glow ? new Glows(scene) : null, watch: new NightWatch(net), fits: CAR.slug };
 }
-const country = buildLevel(new RoadNetwork(), buildWorld, Hazards, Effects);
+const country = buildLevel(new RoadNetwork(), (into, roads) => buildWorld(into, roads, buildStops), Hazards, Effects);
 const cityNet = new CityNetwork();
 let downtown = null; // built the first time it is picked
 let lot = null;
@@ -64,6 +67,7 @@ car.onCollision = ({ what, id }) => {
   const other = traffic.cars.find((c) => c.id === id);
   if (other) other.crashed = true;
   hazards.strike(id);
+  if (exam.free) wreck = { kind: 'stop', text: `You hit ${what}. Back on the road in a moment` };
   crash = CRASH_TIME;
   sound.crash();
   exam.collision(what);
@@ -121,9 +125,9 @@ const settings = new Settings(store, applySettings);
 const tuner = new Tuner(); // which page the dashboard screen shows
 const speaker = new Speaker(undefined, () => applySettings());
 const narrator = new Narrator(speaker, (on) => sound.duck(on));
-const ui = new UI({ net, scenarios, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
+const ui = new UI({ net, scenarios, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onCruise: () => startExam(cruiseScenario()), onGarageClosed: () => { if (paused === 'garage') keepDriving(); }, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
 let running = false;
-let paused = null; // in Story Mode: 'part' between two places, 'drive' in the middle of one
+let paused = null; // 'part' between two places in Story Mode, 'drive' in the middle of one, 'garage' while another car is chosen
 ready = true;
 applySettings();
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
@@ -131,6 +135,7 @@ const CRASH_TIME = 1.6; // s of aftermath before the scorecard
 let practice = null; // one mistake from the scorecard, driven again
 let report = null; // the scorecard to come back to: { scenario, show }
 let crash = null;
+let wreck = null; // Free Cruise says what was hit, and goes on
 let advice = null; // hazard warning on show
 let trip = null;
 let limit = 55;
@@ -177,6 +182,7 @@ function applySettings() {
     turnDark(values.night && !!glows);
     show(values.vehicle);
   }
+  if (paused === 'garage') show(values.vehicle);
   ui.drawSettings(speaker);
 }
 
@@ -338,8 +344,24 @@ function pauseDrive() {
   narrator.hush();
   const [kind, text] = practice ? ['Practice', 'Leaving takes you back to your scorecard.']
     : story.active ? [`Chapter ${story.active.chapter + 1}: ${CHAPTERS[story.active.chapter].name}`, `If you leave, you start this chapter again next time.${story.sessionRun ? ' Your single-sitting run would end.' : ''}`]
-      : [trip.scenario.name, 'Leaving ends this test.'];
-  ui.showPause(exam, { brief: true, practice: !!practice, kind, title: 'Paused', text, next: 'Keep Driving', settings: true, menu: 'Leave' });
+      : [trip.scenario.name, exam.free ? 'Leaving takes you back to the menu. Your car and the time of day stay as they are.' : 'Leaving ends this test.'];
+  ui.showPause(exam, { brief: true, practice: !!practice || exam.free, kind, title: 'Paused', text, next: 'Keep Driving', settings: true, menu: 'Leave' });
+}
+
+/** Parked at a stop: another car, or the other half of the day. Both are remembered, as on the menu. */
+function swapVehicle() {
+  running = false;
+  paused = 'garage';
+  narrator.hush();
+  ui.openGarage();
+}
+
+function turnTime() {
+  const night = !settings.values.night;
+  settings.set('night', night);
+  turnDark(night);
+  ui.darken(night);
+  highBeams = false;
 }
 
 function keepDriving() {
@@ -351,9 +373,10 @@ function keepDriving() {
 
 /** goingOn: a chapter's next part, on the same score. */
 function startExam(scenario, goingOn = false) {
-  if (!story.active && ui.inMenu && settings.values.night && !scenario.level) scenario = { ...scenario, name: `${scenario.name} at Night`, night: true };
+  if (!story.active && ui.inMenu && settings.values.night && !scenario.level) scenario = { ...scenario, name: scenario.free ? scenario.name : `${scenario.name} at Night`, night: true };
   practice = null;
   exam = graded;
+  exam.free = !!scenario.free;
   exam.coaching = ui.coaching;
   setUp(scenario, null, goingOn);
 }
@@ -370,9 +393,8 @@ function setUp(scenario, plan, goingOn = false) {
   else enter(country);
   paused = null;
   if (goingOn) exam.nextPart(); else exam.restart();
-  trip = scenario.level ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
-  crash = null;
-  advice = null;
+  trip = scenario.free ? new CruiseTrip(net, scenario) : scenario.level ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
+  crash = wreck = advice = null;
   net.lights.reset();
   tuner.reset();
   lightsOn = !!plan && !!scenario.night && practice.kind !== 'dark'; // a practice starts with them on
@@ -382,7 +404,8 @@ function setUp(scenario, plan, goingOn = false) {
   let pose = plan?.start ? net.lanePose(trip.road, trip.s) : trip.startPose;
   traffic.populate(pose);
   placeCar(pose);
-  hazards.reset({ road: trip.road.id, s: trip.s });
+  hazards.endless = !!scenario.free;
+  hazards.reset(scenario.free ? null : { road: trip.road.id, s: trip.s });
   if (plan) {
     if (plan.start) traffic.clearAround(pose.x, pose.z, 100); // the car starts from rest, on a road that may be fast
     if (plan.step !== undefined) {
@@ -436,7 +459,7 @@ addEventListener('keydown', (e) => {
   command(COMMAND_KEYS[e.code]);
 });
 
-const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin', KeyT: 'radio' };
+const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin', KeyT: 'radio', Digit1: 'swap', Digit2: 'daytime' }; // the last two only while parked at a stop
 const CHECK_KEYS = { KeyX: 'hazards', Digit1: 'hand-left', Digit2: 'hand-right', Digit3: 'hand-stop' }; // only during the safety check
 const LOOK_KEYS = { KeyZ: 'left', KeyX: 'right' }; // held, not tapped
 const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
@@ -457,7 +480,9 @@ function command(name) {
   if (name === 'beams') toggleBeams();
   if (name === 'gear') ui.touch.shift(Math.abs(car.speed) < GEAR_SPEED);
   if (name === 'camera') setCockpit(!cockpit);
-  if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z));
+  if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z, car.forward));
+  if (name === 'swap' && trip.parked) swapVehicle();
+  if (name === 'daytime' && trip.parked) turnTime();
   if (name === 'menu') pauseDrive();
 }
 /** Another station, or none; the dashboard screen shows it for a moment. */
@@ -544,6 +569,14 @@ function playerNow() {
   return { x, z, dx: f.x, dz: f.z, speed: car.speed };
 }
 
+/** Free Cruise goes on after a crash: back in a lane, with the wreck gone. */
+function recover() {
+  crash = wreck = advice = null;
+  hazards.clearWreck();
+  const { x, z } = car.body.position;
+  placeCar(trip.resetPose(x, z, car.forward));
+}
+
 function simulate() {
   const input = {
     gas: held('KeyW', 'ArrowUp'),
@@ -577,11 +610,13 @@ function simulate() {
   car.syncTraffic([...traffic.cars, ...hazards.movers]);
   if (wrecked) {
     crash -= STEP;
-    if (crash <= 0) finish();
+    if (crash <= 0) { if (exam.free) recover(); else finish(); }
     return;
   }
   glance.behind(cockpit && car.reversing);
-  trip.update(place);
+  trip.update(place, player, STEP);
+  const pulledIn = !!trip.stop;
+  if (pulledIn) limit = LOT_LIMIT;
   // Grade before the stalk can auto-cancel, so a completed turn still counts as signaled.
   exam.update(STEP, {
     mph: car.mph,
@@ -593,6 +628,7 @@ function simulate() {
     look: glance.side,
     camera: cockpit && car.reversing,
     place,
+    pulledIn,
     where: net.region ?? STATE_NAMES[stateAt(x, z)],
     headlights: lightsOn,
     night: isNight() ? { high: highBeams, town: !!net.bay, cars: watch.update(STEP, player, traffic.cars, lightsOn && highBeams) } : null,
@@ -601,6 +637,7 @@ function simulate() {
     ...hazards.report(),
   });
   advice = check ? null : hazards.advice(place, limit, car.mph);
+  if (trip.lost) advice = { kind: 'work', text: 'No road near here. Go back to a lane (R)' };
   if (stuck && advice?.kind !== 'stop') advice = { kind: 'work', text: 'Release the parking brake (P)' };
   signals.update(STEP, Math.atan2(f.z, f.x), steer, input.wheel ? ui.touch.wheel.centered : undefined);
   if (!running || crash !== null) return;
@@ -710,23 +747,32 @@ const tilt = new THREE.Euler(0, 0, 0, 'YZX');
 
 let turntable = null; // rad round the car, while one is being chosen beside it
 
-/** The chosen car from all sides, clear of the list on the right of a wide window. */
-function showroom(dt) {
+/**
+ * The chosen car from all sides, clear of the list on the right of a wide window. At a stop there are walls, pumps and
+ * other cars around it: there the view swings to and fro where it is open.
+ */
+function showroom(dt, stop) {
   const { position } = model.root;
   turntable ??= Math.atan2(forward.z, forward.x) + 0.6;
   turntable += dt * 0.25;
+  let angle = turntable;
+  if (stop) {
+    const aisle = stop.local(position.x, position.z).o < STALL.from;
+    const [x, z] = aisle ? [stop.ax, stop.az] : [-stop.ox, -stop.oz];
+    angle = Math.atan2(z, x) + Math.sin(turntable * 1.3) * (aisle ? 0.3 : 0.8);
+  }
   const covered = ui.garageWidth;
   camera.setViewOffset(innerWidth, innerHeight, covered / 2, 0, innerWidth, innerHeight);
   const away = 8.5 * Math.max(1, 1.1 / ((innerWidth - covered) / innerHeight));
   camera.up.set(0, 1, 0);
-  camera.position.set(position.x + Math.cos(turntable) * away, position.y + 1.3, position.z + Math.sin(turntable) * away);
+  camera.position.set(position.x + Math.cos(angle) * away, position.y + 1.3, position.z + Math.sin(angle) * away);
   camera.lookAt(position.x, position.y + 0.1, position.z);
 }
 
 function updateCamera(dt) {
   const { position, quaternion } = model.root;
   forward.set(1, 0, 0).applyQuaternion(quaternion);
-  if (ui.garageWidth) { showroom(dt); return; }
+  if (ui.garageWidth) { showroom(dt, paused === 'garage' && trip.stop); return; }
   if (turntable !== null) { turntable = null; camera.clearViewOffset(); }
   if (cockpit) {
     // Turns are followed at once; pitch and roll on a spring, so bumps do not shake the horizon.
@@ -833,7 +879,7 @@ function frame(now) {
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z), isNight());
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
-  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wiping: model.wiping, wipersNote: model.wiping && !(cockpit && car.reversing), highBeams, parkBrake, defrost, check: checking(), advice: running ? advice : null, tip: running ? exam.coach.tip : null, instruction });
+  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wiping: model.wiping, wipersNote: model.wiping && !(cockpit && car.reversing), highBeams, parkBrake, defrost, check: checking(), stop: running && crash === null && trip.parked ? trip.stop : null, advice: running ? wreck ?? advice : null, tip: running ? exam.coach.tip : null, instruction });
 
   if (running && crash === null) narrator.update(dt, { instruction: trip.instruction, place: trip.leg ?? hazards.drills?.index, course: !!trip.scenario.level, mph: car.mph, advice, tip: advice?.kind === 'stop' || advice?.urgent ? null : exam.coach.tip, check: checking() });
 

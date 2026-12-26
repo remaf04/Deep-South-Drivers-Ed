@@ -23,7 +23,7 @@
     <p>Score: <b id="score">100</b>/100</p>
     <div id="meter"><i id="fill"></i></div>
     <small id="status">Passing. 70 needed.</small>
-    <p id="rehearsal">PRACTICE <small>Does not count</small></p>
+    <p id="rehearsal"><span></span> <small></small></p>
   </section>
 
   <section class="panel" id="nav">
@@ -47,6 +47,15 @@
     <p id="check-ask" role="status"></p>
     <div id="check-items"></div>
     <button type="button" id="check-skip" data-command="skip">Skip this step (-2 pts)</button>
+  </section>
+
+  <section class="panel" id="stop" aria-label="Parked" hidden>
+    <p><b id="stop-name"></b></p>
+    <p id="stop-about"></p>
+    <div>
+      <button type="button" tabindex="-1" id="stop-swap" data-command="swap"><kbd>1</kbd><span><small id="stop-car"></small><b>Switch vehicle</b></span></button>
+      <button type="button" tabindex="-1" data-command="daytime"><kbd>2</kbd><span><small id="stop-now"></small><b id="stop-then"></b></span></button>
+    </div>
   </section>
 
   <section id="feedback">
@@ -124,7 +133,8 @@
       <ol id="story-chapters"></ol>
       <button type="button" id="story-over" hidden></button>
     </section>
-    <h2 id="free-play">Free play: any test, any time</h2>
+    <h2 id="free-play">Free play: cruise, or take any test</h2>
+    <button type="button" id="cruise-go"><b>Free Cruise</b><small>All four states, no score, no failing. Pull off at welcome centers, gas stations and a rest area.</small></button>
     <fieldset id="daytime"><legend>Time of day</legend>
       <label><input type="radio" name="daytime" value="day"><span>Day</span></label>
       <label><input type="radio" name="daytime" value="night"><span>Night</span></label>

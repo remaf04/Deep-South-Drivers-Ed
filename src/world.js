@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
 import { LANE, BAY, VERGE, STATES, STATE_NAMES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
+import { CROSSOVER } from './stops.js';
 import { buildTrack } from './railroad.js';
 import { litAtNight, reflective, whenNight } from './nightview.js';
 import { buildRails, buildRoadside } from './roadside.js';
@@ -181,12 +182,16 @@ function buildVerges(scene, net, material) {
   for (const road of net.roads) {
     for (const side of [-1, 1]) {
       const position = [], colors = [], soil = [], index = [];
+      const stops = net.stops.filter((o) => o.road === road && o.side === side); // where the verge widens into level ground
+      const columns = stops.length ? [...COLUMNS.slice(0, 2), ...[0, 0.3, 0.65].map((part) => [2, 0.1, false, part]), ...COLUMNS.slice(2)] : COLUMNS;
       const rows = Math.ceil(road.length / 4);
       for (let i = 0; i <= rows; i++) {
         const s = (road.length * i) / rows;
         const p = net.sample(road, s);
         const paved = side > 0 ? net.pavedRight(road, s) : road.paved;
-        for (const [out, drop, gravel] of COLUMNS) {
+        const level = stops.reduce((most, o) => Math.max(most, o.reach(s - o.s)), 0);
+        for (const [near, drop, gravel, part = 1] of columns) {
+          const out = near > 1.1 ? near + level * part : near;
           const lat = side * (paved + out);
           const x = p.x - p.dz * lat;
           const z = p.z + p.dx * lat;
@@ -198,9 +203,9 @@ function buildVerges(scene, net, material) {
           soil.push(r, g, b, bare);
         }
         if (i) {
-          for (let c = 0; c < COLUMNS.length - 1; c++) {
-            const b = i * COLUMNS.length + c;
-            const a = b - COLUMNS.length;
+          for (let c = 0; c < columns.length - 1; c++) {
+            const b = i * columns.length + c;
+            const a = b - columns.length;
             if (side > 0) index.push(a, a + 1, b, a + 1, b + 1, b);
             else index.push(a, b, a + 1, a + 1, b, b + 1);
           }
@@ -352,7 +357,7 @@ function buildPavement(scene, net) {
       pave(road, layouts.accel, from, taper);
       pave(road, layouts.taper, taper, end);
       pave(road, layouts.interstate, end, L);
-      grassParts.push(ribbon(net, road, { s0: 0, s1: L - 25, left: -2.3, right: 2.3, lift: 0.05, uv: (lat, s) => [lat / 12, s / 12] }));
+      for (const [s0, s1] of [[0, CROSSOVER.from], [CROSSOVER.to, L - 25]]) grassParts.push(ribbon(net, road, { s0, s1, left: -2.3, right: 2.3, lift: 0.05, uv: (lat, s) => [lat / 12, s / 12] }));
       const edge = (offset) => (s) => road.med + road.lanes * LANE + LANE * (1 - smoothstep(taper, end, s)) + offset;
       addMesh(scene, ribbon(net, road, { s0: taper, s1: end, left: edge(-0.07), right: edge(0.07), lift: 0.02, uv: () => [0, 0] }), lambert(WHITE, DECAL));
     } else {
@@ -924,7 +929,7 @@ function buildSigns(scene, net, solids) {
   for (const { road, dir, node, arm } of approaches(net)) {
     if (!road.stub && TrafficLights.hasArrow(node, arm)) add([HAZARD_SIGNS.yieldOnArrow], beside(road, fromEnd(road, dir, 32), dir));
   }
-  add([guideSign(['Foothills', 'Parkway'])], beside(interstate, 1225, 1, 3));
+  add([guideSign(['Foothills', 'Parkway'])], beside(interstate, 1172, 1, 3));
   add([guideSign(['Interstate East'])], beside(net.road['county-12'], 560, 1, 2.5));
 
   net.borders.forEach(({ state, from, road: id, s }) => {
@@ -1134,7 +1139,7 @@ function buildPoles(scene, net, solids) {
       const lat = -road.paved - 7.5;
       const x = p.x - p.dz * lat;
       const z = p.z + p.dx * lat;
-      const crowded = net.near(x, z).some((hit) => hit.road !== road && hit.out < 4) || Math.abs(z - net.rail.z) < 9
+      const crowded = net.stops.some((o) => o.distance(x, z) < 2) || net.near(x, z).some((hit) => hit.road !== road && hit.out < 4) || Math.abs(z - net.rail.z) < 9
         || solids.some((o) => Math.hypot(o.x - x, o.z - z) < Math.max(o.hx, o.hz) + 1.5);
       line.push(crowded ? null : { x, z, y: net.height(x, z), yaw: -Math.atan2(p.dz, p.dx) });
     }
@@ -1419,7 +1424,7 @@ export function freeze(scene) {
 }
 
 /** Build all scenery; update(carPosition, weather) each frame moves the sun and refreshes the lights. */
-export function buildWorld(scene, net) {
+export function buildWorld(scene, net, drawStops = () => null) {
   const { update: updateSky, stars } = buildSky(scene);
   const earth = ground();
   buildTerrain(scene, net, earth);
@@ -1432,7 +1437,9 @@ export function buildWorld(scene, net) {
   buildSigns(scene, net, solids);
   const signals = buildSignals(scene, net, solids);
   const blocked = buildBuildings(scene, net, solids);
-  buildTrees(scene, net, blocked, buildRoadside(scene, net, solids), solids);
+  const stops = drawStops(scene, net, solids);
+  const views = buildRoadside(scene, net, solids); // nor may trees hide a stop or grow in it
+  buildTrees(scene, net, blocked, (x, z) => views(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids);
   buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
   buildPoles(scene, net, solids);
@@ -1443,11 +1450,13 @@ export function buildWorld(scene, net) {
   freeze(scene);
 
   return {
-    solids, stars, glow: signals.glow,
+    solids, stars,
+    glow(glows, eye) { signals.glow(glows, eye); stops?.glow(glows, eye); },
     /** weather: { cloud, wet }, both 0..1. */
     update(position, weather) {
       updateSky(position, weather);
       signals.refresh();
+      stops?.sort(position);
       still ??= scene.children.filter((o) => o.userData.still);
       for (const o of still) {
         const { x, z, r, close } = o.userData.still;

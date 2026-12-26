@@ -240,7 +240,7 @@ export class Storefronts {
 
   /**
    * The street side of shop i, from a to b. tint: of the wall; tall: m that the wall goes up; sign: [bottom, top];
-   * cover: 'striped', 'plain' (awnings), 'canopy' or null.
+   * or null; cover: 'striped', 'plain' (awnings), 'canopy' or null.
    */
   add(i, a, b, n, base, { tint = '#d9cdb6', tall = SHOP_H, sign = [3.08, 4.02], cover = 'striped' } = {}) {
     const wall = new Wall(this.walls, a, b, n, base);
@@ -268,8 +268,8 @@ export class Storefronts {
     wall.flat(u, w, 0, HEAD, 0, tint);
     wall.flat(0, w, HEAD, tall, 0, tint);
     const across = Math.min(w - 0.5, wide ?? 11);
-    wall.block((w - across) / 2, (w + across) / 2, ...sign, 0.14, cloth, false);
-    wall.flat((w - across) / 2, (w + across) / 2, ...sign, 0.14, '#ffffff', this.signs, this.uv(i, 'sign'));
+    if (sign) wall.block((w - across) / 2, (w + across) / 2, ...sign, 0.14, cloth, false);
+    if (sign) wall.flat((w - across) / 2, (w + across) / 2, ...sign, 0.14, '#ffffff', this.signs, this.uv(i, 'sign'));
     if (cover === 'canopy') wall.block(0.1, w - 0.1, sign[0] - 0.24, sign[0] - 0.08, 1.5, cloth);
     else if (cover) wall.awning(0.25, w - 0.25, sign[0] - 0.02, 1.25, cloth, cover === 'striped');
   }

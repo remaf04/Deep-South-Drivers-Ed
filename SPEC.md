@@ -615,11 +615,22 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 - Still no image or model files. A `.glb` in `public/models` replaces a car as before.
 
 ## Milestone 28 (Free-Roam Cruise Mode)
-Status: not built yet.
 - **Free-Roam Cruise Mode & Pull-Off Stops:** Add **Free Cruise Mode** to the main menu (no exam failure or point deductions, optional coaching tips, Day/Night toggle supported) with pull-off **Welcome Centers**, **Gas Stations**, and **Interstate Rest Areas** where players can park to switch vehicles or toggle Day/Night.
 
 ### Milestone 28 decisions
-- Free Cruise allows any of the 10 Milestone 26 vehicles, and the choice is remembered on the device.
+- Free Cruise allows any of the 10 Milestone 26 vehicles, and the choice is remembered on the device. So is the time of day.
+- The whole four-state map is open, with no set route and no "wrong turn" messages. Downtown, the parking lot and the DMV course are separate maps and stay tests only.
+- A crash doesn't end the cruise. A message says what was hit, and after a moment the car is back in a lane (or in the stop's aisle) and the wreck is gone.
+- Deer, trains, storms, log trucks and work zones all stay, but nothing costs points. What happens once per test, such as a train, can happen again after the driver has been on another road.
+- Coaching tips follow the same checkbox as the tests. Without them the cruise is silent about mistakes.
+- **Eight stops:** a Welcome Center in each state (US-82 in Mississippi, before the town in Alabama, the interstate in Tennessee, the mall road in Georgia), gas stations on US-82, on County 12 and in Georgia, and a rest area on the westbound interstate. All businesses are made up.
+- A cruise starts parked at the Mississippi Welcome Center.
+- Parked means at rest for a little over half a second on the stop's pavement. A panel then offers "Switch vehicle" (`1`) and Day/Night (`2`), and goes away as soon as the car moves.
+- The green sign shows the next stop from 1,000 m on, but only stops the driver can turn into: not those across a median. Otherwise it names the state.
+- Blue signs stand before each stop: `NEXT RIGHT`, or `ON THE LEFT` for the other direction where there is no median.
+- The limit at a stop is 15 mph. The gas pumps are scenery: there is no fuel to run out of.
+- The roads off the route still end at barricades, and the driver is told to turn around. The westbound interstate has a paved gap in the median for that.
+- To make room, one billboard moved in Alabama and one in Tennessee, and the "Foothills Parkway" sign moved 53 m. The stops are there in the tests too, but nobody has to use them.
 
 ## Milestone 29 (Deep South landmarks)
 Status: not built yet.

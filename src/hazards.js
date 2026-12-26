@@ -55,6 +55,7 @@ export class Hazards {
     this.rng = rng;
     this.base = new Map(); // distance along the whole route at which each road starts
     net.route.reduce((sum, road) => { this.base.set(road.id, sum); return sum + road.length; }, 0);
+    this.endless = false; // Free Cruise: what happened once can happen again on the next visit
     this.cones = net.workZones.flatMap((zone) => coneLine(net, zone));
     this.reset();
   }
@@ -106,8 +107,24 @@ export class Hazards {
       const next = TRUCKS.find((t) => t.node === place.node && t.after === this.lastRoad && !this.met.has(t));
       if (next) this.sendTruck(next);
     }
-    if (place?.type === 'road') this.lastRoad = place.road;
+    if (place?.type === 'road') {
+      if (this.endless && place.road !== this.lastRoad) this.rearm(place.road);
+      this.lastRoad = place.road;
+    }
     this.truck = this.nearestTruck(player);
+  }
+
+  /** Everything on the other roads is ready to happen again. */
+  rearm(road) {
+    for (const done of [this.deerDone, this.lines, this.met]) for (const event of done) if (event.road !== road) done.delete(event);
+    if (!this.train && this.net.rail?.road !== this.net.road[road]) this.trainDone = false;
+    for (const cone of this.cones) if (cone.zone !== road) Object.assign(cone, cone.home, { hit: false, vx: 0, vy: 0, vz: 0, tilt: 0 });
+  }
+
+  /** After a crash that did not end the drive: whatever was hit is gone. */
+  clearWreck() {
+    for (const car of this.traffic.cars.filter((c) => c.crashed)) this.traffic.remove(car);
+    if (this.crossing?.struck) { this.deer.length = 0; this.crossing = null; }
   }
 
   /** What the examiner needs to know this step. */

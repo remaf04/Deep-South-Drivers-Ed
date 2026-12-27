@@ -1,6 +1,7 @@
 // Trees and bushes: crowns built up from many tufts of leaves, dark underneath and ragged at the edges, on dark bark.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { sunlight } from './nightview.js';
 import { leafMap, random } from './surfaces.js';
 
 const color = new THREE.Color();
@@ -179,16 +180,26 @@ export const FAR_TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, sp
   ...spec, wood: () => (kind === 'scrub' ? [] : spec.wood().slice(0, kind === 'myrtle' ? 3 : 1)), tufts: spec.tufts.map(([x, y, z, r, ...rest]) => [x, y, z, r * 1.08, ...rest]),
 }, 0, 0)]));
 
-/** Leaves and bark. Light shows between the leaves at the edge of each tuft. */
+/** Leaves and bark. Light shows between the leaves at the edge of each tuft, and a low sun behind a tree comes through them. */
 export function foliage({ extend = null } = {}) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafMap(), side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     extend?.(shader);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+    Object.assign(shader.uniforms, sunlight);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 sunWay, sunTint;\nuniform float through;').replace('#include <map_fragment>', `
       vec3 leaf = texture2D(map, vMapUv).rgb;
       if (vColor.a > 1.5) { if (leaf.g < 0.02 + 0.3 * pow(vColor.a - 2.0, 1.5)) discard; }
       else if (vColor.a > 0.5 && abs(dot(normalize(vNormal), normalize(vViewPosition))) < smoothstep(0.36, 0.1, leaf.g) * 0.8) discard;
-      diffuseColor.rgb *= vColor.a > 0.5 ? (0.045 + leaf * 4.3) : leaf * 4.2;`);
+      diffuseColor.rgb *= vColor.a > 0.5 ? (0.045 + leaf * 4.3) : leaf * 4.2;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (through > 0.0 && vColor.a > 0.5) {
+          vec3 sun = (viewMatrix * vec4(sunWay, 0.0)).xyz;
+          vec3 toEye = normalize(vViewPosition);
+          float behind = max(0.0, -dot(toEye, sun)); // the tree stands against the light
+          float thin = 1.0 - abs(dot(normal, toEye)); // the edge of a tuft
+          float passes = 0.3 * max(0.0, 0.4 - dot(normal, sun)) + behind * behind * (0.4 + 2.4 * thin * thin);
+          totalEmissiveRadiance += (diffuseColor.rgb + 0.012) * sunTint * (through * passes * (0.5 + 2.6 * leaf.g));
+        }`);
   };
   material.customProgramCacheKey = () => `leaves ${!!extend}`;
   return material;

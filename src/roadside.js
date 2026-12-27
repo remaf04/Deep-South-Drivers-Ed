@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DEER_ZONES } from './hazards.js';
 import { CROSSOVER } from './stops.js';
-import { canvasTexture, lambert, random } from './surfaces.js';
+import { canvasTexture, edgeShade, lambert, random } from './surfaces.js';
 import { reflective } from './nightview.js';
 import { paint } from './vehicles.js';
 
@@ -68,7 +68,7 @@ export function railRuns(net) {
 const steel = (rough) => {
   const map = canvasTexture(512, 128, (ctx, w, h) => {
     const rnd = random(19);
-    ctx.fillStyle = rough ? '#6c6c6c' : '#b4babd';
+    ctx.fillStyle = rough ? '#5c5c5c' : '#b9bfc2';
     ctx.fillRect(0, 0, w, h);
     for (let i = 0; i < 1500; i++) { // brushed along the beam
       const v = rough ? 70 + rnd() * 90 : 150 + rnd() * 70;
@@ -105,7 +105,7 @@ const steel = (rough) => {
 const BEAM = [[0, 0.79], [0.015, 0.765], [0.085, 0.72], [0.085, 0.69], [0, 0.64], [0, 0.61], [0.085, 0.56], [0.085, 0.53], [0.015, 0.485], [0, 0.46]];
 
 export function buildRails(scene, net, solids) {
-  const material = new THREE.MeshStandardMaterial({ map: steel(false), roughnessMap: steel(true), vertexColors: true, metalness: 0.62, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ map: steel(false), roughnessMap: steel(true), vertexColors: true, metalness: 0.78, side: THREE.DoubleSide });
   const tone = new THREE.Color();
   for (const { road, side, from, to } of railRuns(net)) {
     const posts = Math.floor((to - from) / GAP);
@@ -113,6 +113,7 @@ export function buildRails(scene, net, solids) {
     for (let first = 0; first < posts; first += PIECE) {
       const last = Math.min(posts, first + PIECE);
       const position = [], uv = [], color = [], index = [];
+      const dark = { position: [], uv: [], index: [] }; // on the ground below it
       let previous = 0;
       const corner = (x, y, z, u, v, c = '#ffffff') => { position.push(x, y, z); uv.push(u, v); tone.set(c); color.push(tone.r, tone.g, tone.b); };
       /** A box on the line of the rail: along and out from its middle. Two flat colors only, no bolts. */
@@ -131,6 +132,12 @@ export function buildRails(scene, net, solids) {
         const ground = side ? p.h - 0.08 : p.h + 0.05;
         const spot = { x: p.x, z: p.z, dx: p.dx, dz: p.dz, y: ground, lat: l };
         const faces = side ? [side] : [1, -1]; // the median's looks both ways
+        for (const [u, off] of [[0, -0.62], [1, 0.62]]) {
+          const [x, z] = [p.x - p.dz * (l + off), p.z + p.dx * (l + off)];
+          dark.position.push(x, net.height(x, z) + 0.035, z);
+          dark.uv.push(u, 0.5);
+        }
+        if (n > first) { const k = (n - first) * 2; dark.index.push(k - 2, k - 1, k, k - 1, k + 1, k); }
         const row = position.length / 3;
         faces.forEach((way) => { // each end bends away and down into the ground
           const buried = Math.max(0, 1 - Math.min(n, posts - n) / 2);
@@ -160,6 +167,11 @@ export function buildRails(scene, net, solids) {
       g.computeBoundingSphere();
       const { center, radius } = g.boundingSphere;
       scene.add(still(mesh, center.x, center.z, radius));
+      const under = new THREE.BufferGeometry();
+      under.setAttribute('position', new THREE.Float32BufferAttribute(dark.position, 3));
+      under.setAttribute('uv', new THREE.Float32BufferAttribute(dark.uv, 2));
+      under.setIndex(dark.index);
+      scene.add(still(new THREE.Mesh(under, edgeShade()), center.x, center.z, radius));
     }
     for (let n = 0; n < posts; n++) {
       const s = from + (n + 0.5) * GAP;

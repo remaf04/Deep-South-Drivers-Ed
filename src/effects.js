@@ -5,6 +5,7 @@ import { CrossingView } from './railroad.js';
 import { CAR } from './garage.js';
 import { eyeShine } from './night.js';
 import { night, PAINT, reflective, whenNight } from './nightview.js';
+import { stateWeights } from './network.js';
 
 const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -139,6 +140,96 @@ function buildSpray(scene) {
     }
     points.visible = n > 0;
     if (!n) return;
+    g.setDrawRange(0, n);
+    at.needsUpdate = look.needsUpdate = true;
+  };
+}
+
+// ---------------------------------------------------------------- dust
+
+/** Does a tire at (x, z) run on the loose gravel and dirt beside the pavement? */
+export function onGravel(net, x, z) {
+  const hits = net.near(x, z);
+  if (!hits.length || hits.some((hit) => hit.out < 0.05 || net.land?.spanAt(hit.road, hit.s))) return false;
+  return hits.some((hit) => hit.out < 4) && !net.stops?.some((stop) => stop.distance(x, z) < 0.3);
+}
+
+const CLOUDS = 40; // puffs in the air at once
+const [TAN, CLAY] = [new THREE.Color('#dccbab'), new THREE.Color('#cf8a64')];
+
+/** Small puffs where a tire drops onto the shoulder, and a thin trail while it runs there. Returns update(dt, car, dry): see wheels(). */
+function buildDust(scene, net) {
+  const g = new THREE.BufferGeometry();
+  const at = new THREE.BufferAttribute(new Float32Array(CLOUDS * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const look = new THREE.BufferAttribute(new Float32Array(CLOUDS * 2), 2).setUsage(THREE.DynamicDrawUsage); // size in m, and how thick
+  g.setAttribute('position', at);
+  g.setAttribute('look', look);
+  const tint = { value: new THREE.Color() };
+  const material = new THREE.ShaderMaterial({
+    uniforms: { tall: { value: 500 }, tint, ...night }, transparent: true, depthWrite: false,
+    vertexShader: `
+      attribute vec2 look;
+      uniform float tall;
+      varying float thick, lit;
+      ${PAINT[0]}
+      void main() {
+        vec4 mv = viewMatrix * vec4(position, 1.0);
+        thick = look.y;
+        lit = night > 0.0 ? 0.08 + 0.7 * beamAt(position) : 1.0;
+        gl_PointSize = min(160.0, look.x * tall * projectionMatrix[1][1] / length(mv.xyz));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 tint;
+      varying float thick, lit;
+      void main() {
+        float soft = max(0.0, 1.0 - length(gl_PointCoord - 0.5) * 2.0);
+        gl_FragColor = vec4(tint * lit, thick * soft * soft * (3.0 - 2.0 * soft));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const points = new THREE.Points(g, material);
+  points.frustumCulled = points.visible = false;
+  points.userData.moves = true;
+  const size = new THREE.Vector2();
+  points.onBeforeRender = (renderer) => { material.uniforms.tall.value = (renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(size).y) / 2; };
+  scene.add(points);
+  const puffs = Array.from({ length: CLOUDS }, () => ({ age: 1, life: 1 }));
+  const loose = [false, false, false, false];
+  let next = 0;
+  let due = 0;
+  const raise = (x, y, z, { fx, fz, v }, strength) => {
+    const any = () => Math.random() - 0.5;
+    Object.assign(puffs[next], { x: x + any() * 0.3, y: y + 0.08, z: z + any() * 0.3, vx: fx * v * 0.4 + any() * 0.9, vy: 0.45 + Math.random() * 0.5, vz: fz * v * 0.4 + any() * 0.9, age: 0, life: 0.7 + Math.random() * 0.7, strength });
+    next = (next + 1) % CLOUDS;
+  };
+  return (dt, car, dry) => {
+    if (!dt) return;
+    const { x, y, z, fx, fz, v, back, half } = car;
+    due += dt * Math.min(16, v * 1.1);
+    const trail = due >= 1;
+    if (trail) due %= 1;
+    for (let i = 0; i < 4; i++) {
+      const [along, side] = [i < 2 ? back : -back, (i % 2 ? 1 : -1) * half * 0.85];
+      const [wx, wz] = [x + fx * along - fz * side, z + fz * along + fx * side];
+      const now = dry && v > 1.5 && onGravel(net, wx, wz);
+      const strength = Math.min(1, v / 14);
+      if (now && !loose[i]) for (let k = 0; k < 5; k++) raise(wx, y, wz, car, 0.75 * strength + 0.1);
+      else if (now && trail && i > 1) raise(wx, y, wz, car, 0.75 * strength);
+      loose[i] = now;
+    }
+    let n = 0;
+    for (const p of puffs) {
+      if ((p.age += dt / p.life) >= 1) continue;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.vx *= 1 - 2 * dt; p.vy *= 1 - 1.4 * dt; p.vz *= 1 - 2 * dt;
+      at.setXYZ(n, p.x, p.y, p.z);
+      look.setXY(n++, 0.7 + 2.4 * p.age, p.strength * (1 - p.age) * Math.min(1, p.age * 9));
+    }
+    points.visible = n > 0;
+    if (!n) return;
+    const { AL } = stateWeights(x, z); // red clay
+    tint.value.copy(TAN).lerp(CLAY, AL);
     g.setDrawRange(0, n);
     at.needsUpdate = look.needsUpdate = true;
   };
@@ -356,6 +447,7 @@ export class Effects {
     this.hazards = hazards;
     this.rain = buildRain(scene);
     this.spray = buildSpray(scene);
+    this.dust = buildDust(scene, net);
     this.deer = new DeerView(scene);
     this.work = new WorkView(scene, net, hazards.cones);
     this.crossing = new CrossingView(scene, net);
@@ -367,11 +459,16 @@ export class Effects {
     this.crossing.glow(glows);
   }
 
-  /** Whoever is near enough for their spray to be seen, the student first. root: the student's model. */
-  wheels(root, velocity) {
+  /** The student's car, as the spray and the dust need it. root: its model. */
+  own(root, velocity) {
     const { x, y, z } = root.position;
     ahead.set(1, 0, 0).applyQuaternion(root.quaternion);
-    const own = { x, y: y - CAR.rideHeight, z, fx: ahead.x, fz: ahead.z, v: velocity.length(), back: CAR.axle, half: CAR.half };
+    return { x, y: y - CAR.rideHeight, z, fx: ahead.x, fz: ahead.z, v: velocity.length(), back: CAR.axle, half: CAR.half };
+  }
+
+  /** Whoever is near enough for their spray to be seen, the student first. */
+  wheels(own) {
+    const { x, z } = own;
     const others = this.hazards.traffic.cars
       .map((c) => ({ x: c.x, y: c.y, z: c.z, fx: Math.cos(c.heading), fz: Math.sin(c.heading), v: c.v, back: c.length * 0.3, half: c.width / 2, away: Math.hypot(c.x - x, c.z - z) }))
       .filter((c) => c.away < 90).sort((a, b) => a.away - b.away);
@@ -382,7 +479,9 @@ export class Effects {
   update(alpha, dt, velocity, root) {
     const { rain, wet } = this.hazards.weather;
     this.rain(rain && this.net.land?.under(root.position.x, root.position.z) ? 0 : rain, dt, velocity); // none under a roof
-    this.spray(wet, dt, wet > 0.15 ? this.wheels(root, velocity) : []);
+    const own = this.own(root, velocity);
+    this.spray(wet, dt, wet > 0.15 ? this.wheels(own) : []);
+    this.dust(dt, own, wet < 0.15);
     this.deer.update(this.hazards, alpha, dt);
     this.work.update(dt || 1);
     this.crossing.update(this.hazards, alpha, dt);

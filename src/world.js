@@ -11,7 +11,7 @@ import { litAtNight, reflective, whenNight } from './nightview.js';
 import { buildRails, buildRoadside } from './roadside.js';
 import { buildSky } from './sky.js';
 import { paint } from './vehicles.js';
-import { canvasTexture, DECAL, ground, lambert, lawn, random, roadway, walls } from './surfaces.js';
+import { canvasTexture, DECAL, edgeShade, footShade, ground, lambert, lawn, random, roadway, walls } from './surfaces.js';
 import { FAR_TREES, foliage, TREES } from './trees.js';
 
 export const YELLOW = '#f0b323';
@@ -347,6 +347,7 @@ function buildPavement(scene, net) {
   };
   const grassParts = [];
   const curbParts = [];
+  const gutters = [];
   for (const road of net.roads) {
     const { length: L } = road;
     if (road.type === 'suburban') {
@@ -357,6 +358,7 @@ function buildPavement(scene, net) {
       if (b < L) pave(road, layouts.bayAhead, b, L);
       const island = { s0: a + 12, s1: b - (b < L ? 12 : 4), uv: (lat, s) => [lat / 12, s / 12] };
       curbParts.push(ribbon(net, road, { ...island, left: -1.6, right: 1.6, lift: 0.05 }));
+      for (const side of [-1, 1]) gutters.push(ribbon(net, road, { ...island, left: side * 1.6 - 0.45, right: side * 1.6 + 0.45, lift: 0.055, uv: (lat, s) => [0.5 + (Math.abs(lat) - 1.6) / 0.9, (s - island.s0) / (island.s1 - island.s0)] }));
       grassParts.push(ribbon(net, road, { ...island, s0: island.s0 + 0.6, s1: island.s1 - 0.6, left: -1.3, right: 1.3, lift: 0.09 }));
     } else if (road.accel) {
       const { from, taper, end } = road.accel;
@@ -381,6 +383,7 @@ function buildPavement(scene, net) {
   }
   for (const [layout, parts] of batches) addMesh(scene, mergeGeometries(parts), layout.material);
   addMesh(scene, mergeGeometries(curbParts), lambert('#c9c5b9'));
+  addMesh(scene, mergeGeometries(gutters), edgeShade());
   addMesh(scene, mergeGeometries(grassParts), lawn('#8e9068'));
 
   for (const node of net.nodes) {
@@ -1019,7 +1022,41 @@ const FORESTS = {
 /** Trunk radius at bumper height; bushes give way. */
 const TRUNKS = { pine: 0.3, oak: 0.4, hickory: 0.32, cedar: 0.3, myrtle: 0.16, kudzu: 0.4 };
 
-/** blocked(x, z): taken by a building; hides(x, z): in front of a billboard; planted: more of them, each in its place; aloft: over the road, on the tunnel's ridge. */
+/** How far the shade round the foot of each reaches, in m. */
+const UNDER = { pine: 1.5, oak: 2.3, hickory: 1.9, cedar: 2.0, myrtle: 1.4, kudzu: 3.4, bush: 1.5, vines: 2.2, scrub: 1.3 };
+const SHADED = 80; // m within which it is drawn
+const MOST_SHADED = 420;
+
+/** The dark round the feet of the nearest trees, all in one go. Returns sort(position), to call as the student moves. */
+function buildFootShade(scene, net, chunks) {
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), footShade(), MOST_SHADED);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  const patches = [...chunks].map(([key, spots]) => { const [kind, i, j] = key.split('|'); return { reach: UNDER[kind] ?? 1.5, x: (+i + 0.5) * CHUNK, z: (+j + 0.5) * CHUNK, spots }; });
+  const [matrix, turn, slope, at, size] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  let last = null;
+  return ({ x, z }) => {
+    if (last && Math.hypot(x - last.x, z - last.z) < 10) return;
+    last = { x, z };
+    let n = 0;
+    for (const patch of patches) {
+      if (Math.max(Math.abs(patch.x - x), Math.abs(patch.z - z)) > SHADED + CHUNK / 2) continue;
+      for (const s of patch.spots) {
+        if (n === MOST_SHADED) break;
+        if (Math.hypot(s.x - x, s.z - z) > SHADED) continue;
+        const h = (dx, dz) => net.terrainHeight(s.x + dx, s.z + dz);
+        slope.set(h(-1, 0) - h(1, 0), 2, h(0, -1) - h(0, 1)).normalize();
+        const r = patch.reach * s.scale;
+        mesh.setMatrixAt(n++, matrix.compose(at.set(s.x, s.y + 0.05, s.z), turn.setFromUnitVectors(up, slope), size.set(r, 1, r)));
+      }
+    }
+    mesh.count = n;
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+}
+
+/** blocked(x, z): taken by a building; hides(x, z): in front of a billboard; planted: more of them, each in its place; aloft: over the road, on the tunnel's ridge. Returns sort(position). */
 function buildTrees(scene, net, blocked, hides, solids, planted = []) {
   const rnd = random(42);
   const { minX, minZ, nx, nz, step, out } = net.terrain;
@@ -1094,6 +1131,7 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
       scene.add(mesh);
     }
   }
+  return buildFootShade(scene, net, chunks);
 }
 
 /** Instances rise out of the ground over the last stretch before the cut-off, so nothing pops in. */
@@ -1443,7 +1481,7 @@ export function buildWorld(scene, net, drawStops = () => null, drawScenery = () 
   const stops = drawStops(scene, net, solids);
   const views = buildRoadside(scene, net, solids); // nor may trees hide a stop or grow in it
   const south = drawScenery(scene, net, solids, earth);
-  buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, south?.trees);
+  const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, south?.trees);
   buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
   buildPoles(scene, net, solids);
@@ -1461,6 +1499,7 @@ export function buildWorld(scene, net, drawStops = () => null, drawScenery = () 
       updateSky(position, weather);
       signals.refresh();
       stops?.sort(position);
+      shadeFeet(position);
       still ??= scene.children.filter((o) => o.userData.still);
       for (const o of still) {
         const { x, z, r, close } = o.userData.still;

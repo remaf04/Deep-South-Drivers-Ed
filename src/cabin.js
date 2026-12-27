@@ -122,6 +122,27 @@ function panel(w, h, px, draw, round = 0) {
 }
 
 /** A group whose +z faces back along the car, leaning back by lean; a negative yaw turns it to the driver's side. */
+const crevice = new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+crevice.userData.shared = true;
+/** Where little light gets in: soft bands, each from a dark edge to a clear one: [[from, to, from, to] as points, how dark]. */
+function crevices(bands) {
+  const position = [];
+  const color = [];
+  for (const [[a, b, c, d], dark] of bands) { // a-b is the dark edge, c-d the clear one
+    position.push(...a, ...b, ...d, ...a, ...d, ...c);
+    for (const alpha of [dark, dark, 0, dark, 0, 0]) color.push(0, 0, 0, alpha);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4));
+  return new THREE.Mesh(g, crevice);
+}
+/** The same along the inside (in < 0) or the outside of a frame of w by h. */
+const framed = (w, h, z, by, dark) => [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].map(([x0, y0, x1, y1]) => {
+  const at = (x, y, grow) => [x * (w / 2 + grow), y * (h / 2 + grow), z];
+  return [[at(x0, y0, 0), at(x1, y1, 0), at(x0, y0, by), at(x1, y1, by)], dark];
+});
+
 function facing(x, y, z, lean, yaw = 0) {
   const group = new THREE.Group();
   group.position.set(x, y, z);
@@ -149,6 +170,12 @@ export class Cabin {
     const shadow = new THREE.Mesh(block(CAR.length * 0.67, 1.05, CAR.width - 0.1, CAR.ahead - 0.3, 0.8 + CAR.lift, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     shadow.castShadow = true;
     this.root.add(shadow);
+    const wall = 0.8 * this.wide;
+    this.room.add(crevices([
+      [[[0.5205, 0.718, -wall], [0.5205, 0.718, wall], [0.546, 0.62, -wall], [0.546, 0.62, wall]], 0.7], // below the lip of the dash
+      [[[0.549, 0.6175, -wall], [0.549, 0.6175, wall], [0.676, 0.4975, -wall], [0.676, 0.4975, wall]], 0.45],
+      [[[0.955, 0.7965, -wall], [0.955, 0.7965, wall], [0.86, 0.8105, -wall], [0.86, 0.8105, wall]], 0.6], // where it meets the glass
+    ]));
     this.buildGauges();
     this.buildScreen();
     this.buildWheel();
@@ -417,6 +444,7 @@ export class Cabin {
     const plate = (grow, depth, z) => new THREE.ExtrudeGeometry(rounded(w + grow, h + grow, 0.012 + grow / 3), { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, z - depth);
     // A thin dark frame, in a housing that runs back into the dashboard
     stand.add(merged([[plate(0.014, 0.016, -0.001), '#08090a'], [plate(0.018, 0.012, -0.004), METAL], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
+    stand.add(crevices([...framed(w + 0.014, h + 0.014, -0.0008, 0.006, 0.8), ...framed(w + 0.026, h + 0.026, -0.0115, -0.012, 0.75)]));
     this.screen = panel(w, h, 520, () => {}, 0.008);
     this.shown = null;
     this.rear = new THREE.Group(); // the reverse camera's picture, over whichever page is on

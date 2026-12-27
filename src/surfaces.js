@@ -1,7 +1,7 @@
 // What everything is made of: textures drawn in the browser (asphalt wear, grass, soil, leaves, steel)
 // and the materials that use them.
 import * as THREE from 'three';
-import { night, PAINT } from './nightview.js';
+import { night, PAINT, sunlight } from './nightview.js';
 
 // ---------------------------------------------------------------- helpers
 
@@ -213,13 +213,25 @@ export const grainMap = once(() => tiled(512, (ctx, size) => {
   });
 }, true));
 
+/** Tilts a surface's normal to a height in metres, which any shader may work out for itself. It fades where it would only flicker. */
+const RELIEF = `
+  vec3 relief(vec3 n, vec3 toEye, float height) {
+    height *= 1.0 - smoothstep(9.0, 34.0, toEye.z);
+    vec3 sx = dFdx(-toEye), sy = dFdy(-toEye);
+    vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+    float det = dot(sx, r1);
+    vec3 slope = (dFdx(height) * r1 + dFdy(height) * r2) / max(abs(det), 1e-9);
+    slope *= min(1.0, 0.55 / max(length(slope), 1e-6)); // no speck so steep that it turns black
+    return normalize(n - sign(det) * slope);
+  }`;
+
 // ---------------------------------------------------------------- the road
 
 /** Shared by every road surface: 0 dry .. 1 soaked. */
 export const wet = { value: 0 };
 
 /**
- * Asphalt: sun-bleached, with stones, patches and tar in its cracks, and paint that has begun to flake. In the rain it
+ * Asphalt: matte and sun-bleached, with stones, patches and tar in its cracks, and semi-gloss paint that has begun to flake. In the rain it
  * darkens and turns smooth, first of all in the hollows, until the sky shows in it.
  */
 export function roadway(options = {}) {
@@ -230,7 +242,7 @@ export function roadway(options = {}) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float wet;\nuniform sampler2D wearMap;\nvarying vec3 vRoad;${PAINT[0]}`)
+      .replace('#include <common>', `#include <common>\nuniform float wet;\nuniform sampler2D wearMap;\nvarying vec3 vRoad;${PAINT[0]}${RELIEF}`)
       .replace('#include <roughnessmap_fragment>', `
         vec3 wear = texture2D(wearMap, vRoad.xz / 40.0).rgb;
         vec3 close = texture2D(wearMap, vRoad.zx / 5.3).rgb;
@@ -241,12 +253,15 @@ export function roadway(options = {}) {
         float flaked = max(smoothstep(0.62, 0.8, close.b + (wear.g - 0.5) * 0.5), wear.r * 0.8);
         diffuseColor.rgb = mix(stones, painted * (0.84 + 0.18 * close.b), isPaint * (1.0 - 0.75 * flaked));
         float roughnessFactor = roughness - 0.2 * wear.r - 0.12 * close.b * wear.g;
+        roughnessFactor = mix(roughnessFactor, 0.48, isPaint * (1.0 - flaked));
+        float height = 0.005 * close.b * (1.0 - 0.7 * isPaint) - 0.007 * wear.r + 0.012 * wear.g;
         if (wet > 0.0) {
           float hollow = 0.45 * wear.g + 0.35 * texture2D(wearMap, vRoad.zx / 13.0).g + 0.2 * texture2D(wearMap, vRoad.xz / 151.0).g;
           float pool = smoothstep(0.55, 0.73, hollow) * smoothstep(0.35, 1.0, wet) * (1.0 - 0.85 * isPaint); // the lines stay in sight
           diffuseColor.rgb *= 1.0 - wet * (0.46 + 0.2 * pool);
           roughnessFactor = mix(roughnessFactor, mix(0.5 + 0.16 * close.b + 0.3 * isPaint, 0.1, pool), wet);
         }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief(normal, vViewPosition, height * (1.0 - 0.7 * wet));')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - 0.85 * wet; // the sky shines in puddles, not the sun behind the clouds')
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${PAINT[1]}`);
   };
@@ -267,19 +282,21 @@ export function ground() {
       .replace('#include <common>', '#include <common>\nattribute vec4 soil;\nvarying vec4 vSoil;\nvarying vec2 vGround;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;\nvGround = (modelMatrix * vec4(position, 1.0)).xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float wet;\nuniform sampler2D grassMap, soilMap;\nvarying vec4 vSoil;\nvarying vec2 vGround;')
+      .replace('#include <common>', '#include <common>\nuniform float wet;\nuniform sampler2D grassMap, soilMap;\nvarying vec4 vSoil;\nvarying vec2 vGround;' + RELIEF)
       .replace('#include <color_fragment>', `
         vec3 blades = texture2D(grassMap, vGround / 6.0).rgb;
         vec3 broad = texture2D(grassMap, vGround.yx / 71.0).rgb;
         vec3 dirt = texture2D(soilMap, vGround / 4.5).rgb;
-        float streak = texture2D(soilMap, vec2(vGround.x + vGround.y, vGround.x - vGround.y) / vec2(118.0, 31.0)).r;
+        float streak = texture2D(soilMap, vec2(vGround.x + vGround.y, vGround.x - vGround.y) / vec2(118.0, 31.0), 5.6).r; // blurred, or its stones would show as large as cars
         vec3 grass = vColor.rgb * blades * 4.4 * (0.55 + 2.1 * broad.g);
         vec3 bare = vSoil.rgb * dirt * 4.2 * (0.7 + 1.4 * broad.r);
         float shows = smoothstep(0.38, 0.62, vSoil.w + (streak - 0.215) * 2.6 + (blades.g - 0.2) * 0.5);
         shows *= smoothstep(0.02, 0.2, vSoil.w);
         float dry = smoothstep(0.2, 0.3, broad.r + (streak - 0.215) * 0.5); // sunburnt patches
         grass = mix(grass, vec3(dot(grass, vec3(0.42, 0.5, 0.08))) * vec3(1.16, 1.02, 0.66), 0.22 + 0.45 * dry);
-        diffuseColor.rgb = mix(grass, bare, shows) * (1.0 - 0.3 * wet);`);
+        diffuseColor.rgb = mix(grass, bare, shows) * (1.0 - 0.3 * wet);
+        float height = mix(0.034 * blades.g, 0.05 * dirt.r, shows);`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief(normal, vViewPosition, height);');
   };
   return material;
 }
@@ -343,11 +360,11 @@ export function walls(kind, color, extra = {}, wall = null) {
 /** How a vehicle's parts take the light, kept in the alpha of their vertex colors: matte rubber and plastic, chrome or glass. */
 export const FINISH = { matte: 0, chrome: 0.6, glass: 1 };
 
-/** Car paint: the sky and the horizon show in it. */
+/** Car paint under a clear coat: the sky and the horizon show in it, most of all where it turns away. */
 export function paintwork(color, extra = {}) {
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.2, metalness: 0.08, ...extra });
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.14, metalness: 0.08, ...extra });
   material.onBeforeCompile = (shader) => { // the clear coat over it
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended += 0.07;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended += 0.085;');
   };
   return material;
 }
@@ -357,8 +374,8 @@ export function trimwork(extra = {}) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <roughnessmap_fragment>', 'float finish = vColor.a;\nfloat roughnessFactor = finish > 0.8 ? 0.06 : finish > 0.3 ? 0.28 : 0.82;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = finish > 0.3 && finish < 0.8 ? 0.85 : 0.0;')
+      .replace('#include <roughnessmap_fragment>', 'float finish = vColor.a;\nfloat roughnessFactor = finish > 0.8 ? 0.05 : finish > 0.3 ? 0.18 : 0.92;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = finish > 0.3 && finish < 0.8 ? 0.95 : 0.0;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (finish > 0.8) material.specularColorBlended = vec3(0.24);');
   };
   return material;
@@ -381,6 +398,33 @@ export const shade = once(() => Object.assign(new THREE.MeshBasicMaterial({
 }), { userData: { shared: true } }));
 /** The plane for it: length and width are the car's. */
 export const shadePlane = (length, width) => new THREE.PlaneGeometry(length * 1.2, width * 1.36).rotateX(-Math.PI / 2).translate(0, 0.035, 0);
+
+// Where things meet the ground, less of the sky reaches: soft dark patches, for the price of a few triangles.
+const dusk = (map, opacity) => Object.assign(new THREE.MeshBasicMaterial({ color: '#0a0a09', map, transparent: true, opacity, depthWrite: false, ...DECAL }), { userData: { shared: true } });
+
+/** Round the foot of a tree or a post: for a flat square with sides of 2, scaled to its reach in m. */
+export const footShade = once(() => dusk(canvasTexture(64, 64, (ctx) => {
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [r, a] of [[0, 1], [0.25, 0.82], [0.5, 0.4], [0.75, 0.12], [1, 0]]) g.addColorStop(r, `rgba(255,255,255,${a})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+}), 0.62));
+
+const across = once(() => canvasTexture(64, 64, (ctx, w, h) => {
+  const image = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const t = 1 - Math.abs((x + 0.5) / w - 0.5) * 2;
+      const end = Math.min(1, Math.min(y, h - 1 - y) / 6);
+      image.data.set([255, 255, 255, 255 * t * t * (3 - 2 * t) * end], (y * w + x) * 4);
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+}));
+/** Along a curb or a guardrail: u runs across, darkest at 0.5 and gone at 0 and 1; v fades out at 0 and 1. */
+export const edgeShade = once(() => dusk(across(), 0.55));
+/** Where the wheels have run: the same, fainter. */
+export const wheelMarks = once(() => dusk(across(), 0.15));
 
 // The sky lights matte surfaces through the hemisphere light, which knows about storms and the night;
 // what the environment map adds is reflections alone.

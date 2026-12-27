@@ -2,7 +2,7 @@
 // Model axes match the physics chassis: +x forward, +y up, +z right.
 import * as THREE from 'three';
 import { REACH } from './night.js';
-import { isNight, night } from './nightview.js';
+import { isNight, lightBeams, night } from './nightview.js';
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
@@ -186,17 +186,10 @@ export class CarModel {
     this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, lamps[side][0], 0.75), add(amber, this.nose, lamps[side][1], 0.7)]]));
     this.headLamps = lamps.head.map((at, i) => add(head, this.nose, at, i < 2 ? 1.1 : 0.45, 'head'));
 
-    const haze = new THREE.ConeGeometry(1.7, 13, 20, 1, true).translate(0, -6.5, 0).rotateZ(Math.PI / 2 - 0.045);
-    const fade = [];
-    for (let i = 0; i < haze.attributes.position.count; i++) fade.push(...Array(3).fill(Math.max(0, 1 - haze.attributes.position.getX(i) / 13)));
-    haze.setAttribute('color', new THREE.Float32BufferAttribute(fade, 3));
-    this.haze = new THREE.MeshBasicMaterial({ color: '#fff0cf', vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-    this.cones = lamps.head.slice(0, 2).map(([, , , , y, z]) => {
-      const mesh = new THREE.Mesh(haze, this.haze);
-      mesh.position.set(L, y, z);
-      body.add(mesh);
-      return mesh;
-    });
+    const [, , , , high, apart] = lamps.head.find(([, , , , , z]) => z > 0);
+    this.beams = lightBeams({ high, apart });
+    this.beams.position.set(L, high, 0);
+    body.add(this.beams);
 
     // Wheels hang from the chassis; the suspension moves them each frame.
     this.wheels = [0, 1, 2, 3].map((i) => {
@@ -303,8 +296,8 @@ export class CarModel {
     const reach = REACH[high ? 'high' : 'low'];
     this.beam.intensity = !lightsOn ? 0 : dark ? (high ? 10 : 8) : 26 + weather.cloud * 22;
     Object.assign(this.beam, dark ? { decay: 0, distance: reach, angle: 0.62, penumbra: 0.85 } : { decay: 1, distance: 75, angle: 0.42, penumbra: 0.7 });
-    this.haze.opacity = 0.016 + weather.cloud * 0.018 + (high ? 0.01 : 0);
-    for (const cone of this.cones) cone.visible = lightsOn && !(dark && this.plain);
+    // They show in the air at night, and by day only under storm clouds; rain scatters the most.
+    this.beams.set(dark ? reach : 30, high, !lightsOn || (dark && this.plain) ? 0 : dark ? 0.05 + 0.09 * weather.rain : 0.01 * weather.cloud + 0.03 * weather.rain);
     this.root.updateMatrixWorld();
     // Taller cars aim their lamps lower, so all reach equally far down the road.
     this.beam.position.set(CAR.front - 0.15, CAR.face.lamps[2] + 0.1 - CAR.rideHeight, 0).applyMatrix4(this.root.matrixWorld);

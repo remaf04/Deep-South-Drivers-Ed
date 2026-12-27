@@ -159,6 +159,7 @@ export class CrossingView {
       if (lamp.material !== this.lit) continue;
       const { x, y, z } = lamp.getWorldPosition(this.spot);
       glows.add(x, y, z, '#ff2a1c', lamp.scale.x < 1 ? 0.9 : 2.2, 0.9);
+      if (lamp.scale.x >= 1) glows.halo(x, y, z, '#ff2a1c', 2.2, 0.9);
     }
     const [engine] = this.cars;
     if (!engine.visible) return;

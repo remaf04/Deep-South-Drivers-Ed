@@ -7,6 +7,13 @@ export const VIEWS = { chase: 'Chase', cockpit: 'Cockpit', wide: 'Wide', hood: '
 /** The least that is seen from top to bottom, in degrees. */
 export const FOV = { chase: 60, cockpit: 68, wide: 62, hood: 66, bumper: 70, orbit: 58 };
 
+/** At highway speed a little more is seen, in degrees, which makes 70 mph feel like it. Less from the driver's seat, where the lane is judged. */
+const WIDER = { chase: 3, wide: 3, hood: 3, bumper: 3, cockpit: 2, orbit: 0 };
+export function rush(view, mph) {
+  const t = Math.min(1, Math.max(0, (mph - 45) / 25));
+  return WIDER[view] * t * t * (3 - 2 * t);
+}
+
 /** Behind the car, in m: how far back and up, how far ahead of it they look, and how far below its middle. */
 export const BEHIND = { chase: { back: 7.5, up: 2.45, ahead: 5, below: 0.25 }, wide: { back: 12.5, up: 4.7, ahead: 7, below: 0.4 } };
 

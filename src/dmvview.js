@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addMesh, ASPHALT, freeze, geometry, limitSign, plaque, rebuilt, ROAD_CLOSED, signKit, SIGNS, YELLOW } from './world.js';
 import { buildSky } from './sky.js';
-import { canvasTexture, DECAL, lambert, lawn as grass, random, roadway, walls as wallsOf } from './surfaces.js';
+import { canvasTexture, DECAL, edgeShade, lambert, lawn as grass, random, roadway, walls as wallsOf } from './surfaces.js';
 import { foliage, TREES } from './trees.js';
 import { buildParked, instances } from './downtown.js';
 import { BLUE, buildStores, drillSign, FACES, painter } from './lotview.js';
@@ -105,6 +105,13 @@ function buildGround(scene) {
   // Light curbs with a beveled edge, and a darker sidewalk behind them
   const edges = curbLines();
   addMesh(scene, mergeGeometries(edges.map((line) => sweep(line, [[0, -0.02], [0, CURB - BEVEL], [BEVEL * 0.3, CURB - BEVEL * 0.3], [BEVEL, CURB], [TOP, CURB]]))), lambert('#e9e6dc', { emissive: '#4a4944' })); // light in its own shade too
+  const gutters = edges.map((line) => {
+    const g = sweep(line, [[-0.45, 0.012], [0.02, 0.012]]);
+    const { uv } = g.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, i % 6 < 2 || i % 6 === 3 ? 0 : 0.5, 0.5); // darkest at the curb
+    return g;
+  });
+  addMesh(scene, mergeGeometries(gutters), edgeShade());
   const joints = canvasTexture(256, 256, (ctx, w, h) => {
     const rnd = random(12);
     ctx.fillStyle = '#aaa79d';

@@ -33,18 +33,18 @@ It then runs full screen and without a connection. New versions download by them
 | `src/cruise.js` | Free Cruise: what lies ahead, when the car is parked at a stop, and the way back to a lane (pure logic) |
 | `src/quickdrive.js` | Quick Drive: the roads and places to start from, and the weather chosen for a cruise (pure logic) |
 | `src/daylight.js` | The four times of day: where the sun stands and its colors (pure data) |
-| `src/views.js` | The six camera views and what turns Orbit (pure logic) |
+| `src/views.js` | The six camera views, what turns Orbit, and how the view widens at speed (pure logic) |
 | `src/menu.js` | The menu's tabs, the three steps of Quick Drive and their map |
 | `src/portraits.js` | Takes the menu's pictures of the ten cars |
 | `src/storefronts.js` | Shop fronts: recessed windows, displays, signs and awnings |
 | `src/downtown.js` | Draws downtown and its pedestrians and vans |
-| `src/effects.js` | Draws rain, tire spray, deer, flaggers and cones |
+| `src/effects.js` | Draws rain, tire spray, dust, deer, flaggers and cones |
 | `src/railroad.js` | Draws the railroad crossing, its gates and the train |
 | `src/bodies.js` | The shapes of the ten vehicles: curved bodies, glass, grilles, mirrors and lamps |
 | `src/vehicles.js` | Whole vehicles put together, near and far, the log truck and the traffic on the road |
 | `src/glb.js`, `src/modellamps.js`, `src/modelfile.js` | Turn a `.glb` file into the body of the student's car, light its lamps, and read who made it |
-| `src/surfaces.js` | Textures and materials: asphalt, ground, walls, car paint, dashboard grain |
-| `src/sky.js` | Sky dome, clouds, haze, sun and moon, and the sky's reflection in shiny things |
+| `src/surfaces.js` | Textures and materials: asphalt, ground, walls, car paint, dashboard grain, and the soft dark where things meet the ground |
+| `src/sky.js` | Sky dome, clouds, haze, sun and moon, the sky's reflection in shiny things, and the color grade |
 | `src/trees.js` | Trees and bushes, for near and far |
 | `src/landmarks.js` | Where the landmarks are, and the ground dug out or raised for them: rivers, cuts, the tunnel, fields (pure logic) |
 | `src/scenery.js` | Puts all landmarks into the country map, with kudzu, valley woods and their light at night |
@@ -66,7 +66,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/picture.js` | Draws the scorecard's pictures from above |
 | `src/rearview.js` | The reverse camera, its guide lines and the dashboard screen's size |
 | `src/night.js` | How far the beams reach and which cars they would dazzle (no rendering) |
-| `src/nightview.js` | Night's stars, glows, reflective paint and pools of light |
+| `src/nightview.js` | Night's stars, glows, halos, headlight beams, reflective paint and pools of light |
 | `src/voice.js` | What the examiner says and when, and the device's voice that says it |
 | `src/settings.js` | Everything the player has chosen, from volumes to the last Quick Drive, kept on the device (pure logic) |
 | `src/story.js` | Story Mode: chapters, saved progress, the single sitting and the license |

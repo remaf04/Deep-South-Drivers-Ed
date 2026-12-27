@@ -18,7 +18,7 @@ import { STALL } from './stops.js';
 import { CruiseTrip, cruiseScenario, LOT_LIMIT } from './cruise.js';
 import { QuickDrive, Sky } from './quickdrive.js';
 import { nextHour, TIMES } from './daylight.js';
-import { BEHIND, FOV, mount, nextView, Orbit, viewFor, VIEWS } from './views.js';
+import { BEHIND, FOV, mount, nextView, Orbit, rush, viewFor, VIEWS } from './views.js';
 import { isDim, readySky, setTime, setUpSky, VIEW_DISTANCE } from './sky.js';
 import { Exam, violations } from './rules.js';
 import { CHAPTERS, Story } from './story.js';
@@ -770,15 +770,27 @@ function resize() {
 }
 
 const AIM = 0.05; // the driver looks this far (slope) below level
+let still = 60; // degrees: the field of view of this window and camera with the car standing
+let rushing = 0; // and how many more there are at speed
+const hung = { scale: 1, x: 0, y: 0 }; // the hanging mirror at that field of view
+
+/** Shows as many degrees more as the speed asks for. The hanging mirror stays as large and where it is on the screen. */
+function widen() {
+  camera.fov = still + rushing;
+  camera.updateProjectionMatrix();
+  const { degToRad } = THREE.MathUtils;
+  const k = Math.tan(degToRad(camera.fov / 2)) / Math.tan(degToRad(still / 2));
+  mirror.scale.setScalar(hung.scale * k);
+  mirror.position.set(hung.x * k, hung.y * k, -0.6);
+}
 
 /** Field of view, and where the hanging mirror goes, for this window and camera. */
 function frameView() {
   camera.aspect = innerWidth / innerHeight;
   // A phone held upright needs a taller view to keep both lanes in sight.
   const sides = THREE.MathUtils.degToRad(25);
-  camera.fov = Math.min(82, Math.max(FOV[camView], THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(sides) / camera.aspect))));
-  camera.updateProjectionMatrix();
-  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  still = Math.min(82, Math.max(FOV[camView], THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(sides) / camera.aspect))));
+  const half = Math.tan(THREE.MathUtils.degToRad(still / 2));
   // It hangs 0.6 m from the eye.
   const px = innerHeight / (2 * half * 0.6);
   const slot = ui.mirrorSlot();
@@ -787,8 +799,8 @@ function frameView() {
   const width = Math.min(0.428 * px, slot.upright ? Infinity : innerWidth * 0.34, slot.right - slot.left);
   const scale = width / (0.428 * px);
   const middle = (FRAME.height / 2 + 0.003) * scale;
-  mirror.scale.setScalar(scale);
-  mirror.position.set(((slot.left + slot.right - innerWidth) / 2) / px, top * 0.6 - middle, -0.6);
+  Object.assign(hung, { scale, x: ((slot.left + slot.right - innerWidth) / 2) / px, y: top * 0.6 - middle });
+  widen();
   ui.placeGlances(width, slot.top + middle * px); // the look buttons
   ui.clearMirror(cockpit && upright ? 2 * middle * px + 4 : 0);
 }
@@ -828,6 +840,8 @@ function showroom(dt, stop) {
 }
 
 function updateCamera(dt) {
+  const wanted = running ? rush(camView, Math.abs(car.mph)) : 0;
+  if (Math.abs(wanted - rushing) > 0.02) { rushing += (wanted - rushing) * (1 - Math.exp(-1.5 * dt)); widen(); }
   const { position, quaternion } = model.root;
   forward.set(1, 0, 0).applyQuaternion(quaternion);
   if (ui.garageWidth) { showroom(dt, paused === 'garage' && trip.stop); return; }
@@ -903,6 +917,7 @@ function lowerDetail(step) {
 /** Every lamp in sight, once the scene has moved to this frame. */
 function drawGlows() {
   if (!isNight() || !glows) return;
+  glows.mist = hazards.weather.rain;
   world.glow(glows, camera.position);
   trafficView.glow(glows, camera.position, (id) => watch.flashes(id));
   effects.glow(glows, camera.position);

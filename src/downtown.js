@@ -5,7 +5,7 @@ import {
   addMesh, approaches, ASPHALT, freeze, limitSign, plaque, plate, rebuilt, ROAD_CLOSED, signKit, signText, WHITE, words, YELLOW, yawTowards,
 } from './world.js';
 import { buildSky } from './sky.js';
-import { canvasTexture, DECAL, lambert, paintwork, random, roadway, shade, shadePlane, trimwork, walls } from './surfaces.js';
+import { canvasTexture, DECAL, edgeShade, footShade, lambert, paintwork, random, roadway, shade, shadePlane, trimwork, walls, wheelMarks } from './surfaces.js';
 import { foliage, TREES } from './trees.js';
 import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
@@ -147,9 +147,38 @@ function buildStreets(scene, net) {
     addMesh(group, mergeGeometries(parts), white);
   });
 
+  // Rubber where the wheels run, right through the crossings
+  const marks = [];
+  const strip = (points, into) => { // pairs of [x, z, u, v], left and right
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points.flatMap(([x, z]) => [x, LEVEL + 0.012, z]), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(points.flatMap(([, , u, v]) => [u, v]), 2));
+    const index = [];
+    for (let i = 2; i < points.length; i += 2) index.push(i - 2, i - 1, i, i - 1, i + 1, i);
+    g.setIndex(index);
+    into.push(g);
+  };
+  for (const road of net.roads) {
+    const lanes = road.oneWay ? [0, 1].map((lane) => net.laneOffset(road, lane)) : [-1, 1].map((side) => side * net.laneOffset(road, 0));
+    const [a, b] = [net.sample(road, 0), net.sample(road, road.length)];
+    for (const lane of lanes) for (const wheel of [-0.8, 0.8]) {
+      strip([[a, 0], [b, 1]].flatMap(([p, v]) => [-0.58, 0.58].map((w, u) => [p.x - p.dz * (lane + wheel + w), p.z + p.dx * (lane + wheel + w), u, v])), marks);
+    }
+  }
+  addMesh(scene, mergeGeometries(marks), wheelMarks());
+
   const slabs = [];
+  const gutters = []; // the dark along each curb
   for (const { x0, x1, z0, z1 } of blocks()) {
     const r = HALF - PAVED;
+    const rim = [];
+    for (const [cx, cz, from] of [[x1 - r, z1 - r, 0], [x0 + r, z1 - r, 1], [x0 + r, z0 + r, 2], [x1 - r, z0 + r, 3], [x1 - r, z1 - r, 4]]) {
+      for (let k = 0; k <= (from < 4 ? 6 : 0); k++) {
+        const angle = (from + k / 6) * (Math.PI / 2);
+        for (const [far, u] of [[r + 0.5, 1], [r - 0.02, 0.5]]) rim.push([cx + Math.cos(angle) * far, cz + Math.sin(angle) * far, u, 0.5]);
+      }
+    }
+    strip(rim, gutters);
     const s = new THREE.Shape();
     const [a, b, c, d2] = [x0, -z1, x1, -z0];
     s.moveTo(a + r, b).lineTo(c - r, b).absarc(c - r, b + r, r, -Math.PI / 2, 0).lineTo(c, d2 - r).absarc(c - r, d2 - r, r, 0, Math.PI / 2)
@@ -166,6 +195,7 @@ function buildStreets(scene, net) {
   slab.wrapS = slab.wrapT = THREE.RepeatWrapping;
   slab.repeat.set(1 / 1.6, 1 / 1.6);
   addMesh(scene, mergeGeometries(slabs), lambert('#ffffff', { map: slab }));
+  addMesh(scene, mergeGeometries(gutters), edgeShade());
   return fitBay;
 }
 
@@ -355,6 +385,8 @@ function buildCurbside(scene, net, solids) {
     paint(new THREE.SphereGeometry(0.26, 10, 8).translate(0, 4.6, 0), '#fff3d2'),
   ]);
   instances(scene, lamp, lambert('#ffffff', { vertexColors: true }), lamps.map((p) => ({ ...p, y: LEVEL + CURB })));
+  const feet = [...trees.map((p) => ({ ...p, y: LEVEL + CURB + 0.02, scale: 0.95 })), ...lamps.map((p) => ({ ...p, y: LEVEL + CURB + 0.02, scale: 0.45 }))];
+  instances(scene, new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), footShade(), feet).castShadow = false;
   for (const p of lamps) solids.push({ x: p.x, z: p.z, hx: 0.11, hz: 0.11, what: 'a street light' });
   return { lamps, fitNeighbours, sort(position) { sortParked(position); sortNeighbours(position); } };
 }
@@ -574,7 +606,11 @@ export function buildDowntown(scene, net) {
     fit() { fitBay(); fitNeighbours(); },
     beacons,
     glow(glows, eye) {
-      for (const { x, y, z } of lights) if (Math.hypot(x - eye.x, z - eye.z) < 240) glows.add(x, y, z, '#ffd79a', 2.6, 0.7);
+      for (const { x, y, z } of lights) {
+        const away = Math.hypot(x - eye.x, z - eye.z);
+        if (away < 240) glows.add(x, y, z, '#ffd79a', 2.6, 0.7);
+        if (away < 120) glows.halo(x, y, z, '#ffd79a', 2.6, 0.7);
+      }
       signals.glow(glows, eye);
     },
     update(position, weather) {

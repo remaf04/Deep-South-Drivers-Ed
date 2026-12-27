@@ -684,3 +684,23 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 - Traffic and parked cars keep the drawn bodies, so that busy streets stay smooth.
 - A model is fetched the first time its car is chosen. Until it arrives, or if it can't be loaded, the drawn car is used.
 - Size, handling, physics and grading don't change.
+
+## Realism pass (after Milestone 30)
+Same driving, physics, scoring, phone controls and Milestones 1–30; seven steps toward a more lifelike look.
+1. **Relief:** Asphalt grain, tar cracks, gravel, soil and grass catch the light as if they stood out. Downtown streets have wheel tracks.
+2. **Surface contrast:** Matte dry asphalt, grass, tires and dash; semi-gloss lane lines and signs; glossy car paint, glass, chrome and brushed-steel guardrails. Roads turn glossy only in rain.
+3. **Grounded depth:** Soft dark patches under cars, guardrails, curbs and trees, below the lip of the dash and around the center screen.
+4. **Sky reflections:** One picture of the sky for each time of day, one for storms, and one for downtown at night with its lit windows.
+5. **Leaves:** A low sun shines through pine and oak crowns.
+6. **Light in the air:** Headlight beams 200 ft long, 400 ft with high beams; halos around downtown streetlights and railroad signals; puffs of dust when a tire drops onto the gravel.
+7. **Color and speed:** ACES tone mapping with a warm grade and olive greens. The view widens by up to 3° between 45 and 70 mph.
+
+### Realism pass decisions
+- No extra full-screen passes. The grade is part of the tone mapping, relief comes from textures that were already read, and the dark patches are a few triangles.
+- Golden hour is Free Cruise's `Morning` and `Evening`, as before. Graded tests keep the Day / Night switch.
+- The light in the headlight beams has a limit, so that lane lines stay readable when you look along them. The beams show at night and in storms. A slow phone leaves them out, as in Milestone 24.
+- Beams thicken in rain, and so do halos. Halos show at night only.
+- Dust rises only from dry shoulders of the four-state roads, in red where the clay is. It changes nothing about grip or scoring.
+- The view widens by 2° in `Cockpit`, where the lane is judged, and not at all in `Orbit`. The mirror that hangs over the view on an upright phone stays the same size.
+- The shade under trees is drawn within 80 m of the car.
+- Guardrails, trees, signs and lamps stand exactly where they did.

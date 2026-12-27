@@ -10,6 +10,14 @@ export const night = {
   beamReach: { value: 0 }, // m; 0 with the headlights off
 };
 
+/** Shared by every shader that takes the sun itself into account: see sky.js. */
+export const sunlight = {
+  sunWay: { value: new THREE.Vector3(-0.53, 0.75, 0.4) }, // towards it
+  sunTint: { value: new THREE.Color('#ffdca0') },
+  through: { value: 0 }, // how much of it comes through leaves: 1 with the sun low in a clear sky
+  sheen: { value: 0 }, // how much of it shines on paint and sheet metal: 0 behind clouds and at night
+};
+
 const watchers = [];
 /** Run now and whenever it turns day or night: fn(isNight). */
 export function whenNight(fn) { watchers.push(fn); fn(night.night.value > 0); }
@@ -47,14 +55,18 @@ THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begi
 			directLight.direction = normalize( directLight.direction + 0.8 * geometryNormal * smoothstep( - 0.1, 0.02, dot( geometryNormal, directLight.direction ) ) );
 		}`);
 
-/** Signs, paint, cones and vests: bright in the headlights, dim outside them. Any emissive colour is for the day. */
+/** Signs, paint, cones and vests: semi-gloss in the sun, bright in the headlights, dim outside them. Any emissive colour is for the day. */
 export function reflective(material, gain = 0.9) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, night, { gain: { value: gain } });
+    Object.assign(shader.uniforms, night, sunlight, { gain: { value: gain } });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${BEAM}\nuniform float gain;`)
+      .replace('#include <common>', `#include <common>\n${BEAM}\nuniform float gain, sheen;\nuniform vec3 sunWay, sunTint;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (night > 0.0) totalEmissiveRadiance = diffuseColor.rgb * (0.015 + gain * beamAt(${HERE}));`);
+        if (night > 0.0) totalEmissiveRadiance = diffuseColor.rgb * (0.015 + gain * beamAt(${HERE}));
+        else if (sheen > 0.0) {
+          vec3 halfway = normalize(normalize(vViewPosition) + (viewMatrix * vec4(sunWay, 0.0)).xyz);
+          totalEmissiveRadiance += sunTint * (0.16 * sheen * pow(max(dot(normal, halfway), 0.0), 36.0));
+        }`);
   };
   return material;
 }
@@ -92,6 +104,8 @@ export class Glows {
     this.tint = attribute('tint', 3);
     this.face = attribute('face', 3);
     this.size = attribute('size', 1);
+    this.airy = new Uint8Array(MOST); // the halos among them
+    this.mist = 0; // 0 dry air .. 1 pouring rain, which scatters more light
     this.uniforms = { tall: { value: 500 } };
     const material = new THREE.ShaderMaterial({
       uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -138,11 +152,19 @@ export class Glows {
   add(x, y, z, tint, size, power = 1, fx = 0, fz = 0) {
     if (this.count >= MOST) return;
     const i = this.count++;
+    this.airy[i] = 0;
     color.set(tint);
     this.at.set([x, y, z], i * 3);
     this.tint.set([color.r * power, color.g * power, color.b * power], i * 3);
     this.face.set([fx, 0, fz], i * 3);
     this.size[i] = size;
+  }
+
+  /** The faint light in the air round a lamp that stands somewhere. size, power: the lamp's own. */
+  halo(x, y, z, tint, size, power) {
+    if (this.count >= MOST) return;
+    this.add(x, y, z, tint, size * (2.6 + 1.6 * this.mist), power * (0.11 + 0.2 * this.mist));
+    this.airy[this.count - 1] = 1;
   }
 
   /** wet: 0..1. On a wet road each light also shows as a soft patch between it and the eye. ground: m. */
@@ -151,7 +173,7 @@ export class Glows {
       for (let i = 0, n = this.count; i < n && this.count < MOST; i++) {
         const [x, y, z] = this.at.subarray(i * 3, i * 3 + 3);
         const up = y - ground;
-        if (up < 0.3 || Math.hypot(x - eye.x, z - eye.z) > 130) continue;
+        if (this.airy[i] || up < 0.3 || Math.hypot(x - eye.x, z - eye.z) > 130) continue;
         const t = (eye.y - ground) / (eye.y - ground + up);
         const k = this.count++;
         this.at.set([eye.x + (x - eye.x) * t, ground + 0.12, eye.z + (z - eye.z) * t], k * 3);
@@ -193,6 +215,63 @@ export function lightPools(scene, spots, tint = '#ffd9a0', strength = 0.13) {
   mesh.computeBoundingSphere();
   whenNight((on) => { mesh.visible = on; });
   scene.add(mesh);
+}
+
+// ---------------------------------------------------------------- light in the air
+
+/**
+ * What the headlights light up in the air ahead: one box round both beams, whose shader adds up the light along each
+ * line of sight in a few steps. It hangs between the lamps; high: m from the ground to them, apart: m from the middle to each.
+ * Returns the mesh, with set(reach in m, high beams or not, how thick the air is).
+ */
+export function lightBeams({ high, apart }) {
+  const uniforms = { reach: { value: 60 }, level: { value: 0 }, thick: { value: 0 }, lamps: { value: new THREE.Vector2(high, apart) } };
+  const material = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      uniform float reach;
+      uniform vec2 lamps;
+      varying vec3 vAt, vEye;
+      void main() {
+        float x = position.x * reach;
+        vAt = vec3(x, position.y * (0.3 + 0.12 * x), position.z * (lamps.y + 0.35 + 0.3 * x));
+        vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(vAt, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float reach, level, thick;
+      uniform vec2 lamps;
+      varying vec3 vAt, vEye;
+      void main() {
+        vec3 way = normalize(vAt - vEye);
+        float far = reach; // to where the line of sight leaves the beams or meets the ground
+        if (way.x < 0.0) far = min(far, -vAt.x / way.x);
+        if (way.y < 0.0) far = min(far, (vAt.y + lamps.x) / -way.y);
+        float light = 0.0;
+        for (int i = 0; i < 5; i++) {
+          float t = (float(i) + 0.5) / 5.0;
+          vec3 p = vAt + way * far * t * t;
+          float wide = 0.14 + 0.13 * p.x, tall = 0.12 + 0.05 * p.x;
+          vec2 side = (vec2(p.z) + vec2(lamps.y, -lamps.y)) / wide;
+          float up = (p.y + (1.0 - level) * 0.035 * p.x) / tall;
+          light += t * (exp(-side.x * side.x) + exp(-side.y * side.y)) * exp(-up * up - p.x / (0.33 * reach)) * smoothstep(reach, reach * 0.6, p.x) / (1.0 + 0.14 * p.x);
+        }
+        light *= 1.4 * far * thick;
+        light /= 1.0 + light / (0.012 + 0.35 * thick); // looking along the beams, the road and its lines stay in sight
+        gl_FragColor = vec4(vec3(1.0, 0.93, 0.79) * light, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 2).translate(0.5, 0, 0), material);
+  mesh.frustumCulled = false; // the shader gives it its size
+  mesh.renderOrder = 4;
+  mesh.set = (reach, up, thick) => {
+    uniforms.reach.value = reach;
+    uniforms.level.value = up ? 1 : 0;
+    uniforms.thick.value = thick;
+    mesh.visible = thick > 0;
+  };
+  return mesh;
 }
 
 // ---------------------------------------------------------------- the sky

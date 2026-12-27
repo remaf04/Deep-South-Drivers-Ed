@@ -1,5 +1,6 @@
 // The camera views: where each one stands and what turns it. No rendering.
 import { CAR } from './garage.js';
+import { windshieldOf } from './looks.js';
 
 /** Orbit is for Free Cruise: in a test the finger that turns it checks the blind spots. */
 export const VIEWS = { chase: 'Chase', cockpit: 'Cockpit', wide: 'Wide', hood: 'Hood', bumper: 'Bumper', orbit: 'Orbit' };
@@ -33,8 +34,8 @@ export function nextView(view, free) {
 export function mount(view, angle = 0) {
   const out = -Math.sign(angle) * Math.min(1, Math.abs(angle) / 0.9) * (CAR.half + 0.32);
   if (view === 'bumper') return { x: CAR.front + 0.06, y: 0.62, z: out };
-  const [foot, height] = CAR.shape.cabin[3];
-  return { x: foot + 0.12, y: height + 0.27, z: out };
+  const { foot: [foot, height] } = windshieldOf(CAR);
+  return { x: foot + 0.12, y: height + 0.24, z: out };
 }
 
 const TURN = 1.3 * Math.PI; // rad for a finger right across the screen

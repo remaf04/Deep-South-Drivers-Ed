@@ -1,7 +1,8 @@
 // A loaded model as other drivers have it: one shape for fleetwork(), without pictures, calipers or anything inside.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GLASS, lampBoxes, lampShape, onWheels, paint } from './bodies.js';
+import { GLASS, onWheels, paint } from './bodies.js';
+import { lampBoxes, lampShape } from './coachwork.js';
 import { modelLamps, skinLamps } from './modellamps.js';
 import { isGlass } from './nodenames.js';
 

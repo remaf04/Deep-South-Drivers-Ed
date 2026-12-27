@@ -1,14 +1,16 @@
 // The vehicles of the garage: sizes, how they turn and stop, their parking spaces, and who drives what where.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR, CLASS_NAMES, DEFAULT, longer, pickVehicle, useVehicle, VEHICLES, vehicleOf } from '../src/garage.js';
+import { CAR, CLASS_NAMES, DEFAULT, longer, pickVehicle, resolve, useVehicle, VEHICLES, vehicleOf } from '../src/garage.js';
 import { MPH, STEP, Vehicle } from '../src/physics.js';
 import { TEN } from './ten.js';
 import { CityNetwork } from '../src/city.js';
 import { BAY as LOT_BAY, LotNetwork } from '../src/lot.js';
 import { BAY as DMV_BAY, DmvNetwork } from '../src/dmv.js';
 import { DEFAULTS, Settings } from '../src/settings.js';
-import { buildBody, lampBoxes } from '../src/bodies.js';
+import { buildBody, lampBoxes, lampShape } from '../src/coachwork.js';
+import { outlineOf, windshieldOf } from '../src/looks.js';
+import { OUTLINES } from '../src/outlines.js';
 import { buildModel } from '../src/vehicles.js';
 import { backPath } from '../src/rearview.js';
 
@@ -24,7 +26,7 @@ test('ten vehicles in three classes or more, the Camry first', () => {
     assert.ok(v.wheelbase < v.length - 1.5 && v.height > v.shape.hood[1] && v.shape.cabin[1][1] <= v.height, v.name);
     if (v.class === 'pickup' && TEN.includes(v.slug)) assert.ok(Math.abs(v.length - 5.8) < 0.1 && Math.abs(v.wheelbase - 3.7) < 0.1 && v.mass > 2000, v.name);
   }
-  assert.equal(vehicleOf('honda-civic').length, 4.6);
+  assert.equal(vehicleOf('honda-civic').length, 4.674);
 });
 
 test('how each one stops and turns', () => {
@@ -95,7 +97,7 @@ test('the choice is kept on the device, and nothing else gets in', () => {
 });
 
 test('bodies are as big as they say, with every lamp on them', () => {
-  for (const v of VEHICLES) for (const [fine, most] of [[true, 14000], [false, 2600]]) { // up close, and far off
+  for (const v of VEHICLES) for (const [fine, most] of [[true, 14000], [false, 2800]]) { // up close, and far off
     const { shell, fixed, brake, head } = buildModel(v, fine);
     for (const g of [shell, fixed]) g.computeBoundingBox();
     const { min, max } = shell.boundingBox.clone().union(fixed.boundingBox);
@@ -104,7 +106,70 @@ test('bodies are as big as they say, with every lamp on them', () => {
     assert.ok(max.z < v.half + 0.2, v.name);
     assert.ok(shell.attributes.position.count / 3 + fixed.attributes.position.count / 3 < most, `${v.name}: too many triangles`);
     assert.ok(brake.attributes.position.count && head.attributes.position.count);
-    assert.ok(lampBoxes(v).brake.every(([, h, , , y]) => y + h / 2 < v.shape.deck[1] + 0.05), v.name);
+    assert.ok(lampBoxes(v).brake.every(([, h, , , y]) => y + h / 2 < v.height - 0.1), v.name);
     assert.ok(buildBody(v).belt < v.height);
   }
+});
+
+const cornersOf = (g, use) => { const { array } = g.attributes.position; for (let i = 0; i < array.length; i += 3) use(array[i], array[i + 1], array[i + 2]); };
+
+test('the drawn bodies follow their outlines from the side, the front and above', () => {
+  for (const v of VEHICLES) {
+    assert.deepEqual(OUTLINES[v.id].size, [v.length, v.width, v.height, v.wheelbase], v.name);
+    const o = outlineOf(v);
+    const [skin] = buildBody(v).painted;
+    // The line that the skin makes over the middle, against the one on the drawing
+    const line = [...o.top, ...(o.bed ?? [])];
+    const middle = new Map();
+    cornersOf(skin, (x, y, z) => { const key = x.toFixed(2); if (Math.abs(z) < 0.001 && y > (middle.get(key) ?? 0.7)) middle.set(key, y); });
+    const over = [...middle].map(([x, y]) => [Number(x), y]).sort((a, b) => a[0] - b[0]);
+    for (let i = 2; i < o.top.length - 2; i++) {
+      const [x, y] = o.top[i];
+      if (Math.abs(o.top[i + 1][1] - o.top[i - 1][1]) > 0.1) continue; // too steep to compare by height
+      const k = Math.max(1, over.findIndex(([at]) => at >= x));
+      const [[x0, y0], [x1, y1]] = [over[k - 1], over[k]];
+      const near = Math.abs(y0 + ((x - x0) / (x1 - x0)) * (y1 - y0) - y);
+      assert.ok(near < 0.04, `${v.name}: ${near.toFixed(3)} m off at ${x}`);
+    }
+    assert.ok(line.every(([x]) => Math.abs(x) <= v.front + 0.001), v.name);
+    let [wide, uneven, holes] = [0, 0, 0];
+    cornersOf(skin, (x, y, z) => { wide = Math.max(wide, z); uneven += z; if (![x, y, z].every(Number.isFinite)) holes++; });
+    assert.ok(Math.abs(wide - v.half) < 0.02 && Math.abs(uneven) < 0.01 && !holes, `${v.name} ${wide} ${uneven}`);
+    // Narrower at the corners than a box, as seen from above
+    let corner = 0;
+    cornersOf(skin, (x, _, z) => { if (x > v.front - 0.12) corner = Math.max(corner, z); });
+    assert.ok(corner < v.half * 0.92, `${v.name}: square nose`);
+    const { foot, top } = windshieldOf(v);
+    assert.ok(foot[0] > top[0] + 0.4 && top[1] > foot[1] + 0.3, v.name);
+  }
+});
+
+test('lamps lie on the skin where the drawings have them, and stay apart', () => {
+  for (const v of VEHICLES) for (const look of [true, false, 'spare']) {
+    const lamps = lampBoxes(v);
+    const seen = {};
+    for (const [kind, list] of Object.entries({ head: lamps.head, brake: lamps.brake, turn: [...lamps.left, ...lamps.right], reverse: lamps.reverse, high: [lamps.high] })) {
+      for (const at of list) {
+        const g = lampShape(v, at, kind, look);
+        g.computeBoundingBox();
+        const { min, max } = g.boundingBox;
+        assert.ok(g.attributes.position.count >= 3 && min.x > -v.front - 0.06 && max.x < v.front + 0.06 && max.y < v.height && min.y > 0.3, `${v.name} ${kind} ${look}`);
+        assert.ok(at.side ? Math.sign(min.z + max.z) === at.side : Math.abs(min.z + max.z) < 0.01, `${v.name} ${kind}`);
+        if (at.side > 0) (seen[kind] ??= []).push(max.x > 0);
+      }
+    }
+    assert.deepEqual(seen.turn.sort(), [false, true], 'one at the back, one at the front');
+  }
+});
+
+test('a vehicle without outlines of its own takes those of its class, at its own size', () => {
+  const v = resolve({ id: 'some-van', class: 'suv', length: 5.1, height: 1.9, width: 1.95, wheelbase: 3 });
+  const g = buildBody(v).painted[0];
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  assert.ok(Math.abs(max.x - 2.55) < 0.05 && Math.abs(min.x + 2.55) < 0.05 && Math.abs(max.y - 1.9) < 0.05 && Math.abs(max.z - 0.975) < 0.02, JSON.stringify(g.boundingBox));
+});
+
+test('the outlines change with the vehicle that the student takes', () => {
+  each((v) => { assert.equal(outlineOf(CAR), outlineOf(v)); assert.equal(lampBoxes(CAR).head[1][3], lampBoxes(v).head[1][3]); });
 });

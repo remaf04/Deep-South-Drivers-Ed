@@ -499,7 +499,7 @@ export function fleetwork(standing = null, fine = lacquered && !standing) {
           vColor.a = 0.0;
           if (color.a < 3.5) { vColor.rgb = on > 0.5 ? vec3(1.0) : ${tint('#aeb6ba')}; vLit = 1.0; }
           else if (color.a < 4.5) { vColor.rgb = on > 0.75 ? ${tint('#ff2418')} : on > 0.25 ? ${tint('#8f1610')} : ${tint('#5e1014')}; vLit = on > 0.75 ? 2.0 : on > 0.25 ? 1.0 : 0.0; }
-          else { vColor.rgb = on > 0.5 ? ${tint('#ffa412')} : ${tint('#7c4a12')}; vLit = on > 0.5 ? 2.0 : 0.0; }
+          else { vColor.rgb = on > 0.5 ? ${tint('#ffa412')} : position.x > 0.0 ? ${tint('#aaa294')} : ${tint('#6a1c12')}; vLit = on > 0.5 ? 2.0 : 0.0; }
         }`}`);
     if (!standing) {
       shader.vertexShader = shader.vertexShader

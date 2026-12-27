@@ -6,6 +6,7 @@ import { CHECKS } from './predrive.js';
 import { feedback } from './feedback.js';
 import { drawShot } from './picture.js';
 import { CLASS_NAMES, VEHICLES, vehicleOf } from './garage.js';
+import { outlineOf } from './looks.js';
 import { stationOf } from './songs.js';
 import { nextHour, TIMES } from './daylight.js';
 import { centerlines, draw, MAP_BOX, Menu, nameStates, STATE_COLORS } from './menu.js';
@@ -43,13 +44,12 @@ export function distance(feet) {
 }
 
 /** A vehicle from the side, all to one scale. */
-function silhouette(svg, { front: L, axle, wheelRadius: r, shape: { sill, hood, deck, cabin }, class: kind }) {
+function silhouette(svg, v) {
+  const { top, bed = [], tail, sill, nose, side } = outlineOf(v);
   const at = (points) => `M${points.map(([x, y]) => `${x.toFixed(2)} ${(-y).toFixed(2)}`).join('L')}Z`;
-  const [backFoot, , , foot] = cabin;
-  const back = kind === 'pickup' ? [[backFoot[0], deck[0]], [-L, deck[1]]] : [backFoot, [-L + 0.12, deck[1]], [-L, deck[1] - 0.1]];
   svg.setAttribute('viewBox', '-3 -2.05 6 2.1');
-  svg.innerHTML = `<path d="${at([[-L, sill + 0.1], [-L + 0.06, sill], [L - 0.06, sill], [L, sill + 0.14], [L - 0.01, hood[0] - 0.12], [L - 0.14, hood[0]], foot, ...back])}"/>
-    <path class="glass" d="${at(cabin)}"/>${[-axle, axle].map((x) => `<circle cx="${x}" cy="${-r}" r="${r + 0.05}"/><circle class="hub" cx="${x}" cy="${-r}" r="${r * 0.55}"/>`).join('')}`;
+  svg.innerHTML = `<path d="${at([...top, ...bed, ...tail, ...[...sill].reverse(), ...[...nose].reverse()])}"/>
+    <path class="glass" d="${side.panes.map(at).join('')}"/>${[-v.axle, v.axle].map((x) => `<circle cx="${x}" cy="${-v.wheelRadius}" r="${v.wheelRadius + 0.05}"/><circle class="hub" cx="${x}" cy="${-v.wheelRadius}" r="${v.wheelRadius * 0.62}"/>`).join('')}`;
   return svg;
 }
 

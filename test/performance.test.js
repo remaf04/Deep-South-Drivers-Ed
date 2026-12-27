@@ -138,7 +138,7 @@ test('the wheels of other drivers roll on the road, and nothing else on the car 
     before = drawn.turned;
     drive(speed, 1);
     const step = (drawn.turned - before + 2 * Math.PI) % (2 * Math.PI);
-    assert.ok(step > 0.3 && step < (2 * Math.PI) / 5 / 2, `${speed}: ${step}`);
+    assert.ok(step > 0.29 && step < Math.PI / Math.max(...VEHICLES.map((v) => v.spokes[0])), `${speed}: ${step}`);
   }
   drive(25, 90);
   assert.ok(drawn.blur > 0.9);

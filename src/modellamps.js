@@ -11,7 +11,7 @@ const cut = (shape, axis, limit, way) => shape.flatMap((p, i) => {
   return [...(here ? [p] : []), ...(here !== next ? [p.clone().lerp(q, (limit - p[axis]) / (q[axis] - p[axis]))] : [])];
 });
 
-/** The same lists as lampBoxes() in bodies.js, each with the shape of its glass. none: nothing was found there. */
+/** The same lists as lampBoxes() in coachwork.js, each with the shape of its glass. none: nothing was found there. */
 export function modelLamps({ parts, lamps: { tail, head, high } }, { front }) {
   /** end: 1 for the front, -1 for the back; reach: how far forward or back the piece must begin. */
   const pick = (end, [z0, z1, y0, y1], reach = front - 0.75) => {

@@ -845,3 +845,20 @@ From a screen recording on an iPhone.
 - If a phone throws its graphics away while another app is in front, every picture is drawn again.
 - What fills the right side of the directions page is decoration. The map is not of the student's route.
 - Tests check that pictures are sent once, freed and drawn again when lost, that all ten screens face straight back, and that directions fit beside the gear buttons.
+
+## Car bodies from drawings (after the fixes of Milestone 31)
+From ten sheets of measured drawings, one for each vehicle, each from the side, front, back and above.
+
+- **New bodies:** every vehicle that the game draws itself is built anew from the outlines on its sheet: the roofline, hood, windows, doors, lamps, grille, bumpers and the way its corners curve in. These are all the other drivers, the parked cars, the Ram 1500 in the public game, and any car while its downloaded model is missing.
+- **Real sizes:** length, width, height and distance between the axles of all ten are those of the real vehicles. The downloaded models are scaled to them too, so the F-150 is 9 cm longer than before and the Civic 7 cm.
+- **Wheels** have the number of spokes of each vehicle.
+- **Lamps:** the glow at night sits on each vehicle's own lamps. Turn signals that are off look clear at the front and dark red at the back.
+- **Vehicle menu:** the small side views show the same outlines.
+
+### Decisions
+- The drawings were only measured. No part of them is in the game, and the bodies carry no logos or badges.
+- Where a sheet gives no numbers (RAV4, Corolla, Silverado), the published size is used with the proportions of the drawing.
+- Every vehicle reaches equally far ahead of its front axle as behind its rear axle, as before, because driving and parking are built on that. In real ones the two differ by a few inches.
+- The downloaded models keep their own shapes. The F-150 is an older one with a shorter rear cab, and the Silverado is a heavy-duty one, so they differ from the drawings.
+- A body has at most 14,000 triangles up close, 2,800 from 45 m and 1,400 from 80 m.
+- Tests hold every body to its outline within 4 cm along the roof and hood, and check that lamps lie on the bodies in all three levels of detail.

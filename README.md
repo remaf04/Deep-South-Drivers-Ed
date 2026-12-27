@@ -23,7 +23,9 @@ It then runs full screen and without a connection. New versions download by them
 | --- | --- |
 | `src/vehicles.config.js` | Every vehicle: its size, its model and how it drives, with presets for sedans, SUVs and pickups |
 | `src/garage.js` | Makes the entries of `vehicles.config.js` ready for the game; the student's vehicle, and who drives what in each state |
-| `src/looks.js` | The shapes of the bodies that the game draws itself |
+| `src/looks.js` | What the driver sees of each vehicle from the seat, its wheels, and its outlines at its real size |
+| `src/outlines.js` | The outlines of the ten vehicles from the side, front, back and above, as plain numbers in metres |
+| `src/coachwork.js` | Builds the bodies from those outlines: skin, glass, grilles, bumpers, mirrors and lamps |
 | `src/physics.js` | cannon-es car, pedals, steering, turn-signal stalk |
 | `src/network.js` | Route data, hills, lane lookup, traffic-light timing (no rendering) |
 | `src/route.js` | Exam scenarios, trip progress, driving instructions |
@@ -42,7 +44,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/downtown.js` | Draws downtown and its pedestrians and vans |
 | `src/effects.js` | Draws rain, tire spray, dust, deer, flaggers and cones |
 | `src/railroad.js` | Draws the railroad crossing, its gates and the train |
-| `src/bodies.js` | The shapes of the ten vehicles: curved bodies, glass, grilles, mirrors and lamps |
+| `src/bodies.js` | Painted and beveled parts for vehicles, and the hood and trunk seen from the driver's seat |
 | `src/vehicles.js` | Whole vehicles put together at three levels of detail, the log truck, and traffic drawn by model |
 | `src/glb.js`, `src/modelshape.js`, `src/nodenames.js` | Turn any `.glb` car into a body for the game: size, direction, wheels, calipers, lights and glass, by the names of its parts |
 | `src/modellamps.js`, `src/traffickit.js`, `src/modelfile.js` | Light a model's lamps, make a light version of it for traffic, and read who made it |

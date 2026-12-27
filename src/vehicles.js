@@ -1,7 +1,8 @@
-// Everyone else's vehicles, and the AI traffic on the road. Their bodies come from bodies.js.
+// Everyone else's vehicles, and the AI traffic on the road. Their bodies come from coachwork.js.
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bar, beveled, box, buildBody, DARK, GLASS, lampBoxes, lampShape, onWheels, paint, rolling } from './bodies.js';
+import { bar, beveled, box, DARK, GLASS, onWheels, paint, rolling } from './bodies.js';
+import { buildBody, lampBoxes, lampShape, lampSpots } from './coachwork.js';
 import { VEHICLES, vehicleOf } from './garage.js';
 import { fleetwork, PART, shade, shadePlane, SPARE_FROM } from './surfaces.js';
 import { TRUCK } from './traffic.js';
@@ -40,15 +41,22 @@ export function buildModel(v, fine = true) {
   return models.get(key);
 }
 
-/** Panels as one shell, round where they bend a little and sharp where they bend a lot. */
-export const smooth = (parts) => toCreasedNormals(mergeGeometries(parts), 0.62);
+/** Panels as one shell, round where they bend a little and sharp where they bend a lot. Those marked shaded are that already. */
+export function smooth(parts) {
+  const [done, rough] = [true, false].map((is) => parts.filter((g) => Boolean(g.userData.shaded) === is));
+  return mergeGeometries([...done, ...(rough.length ? [toCreasedNormals(mergeGeometries(rough), 0.62)] : [])]);
+}
 
-/** A wheel round its hub at the middle, its face to side s: a rounded tire, and spokes in front of a dark barrel. */
-export function wheel(r, wide, s, fine = true) {
+/**
+ * A wheel round its hub at the middle, its face to side s: a rounded tire, and spokes in front of a dark barrel.
+ * spokes: [how many, how wide as a share of r, how far a pair of them leans apart or 0 for single ones].
+ */
+export function wheel(r, wide, s, fine = true, [many, broad, lean] = [5, 0.075, 0.16]) {
+  const leans = lean ? [-lean, lean] : [0];
   if (!fine) { // three rings on a drum
     const g = [paint(new THREE.CylinderGeometry(r, r, wide, 12).rotateX(Math.PI / 2), DARK)];
     for (const [radius, out, color] of [[0.7, 0.003, '#c3c9cd'], [0.6, 0.006, '#26292c']]) g.push(paint(new THREE.CircleGeometry(r * radius, 10).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * (wide / 2 + out)), color));
-    for (let k = 0; k < 5; k++) g.push(paint(new THREE.PlaneGeometry(r * 0.17, r * 0.56).translate(0, r * 0.34, 0).rotateZ(k * 1.2566).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * (wide / 2 + 0.009)), '#c3c9cd'));
+    for (let k = 0; k < many; k++) g.push(paint(new THREE.PlaneGeometry(r * broad * (lean ? 2.2 : 1), r * 0.56).translate(0, r * 0.34, 0).rotateZ((k / many) * 2 * Math.PI).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * (wide / 2 + 0.009)), '#c3c9cd'));
     return mergeGeometries(g);
   }
   const corners = 24;
@@ -61,10 +69,10 @@ export function wheel(r, wide, s, fine = true) {
     paint(turned([[r * 0.645, h - 0.004], [r * 0.6, h - 0.06], [0.001, h - 0.06]]), '#0b0c0d'),
     paint(at(new THREE.CylinderGeometry(r * 0.1, r * 0.16, 0.05, 10).rotateX(Math.PI / 2).translate(0, 0, h - 0.02)), '#a9aeb2'),
   ];
-  for (let k = 0; k < 5; k++) {
-    for (const lean of [-0.16, 0.16]) {
-      const spoke = new THREE.BoxGeometry(r * 0.075, r * 0.56, 0.03);
-      parts.push(paint(at(spoke.translate(0, r * 0.38, 0).rotateX(-0.03).translate(0, 0, h - 0.018).rotateZ(k * 1.2566 + lean)), '#c3c9cd'));
+  for (let k = 0; k < many; k++) {
+    for (const tilt of leans) {
+      const spoke = new THREE.BoxGeometry(r * broad, r * 0.56, 0.03);
+      parts.push(paint(at(spoke.translate(0, r * 0.38, 0).rotateX(-0.03).translate(0, 0, h - 0.018).rotateZ((k / many) * 2 * Math.PI + tilt)), '#c3c9cd'));
     }
   }
   return mergeGeometries(parts);
@@ -100,22 +108,22 @@ function truckOf(look) {
   return trucks.get(bare);
 }
 function spareOf(v) {
-  const { painted, windows, roofs, trim } = buildBody(v, false, true);
+  const { painted, windows, trim } = buildBody(v, false, true);
   const wheels = [-v.axle, v.axle].flatMap((x) => [-1, 1].flatMap((s) => drum(v.wheelRadius, 0.24, s).map((g) => g.translate(x, v.wheelRadius, (s * v.track) / 2))));
   const { head, brake, left, right } = lampBoxes(v);
-  const flat = (list) => mergeGeometries(list.map(([d, h, w, x, y, z]) => new THREE.PlaneGeometry(w, h).rotateY(x > 0 ? Math.PI / 2 : -Math.PI / 2).translate(x + Math.sign(x) * (d / 2 + 0.03), y, z)));
-  return whole({ shell: smooth([...painted, ...roofs]), fixed: smooth([...windows, ...trim, ...wheels]), head: flat(head.slice(0, 2)), brake: flat(brake.slice(0, 2)), left: flat(left), right: flat(right) });
+  const lit = (list, kind) => mergeGeometries(list.map((at) => lampShape(v, at, kind, 'spare')));
+  return whole({ shell: smooth(painted), fixed: smooth([...windows, ...trim, ...wheels]), head: lit(head, 'head'), brake: lit(brake, 'brake'), left: lit(left, 'turn'), right: lit(right, 'turn') });
 }
 
 function assemble(v, fine) {
-  const { painted, windows, roofs, trim } = buildBody(v, fine);
+  const { painted, windows, trim } = buildBody(v, fine);
   const { axle, track, wheelRadius: r } = v;
-  const wheels = [-axle, axle].flatMap((x) => [-1, 1].map((s) => ({ g: smooth([wheel(r, 0.24, s, fine).translate(x, r, (s * track) / 2)]), x, r })));
+  const wheels = [-axle, axle].flatMap((x) => [-1, 1].map((s) => ({ g: smooth([wheel(r, 0.24, s, fine, v.spokes).translate(x, r, (s * track) / 2)]), x, r })));
   const lamps = lampBoxes(v);
   const lit = (list, kind) => mergeGeometries(list.map((at) => lampShape(v, at, kind, fine)));
   return {
-    shell: smooth([...painted, ...roofs]), ...onWheels([smooth([...windows, ...trim])], wheels),
-    brake: mergeGeometries([lit(lamps.brake, 'brake'), lampShape(v, lamps.high, 'high')]), left: lit(lamps.left, 'turn'), right: lit(lamps.right, 'turn'), head: lit(lamps.head, 'head'),
+    shell: smooth(painted), ...onWheels([smooth([...windows, ...trim])], wheels),
+    brake: mergeGeometries([lit(lamps.brake, 'brake'), lampShape(v, lamps.high, 'high', fine)]), left: lit(lamps.left, 'turn'), right: lit(lamps.right, 'turn'), head: lit(lamps.head, 'head'),
   };
 }
 
@@ -176,8 +184,16 @@ function buildTruck({ length, width }, bare = false) {
   };
 }
 
-/** Heights of the lamps by kind, for their glow in the dark. */
-const LAMP_HEIGHTS = { truck: [1.05, 0.8], ...Object.fromEntries(VEHICLES.map((v) => [v.slug, [v.face.lamps[2], v.tail[2]]])) };
+/** Where the lamps on the right are by kind, for their glow in the dark. */
+const SPOTS = new Map();
+function spotsOf({ kind, length, width }) {
+  if (!SPOTS.has(kind)) {
+    const v = vehicleOf(kind);
+    const ahead = ([x, y, z]) => [Math.sign(x) * (length / 2 + 0.03), y, z]; // clear of the nose and the tail, which curve in front of them
+    SPOTS.set(kind, v ? Object.fromEntries(Object.entries(lampSpots(v)).map(([k, at]) => [k, ahead(at)])) : { head: [length / 2, 1.05, width / 2 - 0.27], brake: [-length / 2, 0.8, width / 2 - 0.3], turn: [-length / 2, 0.8, width / 2] });
+  }
+  return SPOTS.get(kind);
+}
 
 const CLOSE = 45; // m within which a vehicle is drawn with all its curves
 
@@ -276,7 +292,7 @@ export class Fleet {
   }
 }
 
-const MOST_TURN = 0.42; // rad in one frame: with five spokes, more would look slower, then backwards
+const MOST_TURN = 0.3; // rad in one frame: with ten spokes, more would look slower, then backwards
 /** Rolls the wheels of a car as far as it has come since the last frame. drawn: of TrafficView. */
 export function roll(drawn, x, z, heading, r, dt) {
   const along = (x - drawn.x) * Math.cos(heading) + (z - drawn.z) * Math.sin(heading);
@@ -346,23 +362,25 @@ export class TrafficView {
 
   /** Everyone's lamps in the dark. flashes(id): is this driver flashing the student? */
   glow(glows, eye, flashes) {
-    for (const { id, kind, length, width, braking } of this.cars) {
+    for (const car of this.cars) {
+      const { id, braking } = car;
       const { pose, left, right } = this.drawn.get(id);
       const p = pose.position;
       const far = Math.hypot(p.x - eye.x, p.z - eye.z);
       if (far > 650) continue;
       const [fx, fz] = [Math.cos(pose.rotation.y), -Math.sin(pose.rotation.y)];
-      const lamp = (along, side, up, tint, size, power, facing) => {
+      const lamp = ([along, up, out], right, tint, size, power, facing) => {
+        const side = right * out;
         glows.add(p.x + fx * along - fz * side, p.y + up + Math.sin(pose.rotation.z) * along, p.z + fz * along + fx * side, tint, size, power, fx * facing, fz * facing);
       };
-      const [up, low] = LAMP_HEIGHTS[kind];
+      const { head, brake, turn } = spotsOf(car);
       const flash = flashes(id);
       for (const side of [-1, 1]) {
-        lamp(length / 2, side * (width / 2 - 0.27), up, '#fff0d0', flash ? 4.5 : far > 160 ? 2.6 : 1.7, flash ? 1.6 : 0.9, 1);
-        lamp(-length / 2, side * (width / 2 - 0.3), low, '#ff2418', braking ? 1.4 : 0.8, braking ? 1 : 0.5, -1);
+        lamp(head, side, '#fff0d0', flash ? 4.5 : far > 160 ? 2.6 : 1.7, flash ? 1.6 : 0.9, 1);
+        lamp(brake, side, '#ff2418', braking ? 1.4 : 0.8, braking ? 1 : 0.5, -1);
       }
-      if (left) lamp(-length / 2, -width / 2, low, '#ffa412', 1.1, 0.9, -1);
-      if (right) lamp(-length / 2, width / 2, low, '#ffa412', 1.1, 0.9, -1);
+      if (left) lamp(turn, -1, '#ffa412', 1.1, 0.9, -1);
+      if (right) lamp(turn, 1, '#ffa412', 1.1, 0.9, -1);
     }
   }
 }

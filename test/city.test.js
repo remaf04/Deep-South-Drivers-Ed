@@ -94,7 +94,7 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
   const held = roll && net.road[roll.road].ends[1];
   if (roll) net.lights.color = (node, arm, move) => (node === held.node && arm === held.arm ? 'red' : Object.getPrototypeOf(net.lights).color.call(net.lights, node, arm, move));
   else delete net.lights.color;
-  let i = 0, t = 0, hit = null, released = null, stage = 'drive', worst = 0;
+  let i = 0, t = 0, hit = null, released = null, halting = null, stage = 'drive', worst = 0;
   car.onCollision = ({ what, id }) => { hit ??= `${what} ${id ?? ''} on ${trip.road.id} at ${trip.s.toFixed(0)} m`; };
   while (!hazards.done && t < 900 && !until?.({ trip, exam, hazards, hit })) {
     t += STEP;
@@ -136,14 +136,15 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
         if (roll?.road === place.road) {
           if (roll.stop && !stopped) want = Math.min(want, brakeTo(0, gap));
           else released = roll.creep ? null : place.arm;
-        } else if (gap > -1 && (place.light === 'red' || (place.light === 'yellow' && gap > car.speed ** 2 / 8))) {
+        } else if (gap > -1 && (place.light === 'red' || (place.light === 'yellow' && (halting === place.arm || gap > car.speed ** 2 / 8)))) {
+          halting = place.arm; // and does not change its mind on the way
           want = Math.min(want, gap < 0.3 ? 0 : brakeTo(0, gap));
           const clear = !traffic.cars.some((c) => Math.hypot(c.x - here.x, c.z - here.z) < 45 && c.v > 1);
           if (stopped && rightTurn && !place.noTurnOnRed && clear && !traffic.cars.some((c) => c.path.link)) released = place.arm;
         }
         if (roll?.creep && roll.road === place.road) want = place.toStopLine > 0.5 + CAR.front - 3.3 ? 4 : 0;
       }
-      if (place?.type === 'road' && !place.inbound) released = null;
+      if (place?.type === 'road' && !place.inbound) released = halting = null;
       if (i > line.length - 4 && car.mph < 0.4) stage = park ? 'back' : 'leave';
       const ahead = 4 + car.speed * 0.4;
       let j = i;

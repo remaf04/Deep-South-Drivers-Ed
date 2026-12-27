@@ -9,7 +9,8 @@ import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { canvasTexture } from './pictures.js';
 import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
-import { buildBody, lampBoxes, lampShape } from './bodies.js';
+import { buildBody, lampBoxes, lampShape } from './coachwork.js';
+import { windshieldOf } from './looks.js';
 import { modelLamps, skinLamps } from './modellamps.js';
 import { bodyOf, smooth, wheel } from './vehicles.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
@@ -20,7 +21,7 @@ const PAINT = '#e9ebe8';
 const LIT = 1.8; // how brightly a lamp of a loaded model shines
 const NOTHING = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3)).setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
 
-/** Where the lamps of a loaded model are, like lampBoxes() in bodies.js, for their glow. One mesh often holds both sides. */
+/** Where the lamps of a loaded model are, like lampBoxes() in coachwork.js, for their glow. One mesh often holds both sides. */
 const spotsOf = (list) => list.flatMap(({ geometry }) => {
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox;
@@ -132,7 +133,7 @@ export class CarModel {
   /** Draws the vehicle that CAR is now. Take anything of your own out of it first. */
   fit() {
     if (this.body) { discard(this.root, [this.glow]); this.root.clear(); }
-    const { front: L, wheelRadius: r, axle, shape: { cabin } } = CAR;
+    const { front: L, wheelRadius: r, axle } = CAR;
     const custom = bodyOf(CAR.slug);
     const body = new THREE.Group();
     this.body = body;
@@ -153,7 +154,7 @@ export class CarModel {
       }
     } else {
       this.nose.add(merged(parts.painted, coat), merged(parts.trim, shades));
-      this.cabin.add(merged(parts.roofs, coat), merged(parts.windows, shades));
+      this.cabin.add(merged(parts.windows, shades));
       const stripe = new THREE.Mesh(parts.stripe(0.13, 0.09), paintwork('#1f5c3d')); // of the driving school
       this.nose.add(stripe);
     }
@@ -163,7 +164,8 @@ export class CarModel {
     // Lamps. Each has an unlit and a lit material that we swap between.
     const lamp = (off, on) => ({ off: mat(off), on: glowing(new THREE.MeshBasicMaterial({ color: on, toneMapped: false })) });
     const red = lamp('#6b1014', '#ff2418');
-    const amber = lamp('#8a5312', '#ffa412');
+    const amber = lamp('#6a1c12', '#ffa412'); // unlit, one at the back is as dark as the tail lamp around it, and one at the front clear
+    const clear = { off: mat('#aaa294'), on: amber.on };
     const white = lamp('#8d9296', '#ffffff');
     const head = lamp('#dfe5e8', '#ffffff');
     const tail = new THREE.MeshBasicMaterial({ color: '#a01812' });
@@ -229,9 +231,10 @@ export class CarModel {
     this.reverseGlow.position.set(-L - 2.35, 0.05, 0);
     this.reverseGlow.visible = false;
     body.add(this.reverseGlow);
-    this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, [lamps[side][0]], () => 0.75, undefined, own(lights[side])), add(amber, this.nose, [lamps[side][1]], () => 0.7)]]));
+    this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, [lamps[side][0]], () => 0.75, undefined, own(lights[side])), add(clear, this.nose, [lamps[side][1]], () => 0.7)]]));
     this.headLamps = [add(head, this.nose, lamps.head, (i) => (i < 2 ? 1.1 : 0.45), 'head', own(lights.head))];
 
+    this.lampHeight = lampBoxes(CAR).head[1][4];
     const [, , , , high, apart] = lamps.head.find(([, , , , , z]) => z > 0) ?? lampBoxes(CAR).head[1];
     this.beams = lightBeams({ high, apart });
     this.beams.position.set(L, high, 0);
@@ -246,7 +249,7 @@ export class CarModel {
           for (const { geometry, material } of list) group.add(shaded(new THREE.Mesh(geometry.clone(), material.clone())));
         }
       } else if (!custom) {
-        const mesh = new THREE.Mesh(smooth([wheel(r, 0.24, i % 2 ? 1 : -1)]), shades);
+        const mesh = new THREE.Mesh(smooth([wheel(r, 0.24, i % 2 ? 1 : -1, true, CAR.spokes)]), shades);
         mesh.castShadow = true;
         spin.add(mesh);
       }
@@ -256,7 +259,7 @@ export class CarModel {
       return { steer, spin };
     });
 
-    const [, , top, foot] = cabin;
+    const { top, foot } = windshieldOf(CAR);
     const slope = Math.hypot(top[0] - foot[0], top[1] - foot[1]);
     const lean = [(top[0] - foot[0]) / slope, (top[1] - foot[1]) / slope];
     this.glass = new Windshield([foot[0] + lean[1] * 0.012, foot[1] - lean[0] * 0.012], lean, OUTSIDE_WIPERS, { half: 0.7, drops: 0 });
@@ -344,7 +347,7 @@ export class CarModel {
     this.beams.set(dark ? reach : 30, high, !lightsOn || (dark && this.plain) ? 0 : dark ? 0.05 + 0.09 * weather.rain : 0.01 * weather.cloud + 0.03 * weather.rain);
     this.root.updateMatrixWorld();
     // Taller cars aim their lamps lower, so all reach equally far down the road.
-    this.beam.position.set(CAR.front - 0.15, CAR.face.lamps[2] + 0.1 - CAR.rideHeight, 0).applyMatrix4(this.root.matrixWorld);
+    this.beam.position.set(CAR.front - 0.15, this.lampHeight + 0.1 - CAR.rideHeight, 0).applyMatrix4(this.root.matrixWorld);
     this.beam.target.position.set(CAR.front + 19.75, (dark && high ? 0.7 : -0.2) - CAR.rideHeight, 0).applyMatrix4(this.root.matrixWorld);
     night.beamPos.value.copy(this.beam.position);
     night.beamDir.value.subVectors(this.beam.target.position, this.beam.position).normalize();

@@ -100,9 +100,9 @@ export class Mirrors {
 
   /** Moves the mirrors to where the vehicle has them. */
   fit() {
-    const { ahead, lift, rideHeight } = CAR;
+    const { ahead, seatHeight, rideHeight } = CAR;
     for (const { spec, mount, eye, aim } of Object.values(this.all)) {
-      const place = (v, [x, y, z]) => v.set(x + ahead, y + lift, z * wide());
+      const place = (v, [x, y, z]) => v.set(x + ahead, y + seatHeight, z * wide());
       place(mount.position, spec.at);
       place(eye, spec.eye).y -= rideHeight;
       // The glass faces halfway between the driver and what it shows.
@@ -112,7 +112,7 @@ export class Mirrors {
       mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(normal, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
       aim.y = -Math.tan(spec.down * DEG);
     }
-    this.stalk.position.set(0.305 + ahead, 1.365 + lift, 0);
+    this.stalk.position.set(0.305 + ahead, 1.365 + seatHeight, 0);
   }
 
   /** Is this mirror's glass on the screen? */

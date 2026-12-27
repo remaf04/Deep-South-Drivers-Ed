@@ -430,6 +430,7 @@ export class UI {
 
   openGarage() {
     this.touch.release();
+    document.body.classList.remove('driving'); // fingers scroll again; resume() puts it back
     this.el.garage.hidden = false;
     const chosen = this.el['garage-list'].querySelector(':checked');
     chosen.focus({ preventScroll: true });

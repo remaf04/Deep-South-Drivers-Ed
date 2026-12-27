@@ -1,6 +1,7 @@
 // The registry in vehicles.config.js, and the reader that makes a body out of any car model. Models here are made of boxes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { CAR, resolve, useVehicle, vehicleOf, VEHICLES } from '../src/garage.js';
 import { CLASSES } from '../src/vehicles.config.js';
@@ -256,6 +257,16 @@ test('for traffic, calipers and the inside are left out, and it is one shape', (
   for (const k of ['shell', 'fixed']) { shape[k].computeBoundingBox(); box.union(shape[k].boundingBox); }
   near(box.min.y, 0); near(box.max.x, 2.4);
   for (const k of ['head', 'brake', 'left', 'right']) assert.ok(shape[k].attributes.position.count, k);
+});
+
+test('whatever the game reads from the vehicle is there', () => {
+  const folder = new URL('../src/', import.meta.url);
+  for (const file of readdirSync(folder).filter((f) => f.endsWith('.js'))) {
+    const text = readFileSync(new URL(file, folder), 'utf8');
+    const read = [...text.matchAll(/\bCAR\.(\w+)/g)].map((m) => m[1]);
+    for (const [, list] of text.matchAll(/const \{([^;]*?)\} = CAR;/g)) read.push(...list.replace(/\{[^{}]*\}/g, '').split(',').map((k) => k.split(':')[0].trim()).filter(Boolean));
+    for (const key of read) for (const v of VEHICLES) assert.ok(v[key] !== undefined, `${file} reads ${key} of ${v.slug}`);
+  }
 });
 
 test('every vehicle of the garage has what the physics reads', () => {

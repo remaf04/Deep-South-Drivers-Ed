@@ -184,8 +184,8 @@ export class Cabin {
 
   /** The car's own bodywork in sight from the seat: hood, and whatever is behind the back seat. */
   outside() {
-    const { front: L, width: W, wheelRadius, class: kind, ahead, lift, shape: { hood, cabin } } = CAR;
-    const foot = [0.93 + ahead, 0.79 + lift];
+    const { front: L, width: W, wheelRadius, class: kind, ahead, seatHeight, shape: { hood, cabin } } = CAR;
+    const foot = [0.93 + ahead, 0.79 + seatHeight];
     // The nose is a little lower than the real one, so that in the middle of a lane both lane
     // lines run just outside its front corners. From a higher seat more of the hood shows.
     const eye = [EYE.x, EYE.y + CAR.rideHeight];

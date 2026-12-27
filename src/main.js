@@ -36,6 +36,7 @@ import { TrafficView, useBody } from './vehicles.js';
 import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
+import { setUpSwipes } from './swipe.js';
 import { glassPane, RearCamera, SCREEN } from './rearview.js';
 import { Sound } from './audio.js';
 import { hit, nextStation, Tuner } from './tuner.js';
@@ -1001,5 +1002,6 @@ ui.showMenu();
 chooseView();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
+setUpSwipes();
 
 if (import.meta.env.DEV) window.sim = { orbit, turnTo, chooseView, get view() { return camView; }, stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

@@ -31,7 +31,8 @@
 //   frictionSlip          grip of the tires; what they can hold is about this times the weight on them
 //   suspensionStiffness, suspensionDamping, suspensionRestLength (m), rollInfluence
 //   maxSteerAngle         rad at the front wheels, when parking
-//   maxLateral            m/s² that full lock may ask for at speed
+//   cornerLateral         m/s² that full lock may ask for up to 30 mph
+//   maxLateral            the same from 55 mph on: less, so that small movements of the wheel stay small there
 //   steeringRate          how fast a held key turns the wheel, 1 for the usual
 //   seatHeight            m that the driver sits higher than in a sedan
 
@@ -40,19 +41,19 @@ export const CLASSES = {
     length: 4.8, width: 1.84, height: 1.44, wheelbase: 2.8, wheelRadius: 0.33, mass: 1500,
     maxEngineForce: 5180, enginePower: 97500, maxSpeedMph: 120, maxBrakeForce: 11040, frictionSlip: 1.25,
     suspensionStiffness: 30, suspensionDamping: 3, suspensionRestLength: 0.35, rollInfluence: 0.35,
-    maxSteerAngle: 0.54, maxLateral: 5.5, steeringRate: 1, seatHeight: 0,
+    maxSteerAngle: 0.54, cornerLateral: 7.4, maxLateral: 5.5, steeringRate: 1, seatHeight: 0,
   },
   suv: {
     length: 4.65, width: 1.87, height: 1.69, wheelbase: 2.7, wheelRadius: 0.36, mass: 1640,
     maxEngineForce: 5410, enginePower: 101700, maxSpeedMph: 115, maxBrakeForce: 11740, frictionSlip: 1.22,
     suspensionStiffness: 25, suspensionDamping: 3.3, suspensionRestLength: 0.35, rollInfluence: 0.3,
-    maxSteerAngle: 0.54, maxLateral: 5.2, steeringRate: 0.95, seatHeight: 0.23,
+    maxSteerAngle: 0.54, cornerLateral: 7.1, maxLateral: 5.2, steeringRate: 0.95, seatHeight: 0.23,
   },
   pickup: {
     length: 5.82, width: 2.05, height: 1.95, wheelbase: 3.7, wheelRadius: 0.41, mass: 2220,
     maxEngineForce: 6880, enginePower: 133200, maxSpeedMph: 105, maxBrakeForce: 14810, frictionSlip: 1.2,
     suspensionStiffness: 27, suspensionDamping: 2.9, suspensionRestLength: 0.35, rollInfluence: 0.24,
-    maxSteerAngle: 0.63, maxLateral: 4.8, steeringRate: 0.85, seatHeight: 0.45,
+    maxSteerAngle: 0.63, cornerLateral: 7, maxLateral: 4.8, steeringRate: 0.85, seatHeight: 0.45,
   },
 };
 

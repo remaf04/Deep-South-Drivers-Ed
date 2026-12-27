@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import './ten.js';
-import { BRAKE_CURVE, Vehicle, STEP, MPH, CAR } from '../src/physics.js';
+import { BRAKE_CURVE, Vehicle, STEP, MPH, CAR, lockAt } from '../src/physics.js';
 import { RoadNetwork, BAY, LANE } from '../src/network.js';
 import { Traffic } from '../src/traffic.js';
 import { Hazards } from '../src/hazards.js';
@@ -172,7 +172,7 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
     const dx = line[j].x + (line[j].dz ?? 0) * s - x, dz = line[j].z - (line[j].dx ?? 0) * s - z;
     const alpha = Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz);
     const angle = Math.atan2(2 * CAR.wheelbase * Math.sin(alpha), Math.hypot(dx, dz));
-    const lock = Math.min(CAR.maxSteerAngle, Math.atan(CAR.wheelbase * CAR.maxLateral / Math.max(car.speed ** 2, 1)));
+    const lock = lockAt(car.speed);
     const err = want - car.mph;
     car.step({ gas: err > 0 ? clamp(err / 3, 0, 1) : 0, brake: (want === 0 ? 0.6 : err < -0.5 ? clamp(-err / 5, 0, 1) : 0) ** (1 / BRAKE_CURVE), pedal: true, steer: clamp(angle / lock, -1, 1) });
     traffic.update(STEP, { x, z, dx: f.x, dz: f.z, speed: car.speed, place });

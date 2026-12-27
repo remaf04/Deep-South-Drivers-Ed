@@ -749,3 +749,9 @@ Same look, physics, controls and Milestones 1–30; less work for the phone's gr
 - The Atlanta skyline stays a real shape. It is one draw of about 600 triangles, and it is seen from too many sides for one picture.
 - Rain was already one fixed set of drops. Spray and dust used to make small objects while driving, and no longer do.
 - The road lookups of the physics still use a little short-lived memory. They were left alone so that driving stays exactly the same.
+
+## Tighter corners (after the mobile performance pass)
+How far the front wheels turn at full lock depends on the speed, so that the car never slides or tips. That limit was cautious, and corners at 15 to 30 mph ran wide.
+- **Up to 30 mph:** full lock asks the tires for 7.0 to 7.4 m/s² sideways (`cornerLateral` in `src/vehicles.config.js`), close to what a real car holds. A pickup turns 90° within 82 ft at 30 mph, where it needed 121 ft.
+- **From 55 mph:** as before (`maxLateral`), so that small movements of the wheel stay small on a highway. In between, one fades into the other.
+- Rain lowers both by the same share as the grip. Faster is never tighter, and nothing changes when parking.

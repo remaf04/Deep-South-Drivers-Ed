@@ -27,6 +27,14 @@ const SOLID_CELL = 48; // m, lookup grid for scenery; wider than the largest bui
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const approach = (v, target, step) => v + clamp(target - v, -step, step);
 
+const [CORNERING, CRUISING] = [30 / MPH, 55 / MPH]; // m/s
+/** How far the front wheels turn at full lock, rad: all the way when parking, then what the tires hold in a corner, less on a highway. */
+export function lockAt(speed, grip = 1) {
+  const t = clamp((Math.abs(speed) - CORNERING) / (CRUISING - CORNERING), 0, 1);
+  const lateral = CAR.cornerLateral + (CAR.maxLateral - CAR.cornerLateral) * t * t * (3 - 2 * t);
+  return Math.min(CAR.maxSteerAngle, Math.atan((CAR.wheelbase * lateral * grip) / Math.max(speed * speed, 1)));
+}
+
 /** Steering, -1..1, for a touch wheel turned by that share of its lock: steady near the center, all of it at the lock. */
 export const wheelSteer = (turn, curve = 1.25) => Math.sign(turn) * Math.abs(turn) ** curve;
 
@@ -281,8 +289,7 @@ export class Vehicle {
     // Steering eases in and self-centres faster; available lock shrinks with speed.
     const returning = input.steer === 0 || input.steer * this.steer < 0;
     this.steer = approach(this.steer, input.steer, STEP * (input.wheel ? 9 : returning ? 3.6 : 1.9 * this.keySteering * CAR.steeringRate));
-    const lock = Math.min(CAR.maxSteerAngle, Math.atan((CAR.wheelbase * CAR.maxLateral * this.grip) / Math.max(v * v, 1)));
-    this.steerAngle = this.steer * lock;
+    this.steerAngle = this.steer * lockAt(v, this.grip);
     this.vehicle.setSteeringValue(-this.steerAngle, 0);
     this.vehicle.setSteeringValue(-this.steerAngle, 1);
 

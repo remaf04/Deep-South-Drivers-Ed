@@ -2,13 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import * as CANNON from 'cannon-es';
 import * as THREE from 'three';
 import { CAR, resolve, useVehicle, vehicleOf, VEHICLES } from '../src/garage.js';
 import { CLASSES } from '../src/vehicles.config.js';
 import { cornerOf, isGlass, kindOf, lightOf } from '../src/nodenames.js';
 import { readModel } from '../src/modelshape.js';
 import { trafficShape, trianglesOf } from '../src/traffickit.js';
-import { MPH, STEP, Vehicle } from '../src/physics.js';
+import { lockAt, MPH, STEP, Vehicle } from '../src/physics.js';
 
 const near = (a, b, by = 0.02) => assert.ok(Math.abs(a - b) <= by, `${a}, not ${b}`);
 const sedan = resolve({ id: 'some-sedan', class: 'sedan' });
@@ -84,6 +85,51 @@ test('springs, tires, brakes and mass come from the entry', () => {
     return car.body.position.x - from;
   });
   assert.ok(stop(6000) > stop(11000) * 1.4);
+});
+
+test('every vehicle holds a tight corner, keeps its calm on a highway, and stays on its wheels', () => {
+  for (const v of VEHICLES) {
+    for (const grip of [1, 0.7]) {
+      drive(v, (car) => {
+        car.grip = grip;
+        for (const w of car.vehicle.wheelInfos) w.frictionSlip = CAR.frictionSlip * grip;
+        const reach = (mph) => { // m/s² in the later part of a turn at full lock
+          car.reset(0, 0, 1, 0);
+          const hold = (steer) => car.step({ gas: car.mph < mph ? 0.7 : 0, brake: 0, steer, wheel: true });
+          for (let i = 0; i < 3000 && car.mph < mph; i++) hold(0);
+          let [sum, n, before] = [0, 0, null];
+          for (let i = 0; i < 110; i++) {
+            hold(1);
+            const now = Math.atan2(car.forward.z, car.forward.x);
+            if (i > 50) { const d = now - before; sum += (Math.atan2(Math.sin(d), Math.cos(d)) / STEP) * car.speed; n++; }
+            before = now;
+          }
+          return sum / n;
+        };
+        near(reach(25), v.cornerLateral * grip, 0.5);
+        near(reach(60), v.maxLateral * grip, 0.35);
+        for (const mph of [30, 45]) { // from lock to lock
+          car.reset(0, 0, 1, 0);
+          while (car.mph < mph) car.step(FULL);
+          for (let i = 0; i < 360; i++) {
+            const { mph: now } = car;
+            car.step({ gas: now < mph ? 0.7 : 0, brake: 0, steer: Math.floor(i / 45) % 2 ? 1 : -1, wheel: true });
+            const up = car.body.quaternion.vmult(new CANNON.Vec3(0, 1, 0)).y;
+            const [f, u] = [car.forward, car.body.velocity];
+            assert.ok(up > 0.98, `${v.slug} leans at ${mph} mph`);
+            assert.ok(Math.abs(u.z * f.x - u.x * f.z) < car.speed * 0.25, `${v.slug} slides at ${mph} mph`);
+          }
+        }
+      });
+    }
+    useVehicle(v.slug);
+    for (let mph = 5, wide = 0; mph <= 90; mph++) { // faster is never tighter
+      const radius = CAR.wheelbase / Math.tan(lockAt(mph / MPH));
+      assert.ok(radius >= wide - 1e-9, `${v.slug} at ${mph} mph`);
+      wide = radius;
+    }
+  }
+  useVehicle('toyota-camry');
 });
 
 // ---------------------------------------------------------------- names

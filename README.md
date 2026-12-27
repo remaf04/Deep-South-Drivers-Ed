@@ -64,6 +64,8 @@ It then runs full screen and without a connection. New versions download by them
 | `src/rules.js` | Exam scoring (pure logic) |
 | `src/coach.js` | Practice Mode: coaching tips and their countdown (pure logic) |
 | `src/cabin.js` | The inside of the car: dashboard, gauges, seats, doors and steering wheel |
+| `src/cockpits.js` | What sets each car's interior apart: colors, dashboard, screen, console, gear selector, wheel and seats |
+| `src/dashboards.js` | Draws the interiors that `src/cockpits.js` describes |
 | `src/mirrors.js` | Rearview and side mirrors: cameras that look back |
 | `src/lot.js` | The parking lot course: its map, people, cars and the four drills |
 | `src/lotview.js` | Draws the parking lot |

@@ -784,3 +784,48 @@ Same physics, scoring, cockpit and controls. Items 1 to 4 are always on; 5 and 6
 - The rooms are worked out inside the two materials that downtown's streets and glass already had, so there are no more draw calls. Shop doors, and shops outside downtown Georgia, keep their flat pictures.
 - Blur and bloom work on a copy of the finished frame. While both are off nothing is copied and nothing changes. The soft halos round lamps stay in both cases.
 - Lamps mark themselves in the frame's alpha, which nothing else uses, so bloom doesn't need the scene drawn again.
+
+## Milestone 31 (A cockpit for each car)
+In the driver's seat view, each of the ten vehicles gets its own interior, modeled on photos of the real car. Physics, scoring, controls and the driver's eye position don't change.
+
+**What differs from car to car**
+- **Dashboard:** its outline, two-tone colors, trim strips, vents and glove box.
+- **Center screen:** its frame, its knobs or buttons, and whether it stands up from the dash or sits in it.
+- **Climate controls and center console:** knobs, cup holders, armrest or fold-down middle seat.
+- **Gear selector:** a console lever, a column lever or a rotary knob. Each moves when you shift between `D` and `R`.
+- **Steering wheel:** the shape and color of its spokes and center.
+- **Seats and doors:** colors, stitching and door panels.
+
+| Vehicle | Dash and vents | Screen | Gear selector | Colors |
+|---|---|---|---|---|
+| Honda Accord | Wide wood-look strip, light lower dash | Standing, a knob on each side | Console lever | Light gray seats, black upper dash |
+| Honda Civic | Honeycomb strip across the dash that hides the vents | Standing, two knobs | Console lever | Black, gray stripes on the seats |
+| Honda CR-V | Honeycomb strip, small vents at the corners | Standing, one knob | Lever on a high console | Black with red stitching |
+| Toyota RAV4 | Light padded dash with a bright line, vents below the screen | Tall and standing, buttons on both sides | Lever on a wide, silver-edged console | Two-tone gray |
+| Toyota Camry | Light panel sweeping from the dash into the console | Wide and floating, buttons on both sides | Console lever | Light gray and black |
+| Toyota Corolla | Plain, low dash with a thin bright line | Standing above a slim climate panel | Console lever | All black |
+| Chevrolet Equinox | Curved dash, tall silver-edged vents beside the screen | Set into the dash | Console lever | Black, patterned seats |
+| Ford F-150 | Square center stack, upright silver-framed vents | Set in, rows of buttons and knobs below | Column lever | Tan and black, wood-look strip |
+| Chevrolet Silverado 1500 | Boxy center stack, two glove boxes | Set in, a row of knobs below | Column lever | Black cloth, silver trim |
+| Ram 1500 | Rounded center stack with a bright frame | Set in, three knobs below | Rotary knob beside the wheel | Gray and black |
+
+**What stays the same**
+- **Working parts:** the gauges, navigation, radio, reverse camera, warning lights and all three mirrors.
+- **Screen size:** the picture stays 26 x 15 cm in every car, so directions are equally easy to read.
+- **View of the road:** nothing rises higher into the driver's view than today's dash, screen and wheel, so no car is harder to grade in.
+
+**Performance**
+- Each interior is drawn by the game's own code, with no downloads or image files.
+- Only the interior of the car you're driving is built.
+- Draw calls stay within two of today's cockpit, and the 60 FPS target stays.
+
+### Milestone 31 decisions
+- No brand names, logos or model badges, as with the car bodies. The steering wheel keeps the game's own emblem.
+- The photos are only a guide. None of them, or any part of them, goes into the game.
+- These are recognizable likenesses in the game's style, not exact copies. Small buttons are shapes without lettering.
+- Every car keeps the same two dials and digital speed display, even where the real car has a digital screen, so gauges are read the same way in all of them.
+- The Accord photos don't clearly show its gear selector, so it gets a lever.
+- The Ram's gear knob sits on the lower corner of its center stack, a little further right than in the real truck, so that the steering wheel doesn't hide it.
+- In the pickups the whole center stack turns toward the driver together with its screen.
+- Each layout is a short entry in its own file. A vehicle without one gets today's interior for its class.
+- Tests check that all ten have a layout, that nothing blocks the road, mirrors or gauges, and that the gear selector follows `D` and `R`.

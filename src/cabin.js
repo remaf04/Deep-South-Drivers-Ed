@@ -10,6 +10,8 @@ import { OFF } from './songs.js';
 import { drawScreen } from './tuner.js';
 import { bar, beveled, hoodOf, paint, tailOf } from './bodies.js';
 import { grainMap, paintwork } from './surfaces.js';
+import { COCKPITS } from './cockpits.js';
+import { around, climate, console as middle, dashboard, selector, spokes, upholstery } from './dashboards.js';
 import { smooth } from './vehicles.js';
 
 export const SEAT = -0.38;
@@ -24,7 +26,7 @@ export const EYE = { get x() { return -0.22 + CAR.ahead; }, get y() { return EYE
 export const GLASS = { foot: [0.955, 0.765], top: [0.3, 1.36] };
 
 const SHELL = '#c3c8c9', /* in the full sun; the school's white */ SOFT = '#3a3e43', DARK = '#17191b', METAL = '#a9b0b5';
-/** Seats, dashboard and headliner of each class. */
+/** Seats, dashboard and headliner of each class, for a vehicle that src/cockpits.js doesn't have. */
 const TRIM = {
   sedan: { cloth: '#5b6068', edge: '#454a51', dash: '#2b2e32', lining: '#b3afa6', pillar: '#a39d92' },
   suv: { cloth: '#8a8478', edge: '#5f5a51', dash: '#33363a', lining: '#c2beb4', pillar: '#b3ada0' },
@@ -96,7 +98,7 @@ inside.onBeforeCompile = (shader) => {
 
 /** deep: darker towards the floor, for parts drawn where they stand in the room. */
 function merged(parts, { material = inside, deep = false } = {}) {
-  const geometry = mergeGeometries(parts.map(([g, color]) => paint(g, color)));
+  const geometry = mergeGeometries(parts.map(([g, color, finish]) => paint(g, color, finish)));
   if (material === inside) {
     const { normal, color, position } = geometry.attributes;
     for (let i = 0; i < color.count; i++) {
@@ -150,6 +152,13 @@ function facing(x, y, z, lean, yaw = 0) {
   return group;
 }
 
+/** Where the plain dashboard is dark. */
+const PLAIN = [
+  [[[0.5205, 0.718, -0.8], [0.5205, 0.718, 0.8], [0.546, 0.62, -0.8], [0.546, 0.62, 0.8]], 0.7], // below the lip of the dash
+  [[[0.549, 0.6175, -0.8], [0.549, 0.6175, 0.8], [0.676, 0.4975, -0.8], [0.676, 0.4975, 0.8]], 0.45],
+  [[[0.955, 0.7965, -0.8], [0.955, 0.7965, 0.8], [0.86, 0.8105, -0.8], [0.86, 0.8105, 0.8]], 0.6], // where it meets the glass
+];
+
 export class Cabin {
   constructor() {
     this.root = new THREE.Group();
@@ -157,8 +166,10 @@ export class Cabin {
     this.room.position.set(CAR.ahead, CAR.seatHeight, 0);
     this.root.add(this.room);
     this.wide = wide();
-    this.trim = TRIM[CAR.class];
-    const parts = [...this.bodywork(), ...this.doors(), ...this.dashboard(), ...this.seats()];
+    this.layout = COCKPITS[CAR.slug] ?? null;
+    this.trim = this.layout ? { ...this.layout.trim, dash: this.layout.trim.upper } : TRIM[CAR.class];
+    const front = this.layout ? this.front() : { parts: this.dashboard(), bands: PLAIN };
+    const parts = [...this.bodywork(), ...this.doors(), ...front.parts, ...this.seats()];
     for (const [g] of parts) g.scale(1, 1, this.wide);
     const coat = () => ({ material: paintwork('#ffffff', { vertexColors: true }) });
     const shell = ([, color]) => color === SHELL;
@@ -170,12 +181,7 @@ export class Cabin {
     const shadow = new THREE.Mesh(block(CAR.length * 0.67, 1.05, CAR.width - 0.1, CAR.ahead - 0.3, 0.8 + CAR.seatHeight, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     shadow.castShadow = true;
     this.root.add(shadow);
-    const wall = 0.8 * this.wide;
-    this.room.add(crevices([
-      [[[0.5205, 0.718, -wall], [0.5205, 0.718, wall], [0.546, 0.62, -wall], [0.546, 0.62, wall]], 0.7], // below the lip of the dash
-      [[[0.549, 0.6175, -wall], [0.549, 0.6175, wall], [0.676, 0.4975, -wall], [0.676, 0.4975, wall]], 0.45],
-      [[[0.955, 0.7965, -wall], [0.955, 0.7965, wall], [0.86, 0.8105, -wall], [0.86, 0.8105, wall]], 0.6], // where it meets the glass
-    ]));
+    this.room.add(crevices(front.bands.map(([points, dark]) => [points.map(([x, y, z]) => [x, y, z * this.wide]), dark])));
     this.buildGauges();
     this.buildScreen();
     this.buildWheel();
@@ -236,14 +242,15 @@ export class Cabin {
       const at = (x, y, z) => [x, y, side * z];
       return [
         [slab([[-0.98, 0.28], [0.95, 0.28], [0.95, 0.74], [0.3, 0.83], [-0.98, 0.84]], 0.06, side * 0.87), SHELL],
-        [slab([[-0.98, 0.28], [0.95, 0.28], [0.95, 0.795], [0.3, 0.9], [-0.98, 0.91]], 0.06, side * 0.82), SOFT],
+        [slab([[-0.98, 0.28], [0.95, 0.28], [0.95, 0.795], [0.3, 0.9], [-0.98, 0.91]], 0.06, side * 0.82), this.trim.door ?? SOFT],
         [block(0.62, 0.05, 0.09, -0.12, 0.66, side * 0.76), this.trim.dash], // armrest
-        [slab([[-1.8, 0.28], [-0.96, 0.28], [-0.96, 0.91], [-1.8, 0.945]], 0.06, side * 0.81), SOFT], // beside the rear seat
+        [slab([[-1.8, 0.28], [-0.96, 0.28], [-0.96, 0.91], [-1.8, 0.945]], 0.06, side * 0.81), this.trim.door ?? SOFT], // beside the rear seat
         [block(0.42, 0.05, 0.09, -0.75, 0.66, side * 0.76), this.trim.dash],
         [block(0.12, 0.025, 0.02, 0.24, 0.77, side * 0.785), METAL], // handle
         [block(0.5, 0.16, 0.02, 0.1, 0.45, side * 0.785), this.trim.dash], // door pocket
         [slab([[-0.96, 0.865], [0.32, 0.857], [0.93, 0.763], [0.93, 0.758], [0.32, 0.852], [-0.96, 0.86]], 0.004, side * 0.788), METAL], // a bright line along it
-        [slab([[-0.9, 0.58], [0.55, 0.58], [0.72, 0.68], [0.6, 0.735], [-0.9, 0.745]], 0.012, side * 0.786), this.trim.cloth], // its padded middle
+        [slab([[-0.9, 0.58], [0.55, 0.58], [0.72, 0.68], [0.6, 0.735], [-0.9, 0.745]], 0.012, side * 0.786), this.trim.panel ?? this.trim.cloth], // its padded middle
+        ...(this.layout?.seat?.stitch ? [[slab([[-0.9, 0.73], [0.59, 0.72], [0.59, 0.7235], [-0.9, 0.7335]], 0.0136, side * 0.786), this.layout.seat.stitch]] : []), // and its seam
         [new THREE.CylinderGeometry(0.072, 0.072, 0.012, 24).rotateX(Math.PI / 2).translate(0.62, 0.47, side * 0.788), '#0c0d0e'], // loudspeaker
         [new THREE.TorusGeometry(0.073, 0.004, 6, 24).translate(0.62, 0.47, side * 0.781), METAL],
         [post(at(0.95, 0.77, 0.838), at(0.3, 1.395, 0.722), 0.036, 0.034), this.trim.pillar], // windshield pillar
@@ -258,6 +265,13 @@ export class Cabin {
     });
   }
 
+  /** Dashboard, climate panel and console as src/cockpits.js has them for this car. */
+  front() {
+    const { parts, bands } = dashboard(this.layout);
+    return { bands, parts: [...parts, ...climate(this.layout), ...middle(this.layout)] };
+  }
+
+  /** The plain one. */
   dashboard() {
     return [
       [slab([[0.955, 0.28], [0.955, 0.795], [0.66, 0.835], [0.57, 0.825], [0.53, 0.78], [0.525, 0.72], [0.55, 0.62], [0.68, 0.5], [0.8, 0.42], [0.8, 0.28]], 1.6), this.trim.dash],
@@ -289,6 +303,7 @@ export class Cabin {
   }
 
   seats() {
+    const bolster = this.layout?.seat?.bolster;
     const seat = (z) => [
       [pad(0.5, 0.52, 0.13, -0.2, 0.5, z, Math.PI / 2 - 0.08), this.trim.cloth],
       [pad(0.5, 0.62, 0.12, -0.55, 0.79, z, 0.3), this.trim.cloth],
@@ -297,7 +312,8 @@ export class Cabin {
         [pad(0.1, 0.52, 0.1, -0.5, 0.79, z + side * 0.21, 0.3), this.trim.edge],
         [bar([-0.645, 1.05, z + side * 0.06], [-0.67, 1.13, z + side * 0.06], 0.012, 0.012), METAL],
       ]),
-      [pad(0.27, 0.17, 0.1, -0.67, 1.18, z, 0.18), this.trim.edge], // headrest
+      [pad(0.27, 0.17, 0.1, -0.67, 1.18, z, 0.18), bolster ? this.trim.cloth : this.trim.edge], // headrest
+      ...(this.layout ? upholstery(this.layout, z, [[-0.2, 0.5, Math.PI / 2 - 0.08, 0.13], [-0.55, 0.79, 0.3, 0.12]]) : []),
     ];
     return [
       ...seat(-SEAT),
@@ -443,8 +459,8 @@ export class Cabin {
     const stand = facing(0.487, 0.842, 0.02, 0.18, -SCREEN_TURN);
     const plate = (grow, depth, z) => new THREE.ExtrudeGeometry(rounded(w + grow, h + grow, 0.012 + grow / 3), { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, z - depth);
     // A thin dark frame, in a housing that runs back into the dashboard
-    stand.add(merged([[plate(0.014, 0.016, -0.001), '#08090a'], [plate(0.018, 0.012, -0.004), METAL], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
-    stand.add(crevices([...framed(w + 0.014, h + 0.014, -0.0008, 0.006, 0.8), ...framed(w + 0.026, h + 0.026, -0.0115, -0.012, 0.75)]));
+    stand.add(merged(this.layout ? around(this.layout) : [[plate(0.014, 0.016, -0.001), '#08090a'], [plate(0.018, 0.012, -0.004), METAL], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
+    stand.add(crevices([...framed(w + 0.014, h + 0.014, -0.0008, this.layout ? 0.001 : 0.006, 0.8), ...(this.layout ? [] : framed(w + 0.026, h + 0.026, -0.0115, -0.012, 0.75))]));
     this.screen = panel(w, h, 520, () => {}, 0.008);
     this.shown = null;
     this.rear = new THREE.Group(); // the reverse camera's picture, over whichever page is on
@@ -469,35 +485,49 @@ export class Cabin {
       ...[0.35, Math.PI - 0.95].map((a) => [new THREE.TorusGeometry(0.186, 0.0172, 14, 10, 0.6).rotateZ(a), '#26292c']), // grips
       ...Array.from({ length: 72 }, (_, i) => [ // the seam of its leather, stitch by stitch
         new THREE.BoxGeometry(0.0016, 0.0068, 0.0016).rotateZ(i % 2 ? 0.5 : -0.5).translate(0.1722, 0, 0.0073).rotateZ((i / 72) * Math.PI * 2), '#a8a49b']),
-      ...[-1, 1].flatMap((side) => [
-        [block(0.118, 0.034, 0.014, side * 0.117, 0.004, -0.006), '#2a2d31'],
-        [new THREE.ExtrudeGeometry(new THREE.Shape([[0.062, -0.02], [0.17, -0.011], [0.17, -0.017], [0.062, -0.029]].map(([x, y]) => new THREE.Vector2(side * x, y))), { depth: 0.017, bevelEnabled: false }).translate(0, 0, -0.012), METAL], // bright blades under the spokes
-        ...[0.092, 0.122].map((x) => [block(0.022, 0.016, 0.004, side * x, 0.006, 0.003), '#0d0e10']),
-        ...[0.092, 0.122].map((x) => [block(0.009, 0.0024, 0.001, side * x, 0.006, 0.0056), '#c9ced1']),
+      ...(this.layout ? spokes(this.layout) : [
+        ...[-1, 1].flatMap((side) => [
+          [block(0.118, 0.034, 0.014, side * 0.117, 0.004, -0.006), '#2a2d31'],
+          [new THREE.ExtrudeGeometry(new THREE.Shape([[0.062, -0.02], [0.17, -0.011], [0.17, -0.017], [0.062, -0.029]].map(([x, y]) => new THREE.Vector2(side * x, y))), { depth: 0.017, bevelEnabled: false }).translate(0, 0, -0.012), METAL], // bright blades under the spokes
+          ...[0.092, 0.122].map((x) => [block(0.022, 0.016, 0.004, side * x, 0.006, 0.003), '#0d0e10']),
+          ...[0.092, 0.122].map((x) => [block(0.009, 0.0024, 0.001, side * x, 0.006, 0.0056), '#c9ced1']),
+        ]),
+        ...[-1, 1].map((side) => [new THREE.BoxGeometry(0.014, 0.12, 0.014).rotateZ(side * 0.2).translate(side * 0.026, -0.116, -0.006), METAL]),
+        [block(0.04, 0.12, 0.01, 0, -0.115, -0.008), '#2a2d31'],
+        [pad(0.15, 0.115, 0.036, 0, 0, 0).rotateY(-Math.PI / 2), '#26292c'],
+        [new THREE.TorusGeometry(0.0195, 0.0024, 8, 28).translate(0, 0.004, 0.0185), METAL],
+        [new THREE.TorusGeometry(0.0095, 0.0018, 8, 20).translate(0, 0.004, 0.0185), METAL],
       ]),
-      ...[-1, 1].map((side) => [new THREE.BoxGeometry(0.014, 0.12, 0.014).rotateZ(side * 0.2).translate(side * 0.026, -0.116, -0.006), METAL]),
-      [block(0.04, 0.12, 0.01, 0, -0.115, -0.008), '#2a2d31'],
-      [pad(0.15, 0.115, 0.036, 0, 0, 0).rotateY(-Math.PI / 2), '#26292c'],
-      [new THREE.TorusGeometry(0.0195, 0.0024, 8, 28).translate(0, 0.004, 0.0185), METAL],
-      [new THREE.TorusGeometry(0.0095, 0.0018, 8, 20).translate(0, 0.004, 0.0185), METAL],
     ]);
     const column = merged([
       [new THREE.CylinderGeometry(0.034, 0.05, 0.26, 14).rotateX(Math.PI / 2).translate(0, 0, -0.15), this.trim.dash],
       [new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8).rotateZ(Math.PI / 2 - 0.2).translate(-0.1, 0.02, -0.055), DARK], // blinker stalk
-      [new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8).rotateZ(Math.PI / 2 + 0.2).translate(0.1, 0.02, -0.055), DARK], // wiper stalk
+      // Wiper stalk. Where the gears are on the column, one stalk does it all.
+      ...(this.layout?.gear === 'column' ? [] : [[new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8).rotateZ(Math.PI / 2 + 0.2).translate(0.1, 0.02, -0.055), DARK]]),
     ]);
     mount.add(this.wheel, column);
     this.room.add(mount);
   }
 
+  /** The gear selector. In D and in R it is turned by a different angle, around z in all kinds. */
   buildShifter() {
-    this.shifter = merged([
+    const { at, parts, column, dial } = this.layout ? selector(this.layout) : { at: [0.12, 0.55, 0], parts: [
       [new THREE.CylinderGeometry(0.007, 0.009, 0.12, 10).translate(0, 0.06, 0), METAL],
       [new THREE.CylinderGeometry(0.012, 0.034, 0.04, 12).translate(0, 0.015, 0), DARK],
       [new THREE.SphereGeometry(0.024, 14, 10).scale(1.15, 1, 1).translate(0, 0.13, 0), DARK],
-    ]);
-    this.shifter.position.set(0.12, 0.55, 0);
-    this.room.add(this.shifter);
+    ] };
+    this.shifter = merged(parts);
+    this.gears = column ? { D: -0.16, R: 0.12 } : dial ? { D: -0.75, R: 0.25 } : { D: 0.2, R: -0.3 };
+    if (column) {
+      this.shifter.position.set(...at);
+      this.wheel.parent.add(this.shifter);
+    } else if (dial) {
+      this.shifter.position.set(...at);
+      this.screen.mesh.parent.add(this.shifter);
+    } else {
+      this.shifter.position.set(at[0], at[1], at[2] * this.wide);
+      this.room.add(this.shifter);
+    }
   }
 
   /** cloud: 0..1, how dark the storm makes it. */
@@ -518,7 +548,7 @@ export class Cabin {
     this.lamps.high.visible = high;
     this.lamps.park.visible = parkBrake;
     this.lamps.defrost.visible = defrost;
-    this.shifter.rotation.z += ((car.reversing ? -0.3 : 0.2) - this.shifter.rotation.z) * ease;
+    this.shifter.rotation.z += ((car.reversing ? this.gears.R : this.gears.D) - this.shifter.rotation.z) * ease;
     this.showScreen(instruction, page, station);
   }
 }

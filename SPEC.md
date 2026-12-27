@@ -703,4 +703,5 @@ Same driving, physics, scoring, phone controls and Milestones 1–30; seven step
 - Dust rises only from dry shoulders of the four-state roads, in red where the clay is. It changes nothing about grip or scoring.
 - The view widens by 2° in `Cockpit`, where the lane is judged, and not at all in `Orbit`. The mirror that hangs over the view on an upright phone stays the same size.
 - The shade under trees is drawn within 80 m of the car.
+- Lane lines are semi-gloss by day only: at night the moon's reflection would make yellow lines look white.
 - Guardrails, trees, signs and lamps stand exactly where they did.

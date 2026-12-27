@@ -253,7 +253,7 @@ export function roadway(options = {}) {
         float flaked = max(smoothstep(0.62, 0.8, close.b + (wear.g - 0.5) * 0.5), wear.r * 0.8);
         diffuseColor.rgb = mix(stones, painted * (0.84 + 0.18 * close.b), isPaint * (1.0 - 0.75 * flaked));
         float roughnessFactor = roughness - 0.2 * wear.r - 0.12 * close.b * wear.g;
-        roughnessFactor = mix(roughnessFactor, 0.48, isPaint * (1.0 - flaked));
+        roughnessFactor = mix(roughnessFactor, 0.48, isPaint * (1.0 - flaked) * (1.0 - night)); // not by night: the moon would show in yellow lines and turn them white
         float height = 0.005 * close.b * (1.0 - 0.7 * isPaint) - 0.007 * wear.r + 0.012 * wear.g;
         if (wet > 0.0) {
           float hollow = 0.45 * wear.g + 0.35 * texture2D(wearMap, vRoad.zx / 13.0).g + 0.2 * texture2D(wearMap, vRoad.xz / 151.0).g;

@@ -37,6 +37,7 @@ import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
 import { measure, picture } from './screen.js';
+import { restShadows, setUpShadows } from './shadows.js';
 import { setUpSwipes } from './swipe.js';
 import { glassPane, RearCamera, SCREEN } from './rearview.js';
 import { Sound } from './audio.js';
@@ -48,7 +49,7 @@ import { loader, models } from 'virtual:models';
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
 const phone = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); // phones: fewer pixels, steadier frame rate
-renderer.shadowMap.enabled = true;
+setUpShadows(renderer, phone);
 setUpSky(renderer);
 
 /** The places to drive: the four-state route, downtown, the parking lot and the DMV's streets, each with its own scene. */
@@ -176,8 +177,7 @@ function toggleBeams() {
 function turnTo(time) {
   setTime(time);
   readySky();
-  renderer.shadowMap.autoUpdate = !TIMES[time].night; // moonlight throws no shadows worth drawing
-  renderer.shadowMap.needsUpdate = true;
+  restShadows(renderer, TIMES[time].night);
 }
 
 /** Settings take effect at once, even in the middle of a drive. */

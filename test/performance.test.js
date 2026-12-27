@@ -12,6 +12,7 @@ import { Blocks } from '../src/storefronts.js';
 import { PART, SPARE_FROM } from '../src/surfaces.js';
 import { FAR_TREES } from '../src/trees.js';
 import { shortfall } from '../src/screen.js';
+import { castShadows, REACH, restShadows, setUpShadows } from '../src/shadows.js';
 import { Fleet, LOOKS, roll, TrafficView, wholeOf } from '../src/vehicles.js';
 
 // The dark under a car is a picture; nobody looks at it here
@@ -152,6 +153,36 @@ test('the picture reaches over the strip that an iPhone leaves out, and only the
   assert.equal(shortfall(false, { width: 402, height: 812 }, real), 0); // in a browser that is its bar
   assert.equal(shortfall(true, { width: 874, height: 402 }, real), 0);
   assert.equal(shortfall(true, { width: 402, height: 520 }, real), 0); // a keyboard
+});
+
+test('shadows are drawn finer on a computer than on a phone, close round the car, and not by night', () => {
+  const webgl = { shadowMap: {} };
+  for (const [phone, size] of [[true, 1024], [false, 2048]]) {
+    setUpShadows(webgl, phone);
+    const sun = new THREE.DirectionalLight();
+    const follow = castShadows(sun);
+    const { camera, mapSize } = sun.shadow;
+    assert.deepEqual([mapSize.x, mapSize.y, camera.left, camera.right, camera.bottom, camera.top], [size, size, -REACH, REACH, -REACH, REACH]);
+    const pixel = (2 * REACH) / size;
+    // Seen from the sun, a spot on the road keeps its place within a pixel of the map while the car moves on
+    const spot = new THREE.Vector3(1700, 3, -420);
+    const way = new THREE.Vector3(-88, 25, 38);
+    const phases = [0, 0.13, 7.77, 31.4].map((moved) => {
+      follow(way, new THREE.Vector3(1690 + moved, 3.2, -423 - moved * 0.3));
+      assert.ok(sun.target.position.distanceTo(new THREE.Vector3(1690 + moved, 3.2, -423 - moved * 0.3)) <= pixel);
+      camera.position.copy(sun.position);
+      camera.lookAt(sun.target.position);
+      camera.updateMatrixWorld();
+      const p = spot.clone().applyMatrix4(camera.matrixWorldInverse).divideScalar(pixel);
+      return [p.x, p.y].map((v) => v - Math.floor(v));
+    });
+    for (const [x, y] of phases) for (const [a, b] of [[x, phases[0][0]], [y, phases[0][1]]]) assert.ok(Math.min(Math.abs(a - b), 1 - Math.abs(a - b)) < 0.01, `${a} ${b}`);
+  }
+  assert.equal(webgl.shadowMap.type, THREE.PCFShadowMap);
+  restShadows(webgl, true);
+  assert.ok(!webgl.shadowMap.autoUpdate && !webgl.shadowMap.needsUpdate);
+  restShadows(webgl, false);
+  assert.ok(webgl.shadowMap.autoUpdate && webgl.shadowMap.needsUpdate);
 });
 
 test('a fleet takes more room when it must, and loses nobody', () => {

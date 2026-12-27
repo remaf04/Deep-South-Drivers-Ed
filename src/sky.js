@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TIMES } from './daylight.js';
 import { buildStars, MOON, setNight, sunlight } from './nightview.js';
+import { castShadows } from './shadows.js';
 import { wet } from './surfaces.js';
 
 export const VIEW_DISTANCE = 950;
@@ -222,12 +223,10 @@ export function buildSky(scene, { lit = false } = {}) {
   const skylight = new THREE.HemisphereLight('#d8ecff', '#7d8a55', FAIR.noon.sky);
   scene.add(skylight);
   const sun = new THREE.DirectionalLight('#fff1d6', FAIR.noon.sun);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 240 });
-  sun.shadow.normalBias = 0.05;
+  const shine = castShadows(sun);
   scene.add(sun, sun.target);
   const moonlit = lit ? ['#d9cfc4', '#6f6a66', '#a9bfff'] : ['#8fa9e0', '#39456a', '#a9bfff'];
+  const moonWay = MOON.clone().multiplyScalar(110);
   let shown = null;
   const follow = () => { // another time of day
     shown = clock;
@@ -257,9 +256,7 @@ export function buildSky(scene, { lit = false } = {}) {
     wet.value = soaked;
     sunlight.through.value = dark ? 0 : (clock.low ? 1 : 0.35) * (1 - cloud);
     sunlight.sheen.value = dark ? 0 : 1 - cloud;
-    if (dark) sun.position.copy(MOON).multiplyScalar(110).add(position);
-    else sun.position.copy(clock.way).add(position);
-    sun.target.position.copy(position);
+    shine(dark ? moonWay : clock.way, position);
     stars.update(position, cloud);
     if (!renderer) return;
     renderer.toneMappingExposure = mix('exposure');

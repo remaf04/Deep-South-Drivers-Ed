@@ -229,6 +229,36 @@ const RELIEF = `
 
 /** Shared by every road surface: 0 dry .. 1 soaked. */
 export const wet = { value: 0 };
+/** What shows in the puddles, from puddles.js. roads: every surface that lies on the water's level, and so never shows itself. */
+export const puddle = {
+  mirrorMap: { value: null }, mirrorWay: { value: new THREE.Matrix4() }, mirrorOn: { value: 0 },
+  mirrorSpot: { value: new THREE.Vector3() }, mirrorUp: { value: new THREE.Vector3(0, 1, 0) }, // the level of the water
+  rainfall: { value: 0 }, clock: { value: 0 },
+  roads: new Set(),
+};
+const { roads, ...puddleUniforms } = puddle;
+// Rings where drops fall, in cells of 40 cm that each keep their own time
+const RINGS = `
+  vec2 rings(vec2 at) {
+    vec2 cell = at * 2.5;
+    vec2 id = mod(floor(cell), 211.0);
+    float own = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+    float age = fract(clock * 1.4 + own);
+    vec2 d = fract(cell) - 0.35 - 0.3 * vec2(own, fract(own * 57.0));
+    float far = length(d);
+    return d / max(far, 0.01) * sin((far - 0.42 * age) * 45.0) * smoothstep(0.1, 0.0, abs(far - 0.42 * age)) * (1.0 - age);
+  }`;
+
+const SEEN = `
+  if (mirrorOn > 0.0 && pool > 0.01 && vMirror.w > 0.0) { // what stands round here, instead of the sky alone
+    float away = length(vViewPosition);
+    float level = 1.0 - smoothstep(0.008, 0.03, abs(dot(vRoad - mirrorSpot, mirrorUp)) / away); // not where the road bends away from the water
+    vec2 shake = (close.rg - 0.45) * 0.016;
+    if (rainfall > 0.0 && away < 26.0) shake += rings(vRoad.xz) * 0.03 * min(1.0, rainfall * 1.5) * (1.0 - away / 26.0);
+    vec3 seen = texture2D(mirrorMap, clamp(vMirror.xy / vMirror.w + shake * min(1.0, 7.0 / away), 0.002, 0.998)).rgb;
+    float facing = clamp(dot((viewMatrix * vec4(mirrorUp, 0.0)).xyz, vViewPosition / away), 0.0, 1.0);
+    reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen * (0.07 + 0.98 * pow(1.0 - facing, 4.0)), 0.8 * pool * level);
+  }`;
 
 /**
  * Asphalt: matte and sun-bleached, with stones, patches and tar in its cracks, and semi-gloss paint that has begun to flake. In the rain it
@@ -236,13 +266,15 @@ export const wet = { value: 0 };
  */
 export function roadway(options = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95, ...options });
+  roads.add(material);
+  material.addEventListener('dispose', () => roads.delete(material));
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { wet, wearMap: { value: wearMap() } }, night);
+    Object.assign(shader.uniforms, { wet, wearMap: { value: wearMap() } }, night, puddleUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;\nvarying vec4 vMirror;\nuniform mat4 mirrorWay;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.0)).xyz;\nvMirror = mirrorWay * vec4(vRoad, 1.0);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float wet;\nuniform sampler2D wearMap;\nvarying vec3 vRoad;${PAINT[0]}${RELIEF}`)
+      .replace('#include <common>', `#include <common>\nuniform float wet;\nuniform sampler2D wearMap, mirrorMap;\nuniform float mirrorOn, rainfall, clock;\nuniform vec3 mirrorSpot, mirrorUp;\nvarying vec3 vRoad;\nvarying vec4 vMirror;${PAINT[0]}${RELIEF}${RINGS}`)
       .replace('#include <roughnessmap_fragment>', `
         vec3 wear = texture2D(wearMap, vRoad.xz / 40.0).rgb;
         vec3 close = texture2D(wearMap, vRoad.zx / 5.3).rgb;
@@ -255,14 +287,15 @@ export function roadway(options = {}) {
         float roughnessFactor = roughness - 0.2 * wear.r - 0.12 * close.b * wear.g;
         roughnessFactor = mix(roughnessFactor, 0.48, isPaint * (1.0 - flaked) * (1.0 - night)); // not by night: the moon would show in yellow lines and turn them white
         float height = 0.005 * close.b * (1.0 - 0.7 * isPaint) - 0.007 * wear.r + 0.012 * wear.g;
+        float pool = 0.0;
         if (wet > 0.0) {
           float hollow = 0.45 * wear.g + 0.35 * texture2D(wearMap, vRoad.zx / 13.0).g + 0.2 * texture2D(wearMap, vRoad.xz / 151.0).g;
-          float pool = smoothstep(0.55, 0.73, hollow) * smoothstep(0.35, 1.0, wet) * (1.0 - 0.85 * isPaint); // the lines stay in sight
+          pool = smoothstep(0.55, 0.73, hollow) * smoothstep(0.35, 1.0, wet) * (1.0 - 0.85 * isPaint); // the lines stay in sight
           diffuseColor.rgb *= 1.0 - wet * (0.46 + 0.2 * pool);
           roughnessFactor = mix(roughnessFactor, mix(0.5 + 0.16 * close.b + 0.3 * isPaint, 0.1, pool), wet);
         }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = relief(normal, vViewPosition, height * (1.0 - 0.7 * wet));')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - 0.85 * wet; // the sky shines in puddles, not the sun behind the clouds')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - 0.85 * wet; // the sky shines in puddles, not the sun behind the clouds\n' + SEEN)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${PAINT[1]}`);
   };
   return material;
@@ -276,6 +309,7 @@ export function roadway(options = {}) {
  */
 export function ground() {
   const material = lambert('#ffffff', { vertexColors: true });
+  material.userData.ground = true;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { wet, grassMap: { value: grassMap() }, soilMap: { value: soilMap() } });
     shader.vertexShader = shader.vertexShader
@@ -485,7 +519,7 @@ export function fleetwork(standing = null) {
 }
 
 /** The dark that a car keeps under itself: soft, for a plane somewhat larger than the car. */
-export const shade = once(() => Object.assign(new THREE.MeshBasicMaterial({
+export const shade = once(() => lying(Object.assign(new THREE.MeshBasicMaterial({
   color: '#07080a', transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   map: canvasTexture(128, 64, (ctx, w, h) => {
     const image = ctx.createImageData(w, h);
@@ -498,12 +532,13 @@ export const shade = once(() => Object.assign(new THREE.MeshBasicMaterial({
     }
     ctx.putImageData(image, 0, 0);
   }),
-}), { userData: { shared: true } }));
+}), { userData: { shared: true } })));
 /** The plane for it: length and width are the car's. */
 export const shadePlane = (length, width) => new THREE.PlaneGeometry(length * 1.2, width * 1.36).rotateX(-Math.PI / 2).translate(0, 0.035, 0);
 
 // Where things meet the ground, less of the sky reaches: soft dark patches, for the price of a few triangles.
-const dusk = (map, opacity) => Object.assign(new THREE.MeshBasicMaterial({ color: '#0a0a09', map, transparent: true, opacity, depthWrite: false, ...DECAL }), { userData: { shared: true } });
+const lying = (material) => { roads.add(material); return material; };
+const dusk = (map, opacity) => lying(Object.assign(new THREE.MeshBasicMaterial({ color: '#0a0a09', map, transparent: true, opacity, depthWrite: false, ...DECAL }), { userData: { shared: true } }));
 
 /** Round the foot of a tree or a post: for a flat square with sides of 2, scaled to its reach in m. */
 export const footShade = once(() => dusk(canvasTexture(64, 64, (ctx) => {

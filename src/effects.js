@@ -65,13 +65,14 @@ function buildRain(scene) {
   lines.visible = false;
   scene.add(lines);
   const wind = new THREE.Vector3(1.6, -RAIN.fall, 0.8);
-  return (rain, dt, velocity) => {
+  const update = (rain, dt, velocity) => {
     lines.visible = rain > 0.01;
     uniforms.amount.value = rain;
     uniforms.drift.value.addScaledVector(wind, dt);
     // Seen from a moving car the drops slant towards you.
     uniforms.streak.value.copy(velocity).sub(wind).multiplyScalar(0.035);
   };
+  return Object.assign(update, { lines });
 }
 
 // ---------------------------------------------------------------- spray

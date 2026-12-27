@@ -8,8 +8,9 @@ import { inSquares, sidesOf, within } from '../src/batching.js';
 import { VEHICLES } from '../src/garage.js';
 import { frameOf, takePicture } from '../src/impostors.js';
 import { Nearest, Puffs } from '../src/pool.js';
+import { Puddles } from '../src/puddles.js';
 import { Blocks } from '../src/storefronts.js';
-import { PART, SPARE_FROM } from '../src/surfaces.js';
+import { ground, PART, puddle, roadway, SPARE_FROM } from '../src/surfaces.js';
 import { FAR_TREES } from '../src/trees.js';
 import { shortfall } from '../src/screen.js';
 import { castShadows, REACH, restShadows, setUpShadows } from '../src/shadows.js';
@@ -183,6 +184,70 @@ test('shadows are drawn finer on a computer than on a phone, close round the car
   assert.ok(!webgl.shadowMap.autoUpdate && !webgl.shadowMap.needsUpdate);
   restShadows(webgl, false);
   assert.ok(webgl.shadowMap.autoUpdate && webgl.shadowMap.needsUpdate);
+});
+
+/** A renderer that only remembers what it was asked for. */
+const camcorder = () => {
+  const shots = [];
+  return { shots, shadowMap: { autoUpdate: true, needsUpdate: false }, getDrawingBufferSize: (v) => v.set(1200, 600), setRenderTarget() {},
+    render(scene, camera) { shots.push({ camera: camera.clone(), seen: scene.children.filter((o) => o.visible && o.material?.visible !== false).map((o) => o.name), shadows: this.shadowMap.autoUpdate }); } };
+};
+const street = () => {
+  const scene = new THREE.Scene();
+  const add = (name, material, y) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(20, 1, 20), material); mesh.name = name; mesh.position.set(30, y, 0); scene.add(mesh); return mesh; };
+  add('road', roadway(), -0.5);
+  add('meadow', ground(), -0.7);
+  add('hill', ground(), 6);
+  add('tree', new THREE.MeshBasicMaterial(), 3);
+  const rain = add('rain', new THREE.MeshBasicMaterial(), 3);
+  const view = new THREE.PerspectiveCamera(60, 2, 0.1, 900);
+  view.position.set(0, 2.5, 0);
+  view.lookAt(30, 0.5, 0);
+  return { scene, view, rain };
+};
+
+test('puddles show what stands over them, where it would show in water', () => {
+  const { scene, view, rain } = street();
+  const film = camcorder();
+  const slope = 0.03;
+  const height = (x) => 0.4 + slope * x;
+  new Puddles(film, false).update(scene, view, { wet: 0.8, rain: 0, dt: 0.016, height, hide: [rain] });
+  const [{ camera, seen, shadows }] = film.shots;
+  assert.deepEqual(seen, ['hill', 'tree']); // no road, no land below the water, no rain
+  assert.ok(!shadows && film.shadowMap.autoUpdate && scene.children.every((o) => o.visible && o.material.visible));
+  assert.equal(puddle.mirrorOn.value, 1);
+  // The line from the eye to a tree top's image under the water meets the water where that tree top is looked up
+  const up = new THREE.Vector3(-slope, 1, 0).normalize();
+  const spot = new THREE.Vector3(0, height(0), 0);
+  for (const top of [new THREE.Vector3(40, 9, 6), new THREE.Vector3(25, 4, -5)]) {
+    const image = top.clone().addScaledVector(up, -2 * top.clone().sub(spot).dot(up));
+    const eye = view.position;
+    const t = spot.clone().sub(eye).dot(up) / image.clone().sub(eye).dot(up);
+    const at = new THREE.Vector4(...eye.clone().lerp(image, t).toArray(), 1).applyMatrix4(puddle.mirrorWay.value);
+    const drawn = top.clone().project(camera);
+    assert.ok(Math.abs(at.x / at.w - (drawn.x * 0.5 + 0.5)) < 1e-6 && Math.abs(at.y / at.w - (drawn.y * 0.5 + 0.5)) < 1e-6, `${at.x / at.w} ${drawn.x}`);
+    assert.ok(drawn.z > -1 && drawn.z < 1);
+  }
+  assert.ok(new THREE.Vector3(30, height(30) - 0.3, 2).project(camera).z < -1); // under water: cut off
+});
+
+test('puddles cost nothing on a dry road, half as much on a phone, and nothing on a slow one', () => {
+  for (const phone of [false, true]) {
+    const { scene, view } = street();
+    const film = camcorder();
+    const puddles = new Puddles(film, phone);
+    const frames = (n, wet) => { const before = film.shots.length; for (let i = 0; i < n; i++) { puddles.update(scene, view, { wet, rain: 0, dt: 0.016, height: () => 0, hide: [] }); if (i < n - 1) puddles.rest(); } return film.shots.length - before; };
+    assert.equal(frames(1, 0), 1); // once, so that its shaders are ready
+    assert.equal(puddle.mirrorOn.value, 0);
+    assert.equal(frames(20, 0), 0);
+    assert.equal(frames(20, 1), phone ? 10 : 20);
+    assert.equal(puddle.mirrorOn.value, 1);
+    assert.deepEqual([puddles.target.width, puddles.target.height], phone ? [480, 240] : [600, 300]);
+    assert.ok(puddles.stop() && !puddles.stop());
+    assert.equal(puddle.mirrorOn.value, 0);
+    assert.equal(frames(20, 1), 0);
+    assert.equal(puddle.mirrorOn.value, 0);
+  }
 });
 
 test('a fleet takes more room when it must, and loses nobody', () => {

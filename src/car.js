@@ -8,11 +8,11 @@ import { ADDED, glowing, glowingGlass, isNight, lightBeams, night } from './nigh
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { canvasTexture } from './pictures.js';
-import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
+import { lampwork, paintwork, shade, shadePlane, trimwork } from './surfaces.js';
 import { buildBody, lampBoxes, lampShape } from './coachwork.js';
 import { windshieldOf } from './looks.js';
 import { modelLamps, skinLamps } from './modellamps.js';
-import { bodyOf, smooth, wheel } from './vehicles.js';
+import { bodyOf, caliper, smooth, wheel } from './vehicles.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
 
 const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -111,7 +111,7 @@ function discard(group, keep) {
     if (!o.isSprite) o.geometry?.dispose(); // sprites all share one
     for (const m of [o.material ?? []].flat()) {
       if (m.userData.shared) continue;
-      if (m.map && !keep.includes(m.map)) m.map.dispose();
+      if (m.map && !keep.includes(m.map) && !m.map.userData.shared) m.map.dispose();
       m.dispose();
     }
     o.shadow?.dispose();
@@ -161,14 +161,14 @@ export class CarModel {
     body.add(new THREE.Mesh(shadePlane(CAR.length, CAR.width), shade()));
     this.cabin.add(this.roofSign(parts.door - 0.05, parts.roof + 0.12));
 
-    // Lamps. Each has an unlit and a lit material that we swap between.
-    const lamp = (off, on) => ({ off: mat(off), on: glowing(new THREE.MeshBasicMaterial({ color: on, toneMapped: false })) });
-    const red = lamp('#6b1014', '#ff2418');
-    const amber = lamp('#6a1c12', '#ffa412'); // unlit, one at the back is as dark as the tail lamp around it, and one at the front clear
-    const clear = { off: mat('#aaa294'), on: amber.on };
-    const white = lamp('#8d9296', '#ffffff');
-    const head = lamp('#dfe5e8', '#ffffff');
-    const tail = new THREE.MeshBasicMaterial({ color: '#a01812' });
+    // Lamps. Each has an unlit and a lit material that we swap between; a drawn body has a picture of each lamp, which shines through.
+    const lamp = (off, on, kind) => (!custom ? { off: shades, on: lampwork(kind, on) } : { off: mat(off), on: glowing(new THREE.MeshBasicMaterial({ color: on, toneMapped: false })) });
+    const red = lamp('#6b1014', '#ff2418', 'brake');
+    const amber = lamp('#6a1c12', '#ffa412', 'turn'); // unlit, one at the back is as dark as the tail lamp around it, and one at the front clear
+    const clear = { off: custom ? mat('#aaa294') : shades, on: amber.on };
+    const white = lamp('#8d9296', '#ffffff', 'head');
+    const head = lamp('#dfe5e8', '#ffffff', 'head');
+    const tail = custom ? new THREE.MeshBasicMaterial({ color: '#a01812' }) : lampwork('brake', '#b51a13', true);
     const glassy = custom?.lamps; // the lamps of the model itself light up
     if (glassy) {
       for (const [m, opacity] of [[red.on, 0.8], [amber.on, 0.9], [white.on, 0.75], [head.on, 0.55], [tail, 0.6]]) {
@@ -194,10 +194,10 @@ export class CarModel {
     };
     /** Lamps that always light up together, as one mesh. halos: how large each one's glow is. mine: from own(). */
     const add = (type, parent, all, halos, kind, mine = null) => {
-      const mesh = new THREE.Mesh(mergeGeometries(all.map((at) => { const g = at.geometry ?? lampShape(CAR, at, kind); return g.index ? g.toNonIndexed() : g; })), type.off);
+      const mesh = new THREE.Mesh(mergeGeometries(all.map((at) => { const g = at.geometry ?? lampShape(CAR, at, kind); const flat = g.index ? g.toNonIndexed() : g; if (custom) flat.deleteAttribute('uv').deleteAttribute('color'); return flat; })), type.off);
       parent.add(mesh);
       mesh.visible = !custom; // a loaded model has lamps of its own, which these light up
-      const shine = new THREE.SpriteMaterial({ map: this.glow, color: type.on.color, ...ADDED, depthWrite: false, opacity: 0.75 });
+      const shine = new THREE.SpriteMaterial({ map: this.glow, color: type.on.userData.glow ?? type.on.color, ...ADDED, depthWrite: false, opacity: 0.75 });
       const sprites = all.flatMap((at, i) => {
         if (at.none) return [];
         const [, , d, x, y, z] = at;
@@ -208,8 +208,8 @@ export class CarModel {
         parent.add(sprite);
         return [sprite];
       });
-      return (on, dim = false) => { // dim: a tail light
-        mesh.material = on ? type.on : dim ? tail : type.off;
+      return (on, dim = false, rest = null) => { // dim: a tail light; rest: of a turn signal in between, which shines along with the lamp it is in
+        mesh.material = on ? type.on : dim ? tail : (!custom && rest) || type.off;
         mesh.visible = !custom || on || dim;
         for (const sprite of sprites) sprite.visible = on || dim;
         shine.opacity = on ? 0.75 : 0.3;
@@ -234,6 +234,8 @@ export class CarModel {
     this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, [lamps[side][0]], () => 0.75, undefined, own(lights[side])), add(clear, this.nose, [lamps[side][1]], () => 0.7)]]));
     this.headLamps = [add(head, this.nose, lamps.head, (i) => (i < 2 ? 1.1 : 0.45), 'head', own(lights.head))];
 
+    this.shining = { head: head.on, brake: red.on, tail };
+
     this.lampHeight = lampBoxes(CAR).head[1][4];
     const [, , , , high, apart] = lamps.head.find(([, , , , , z]) => z > 0) ?? lampBoxes(CAR).head[1];
     this.beams = lightBeams({ high, apart });
@@ -249,9 +251,10 @@ export class CarModel {
           for (const { geometry, material } of list) group.add(shaded(new THREE.Mesh(geometry.clone(), material.clone())));
         }
       } else if (!custom) {
-        const mesh = new THREE.Mesh(smooth([wheel(r, 0.24, i % 2 ? 1 : -1, true, CAR.spokes)]), shades);
+        const mesh = new THREE.Mesh(smooth([wheel(CAR, r, 0.24, i % 2 ? 1 : -1)]), shades);
         mesh.castShadow = true;
         spin.add(mesh);
+        steer.add(new THREE.Mesh(caliper(r, 0.24, i % 2 ? 1 : -1), shades));
       }
       steer.add(spin);
       steer.position.set(i < 2 ? axle : -axle, 0, (i % 2 ? 1 : -1) * (CAR.track / 2));
@@ -358,7 +361,7 @@ export class CarModel {
     for (const set of this.reverseLamps) set(car.reversing);
     this.reverseGlow.visible = dark && car.reversing;
     for (const side of ['left', 'right']) {
-      for (const set of this.blinkers[side]) set(signals.glows(side));
+      this.blinkers[side].forEach((set, i) => set(signals.glows(side), false, i ? lightsOn && this.shining.head : car.braking ? this.shining.brake : dark && lightsOn && this.shining.tail));
     }
   }
 }

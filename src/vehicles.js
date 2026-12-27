@@ -1,9 +1,11 @@
 // Everyone else's vehicles, and the AI traffic on the road. Their bodies come from coachwork.js.
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bar, beveled, box, DARK, GLASS, onWheels, paint, rolling } from './bodies.js';
+import { bar, beveled, box, DARK, GLASS, level, onWheels, paint, placed, rolling } from './bodies.js';
 import { buildBody, lampBoxes, lampShape, lampSpots } from './coachwork.js';
+import { chartOf, spokesOf, swatch } from './faces.js';
 import { VEHICLES, vehicleOf } from './garage.js';
+import { drawnAs } from './looks.js';
 import { fleetwork, PART, shade, shadePlane, SPARE_FROM } from './surfaces.js';
 import { TRUCK } from './traffic.js';
 import { TRAFFIC_TRIANGLES, trafficShape, trianglesOf } from './traffickit.js';
@@ -43,54 +45,79 @@ export function buildModel(v, fine = true) {
 
 /** Panels as one shell, round where they bend a little and sharp where they bend a lot. Those marked shaded are that already. */
 export function smooth(parts) {
-  const [done, rough] = [true, false].map((is) => parts.filter((g) => Boolean(g.userData.shaded) === is));
+  const [done, rough] = [true, false].map((is) => parts.filter((g) => Boolean(g.userData.shaded) === is).map(level));
   return mergeGeometries([...done, ...(rough.length ? [toCreasedNormals(mergeGeometries(rough), 0.62)] : [])]);
 }
 
+/** A flat wheel with its picture, for vehicles that are far off. n: its corners. */
+function disc(v, r, out, s, n) {
+  const g = new THREE.CircleGeometry(r, n).toNonIndexed();
+  const { position } = g.attributes, at = chartOf(`${drawnAs(v)[0]}|wheel`);
+  const uv = Array.from({ length: position.count }, (_, i) => at(position.getX(i) / r, position.getY(i) / r));
+  return placed(paint(g.rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * out), '#ffffff', 'face'), (i) => uv[i]);
+}
 /**
- * A wheel round its hub at the middle, its face to side s: a rounded tire, and spokes in front of a dark barrel.
- * spokes: [how many, how wide as a share of r, how far a pair of them leans apart or 0 for single ones].
+ * A wheel round its hub at the middle, its face to side s: a rounded tire with its tread, and in front of a dark barrel and the
+ * disc of the brake the spokes of v, see spokesOf() in faces.js. Its caliper, which does not turn, is caliper().
  */
-export function wheel(r, wide, s, fine = true, [many, broad, lean] = [5, 0.075, 0.16]) {
-  const leans = lean ? [-lean, lean] : [0];
-  if (!fine) { // three rings on a drum
-    const g = [paint(new THREE.CylinderGeometry(r, r, wide, 12).rotateX(Math.PI / 2), DARK)];
-    for (const [radius, out, color] of [[0.7, 0.003, '#c3c9cd'], [0.6, 0.006, '#26292c']]) g.push(paint(new THREE.CircleGeometry(r * radius, 10).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * (wide / 2 + out)), color));
-    for (let k = 0; k < many; k++) g.push(paint(new THREE.PlaneGeometry(r * broad * (lean ? 2.2 : 1), r * 0.56).translate(0, r * 0.34, 0).rotateZ((k / many) * 2 * Math.PI).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * (wide / 2 + 0.009)), '#c3c9cd'));
-    return mergeGeometries(g);
-  }
+export function wheel(v, r, wide, s, fine = true) {
+  const h = wide / 2;
+  if (!fine) return mergeGeometries([level(paint(new THREE.CylinderGeometry(r, r, wide, 12, 1, true).rotateX(Math.PI / 2), DARK)), disc(v, r, h, s, 12), disc(v, r, h, -s, 6)]);
   const corners = 24;
   const at = (g) => g.rotateY(s > 0 ? 0 : Math.PI);
-  const h = wide / 2;
-  const turned = (points) => at(new THREE.LatheGeometry(points.map(([radius, z]) => new THREE.Vector2(radius, z)), corners).rotateX(Math.PI / 2));
+  const turned = (points, n = corners) => at(new THREE.LatheGeometry(points.map(([radius, z]) => new THREE.Vector2(radius, z)), n).rotateX(Math.PI / 2));
+  const metal = v.dark ? '#8d9499' : '#c3c9cd';
   const parts = [
-    paint(turned([[r * 0.5, -h], [r * 0.94, -h], [r, -h * 0.72], [r, h * 0.72], [r * 0.94, h], [r * 0.73, h + 0.004]]), DARK),
-    paint(turned([[r * 0.74, h + 0.002], [r * 0.7, h + 0.008], [r * 0.64, h - 0.004]]), '#c3c9cd'),
-    paint(turned([[r * 0.645, h - 0.004], [r * 0.6, h - 0.06], [0.001, h - 0.06]]), '#0b0c0d'),
-    paint(at(new THREE.CylinderGeometry(r * 0.1, r * 0.16, 0.05, 10).rotateX(Math.PI / 2).translate(0, 0, h - 0.02)), '#a9aeb2'),
-  ];
-  for (let k = 0; k < many; k++) {
-    for (const tilt of leans) {
-      const spoke = new THREE.BoxGeometry(r * broad, r * 0.56, 0.03);
-      parts.push(paint(at(spoke.translate(0, r * 0.38, 0).rotateX(-0.03).translate(0, 0, h - 0.018).rotateZ((k / many) * 2 * Math.PI + tilt)), '#c3c9cd'));
-    }
+    paint(turned([[r * 0.6, -h], [r, -h * 0.72]]), DARK), paint(turned([[r, h * 0.72], [r * 0.955, h * 0.99], [r * 0.73, h + 0.004]]), DARK),
+    paint(turned([[r * 0.74, h + 0.002], [r * 0.7, h + 0.008], [r * 0.655, h - 0.012]]), metal),
+    paint(turned([[r * 0.66, h - 0.012], [r * 0.63, h - 0.1], [0.001, h - 0.1]], 12), '#0b0c0d'),
+    paint(turned([[r * 0.5, h - 0.09], [r * 0.5, h - 0.078], [r * 0.2, h - 0.078]], 16), '#8d9499'), // the brake
+    paint(turned([[r * 0.24, h - 0.08], [r * 0.2, h - 0.05], [0.001, h - 0.05]], 12), '#2b2f32'),
+    paint(turned([[r * 0.17, h - 0.03], [r * 0.15, h - 0.006], [r * 0.09, h - 0.004]], 15), metal), paint(at(new THREE.CircleGeometry(r * 0.092, 12).translate(0, 0, h - 0.006)), '#2b2f32'),
+  ].map(level);
+  const tread = turned([[r, -h * 0.72], [r, h * 0.72]]).toNonIndexed();
+  const on = chartOf('tread');
+  const { position } = tread.attributes;
+  for (let i = 0, places = []; i < position.count; i += 3) { // each stretch has the whole pattern
+    const turn = [0, 1, 2].map((k) => Math.atan2(position.getY(i + k), position.getX(i + k)));
+    const first = Math.min(...turn), over = Math.max(...turn) - first > Math.PI;
+    turn.forEach((a, k) => { const far = over ? a > 0 : a > first + 0.01; places.push(on(position.getZ(i + k) / (h * 1.44) + 0.5, far === over ? 0 : 1)); });
+    if (i + 3 >= position.count) parts.push(placed(paint(tread, '#ffffff', 'matte'), (n) => places[n]));
   }
+  const [front, back] = [h - 0.004, h - 0.045];
+  const made = [];
+  const quad = (a, b, c, d) => made.push(...a, ...b, ...c, ...a, ...c, ...d);
+  for (const [p0, p1, p2, p3] of spokesOf(v.spokes)) { // each with a flat face, further in at the hub, and flanks that slope away from it
+    const beside = ([x, y], [ox, oy]) => { const wide = Math.hypot(x - ox, y - oy); return [r * (x + ((x - ox) / wide) * 0.03), r * (y + ((y - oy) / wide) * 0.03), back]; };
+    const top = ([x, y], in_ = 0) => [r * x, r * y, front - in_];
+    const [a, b, c, d] = [top(p1, 0.014), top(p0, 0.014), top(p3), top(p2)];
+    const [e, f, g, i] = [beside(p1, p0), beside(p0, p1), beside(p3, p2), beside(p2, p3)];
+    quad(a, b, c, d);
+    quad(e, a, d, i);
+    quad(b, f, g, c);
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(made, 3));
+  g.computeVertexNormals();
+  parts.push(level(paint(at(g), metal)));
   return mergeGeometries(parts);
 }
+/** What clasps the brake of such a wheel, toward the back of the car: way is -1 for one at the front, whose steering is there. */
+export const caliper = (r, wide, s) => level(paint(new THREE.CylinderGeometry(r * 0.56, r * 0.56, 0.05, 5, 1, false, Math.PI * 1.32, 0.95).rotateX(Math.PI / 2).translate(0, 0, s * (wide / 2 - 0.08)), '#4a4f54'));
 
 /** Marks every vertex of g as a part of PART. */
 function part(g, kind) {
   const own = g.attributes.color ? g.clone() : paint(g.clone(), '#ffffff');
+  const { uv } = g.attributes;
+  placed(own, uv ? (i) => [uv.getX(i), uv.getY(i)] : swatch(kind === 'paint' ? 'white' : kind === 'head' || kind === 'brake' ? kind : 'turn'));
   const { color } = own.attributes;
   for (let i = 0; i < color.count; i++) color.setW(i, PART[kind]);
   return own;
 }
 /** A model from buildModel() or buildTruck() as one shape, for fleetwork(). */
-const whole = ({ shell, fixed, hubs, ...lamps }) => mergeGeometries([rolling(part(shell, 'paint')), rolling(fixed.clone(), hubs), ...['head', 'brake', 'left', 'right'].map((k) => rolling(part(lamps[k], k)))]);
+const whole = ({ shell, fixed, hubs, ...lamps }) => mergeGeometries([rolling(part(shell, 'paint')), rolling(level(fixed.clone()), hubs), ...['head', 'brake', 'left', 'right'].map((k) => rolling(part(lamps[k], k)))]);
 
 /** A wheel for far off: a drum with a bright face. */
-const drum = (r, wide, s) => [paint(new THREE.CylinderGeometry(r, r, wide, 8, 1, true).rotateX(Math.PI / 2), DARK), paint(new THREE.CircleGeometry(r, 8).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, (s * wide) / 2), DARK),
-  paint(new THREE.CircleGeometry(r * 0.66, 6).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * (wide / 2 + 0.01)), '#8b9094', 'matte')];
+const drum = (v, r, wide, s) => [paint(new THREE.CylinderGeometry(r, r, wide, 8, 1, true).rotateX(Math.PI / 2), DARK), disc(v, r, wide / 2, s, 8)];
 
 /** How a vehicle is drawn: with every curve, with few, or without its small parts. */
 export const LOOKS = ['fine', 'plain', 'spare'];
@@ -109,20 +136,21 @@ function truckOf(look) {
 }
 function spareOf(v) {
   const { painted, windows, trim } = buildBody(v, false, true);
-  const wheels = [-v.axle, v.axle].flatMap((x) => [-1, 1].flatMap((s) => drum(v.wheelRadius, 0.24, s).map((g) => g.translate(x, v.wheelRadius, (s * v.track) / 2))));
+  const wheels = [-v.axle, v.axle].flatMap((x) => [-1, 1].flatMap((s) => drum(v, v.wheelRadius, 0.24, s).map((g) => g.translate(x, v.wheelRadius, (s * v.track) / 2))));
   const { head, brake, left, right } = lampBoxes(v);
   const lit = (list, kind) => mergeGeometries(list.map((at) => lampShape(v, at, kind, 'spare')));
   return whole({ shell: smooth(painted), fixed: smooth([...windows, ...trim, ...wheels]), head: lit(head, 'head'), brake: lit(brake, 'brake'), left: lit(left, 'turn'), right: lit(right, 'turn') });
 }
 
 function assemble(v, fine) {
-  const { painted, windows, trim } = buildBody(v, fine);
+  const { painted, windows, trim, wipers } = buildBody(v, fine);
   const { axle, track, wheelRadius: r } = v;
-  const wheels = [-axle, axle].flatMap((x) => [-1, 1].map((s) => ({ g: smooth([wheel(r, 0.24, s, fine, v.spokes).translate(x, r, (s * track) / 2)]), x, r })));
+  const wheels = [-axle, axle].flatMap((x) => [-1, 1].map((s) => ({ g: smooth([wheel(v, r, 0.24, s, fine).translate(x, r, (s * track) / 2)]), x, r })));
+  const calipers = fine ? [-axle, axle].flatMap((x) => [-1, 1].map((s) => caliper(r, 0.24, s).translate(x, r, (s * track) / 2))) : [];
   const lamps = lampBoxes(v);
   const lit = (list, kind) => mergeGeometries(list.map((at) => lampShape(v, at, kind, fine)));
   return {
-    shell: smooth(painted), ...onWheels([smooth([...windows, ...trim])], wheels),
+    shell: smooth(painted), ...onWheels([smooth([...windows, ...trim, ...wipers, ...calipers])], wheels),
     brake: mergeGeometries([lit(lamps.brake, 'brake'), lampShape(v, lamps.high, 'high', fine)]), left: lit(lamps.left, 'turn'), right: lit(lamps.right, 'turn'), head: lit(lamps.head, 'head'),
   };
 }

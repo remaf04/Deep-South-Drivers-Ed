@@ -862,3 +862,24 @@ From ten sheets of measured drawings, one for each vehicle, each from the side, 
 - The downloaded models keep their own shapes. The F-150 is an older one with a shorter rear cab, and the Silverado is a heavy-duty one, so they differ from the drawings.
 - A body has at most 14,000 triangles up close, 2,800 from 45 m and 1,400 from 80 m.
 - Tests hold every body to its outline within 4 cm along the roof and hood, and check that lamps lie on the bodies in all three levels of detail.
+
+## Realism pass on the drawn bodies
+On top of the bodies from the drawings: the same outlines and sizes, with the detail that a real car has.
+
+- **Lamps:** dark housings behind clear plastic, with projector lenses, white strips of light and a sliver of amber at the outer corner. Each vehicle has its own: stacked lamps on the Silverado, slim swept ones on the Civic and Accord, brackets on the F-150 and Ram. When lit, the lenses and strips shine and the housing stays dark.
+- **Grilles and bumpers:** chrome bars, slats, mesh or honeycomb as on each vehicle, with sunken intakes, fog lamps, and skid plates on the pickups and SUVs.
+- **Body:** lines for the hood, the trunk or tailgate, the bumper and the fuel door on the left; hollows behind the door handles; glossy black pillars, rubber round the windows and a trim line under them; slightly flared wheel arches.
+- **Glass** has a blue-green tint, and behind it are seats, headrests, a steering wheel and the light from the windows on the far side, which move as one drives by.
+- **Wheels:** ten sets of spokes over a dark barrel, with brake disc and caliper behind them and tread on the tires. The caliper does not turn.
+- **Rear and below:** exhausts, a tow hitch on the pickups, frames round blank plates, a fin on the roof, dark sills on the SUVs.
+- **Mirrors** are a little larger, with a dark foot and an amber sliver. Other drivers' cars have wipers at rest.
+
+### Decisions
+- All lamps, grilles, bumpers and distant wheels are on one picture of 2,009 x 1,531 pixels that every vehicle shares. It is drawn once, in the browser, and holds no logos, badges or letters.
+- What shows behind the glass is worked out in the shader. It adds no triangles and no draws.
+- The limits stay: 14,000 triangles up close, 2,800 from 45 m and 1,400 from 80 m, and one draw for each model and level of detail.
+- Up close the spokes are modeled. From 45 m they are a picture of the same spokes.
+- On phones, other drivers' cars keep the simpler paint without clear coat, as before.
+- A turn signal at rest now shines along with the lamp it is part of.
+- The downloaded models are unchanged.
+- Tests check that every part has its place on the sheet, that lamps show the picture of their own vehicle, that no letters are drawn, and that all ten have different wheels.

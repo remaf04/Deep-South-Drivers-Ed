@@ -1,61 +1,62 @@
 // How the vehicles look, as plain data: what the driver sees of their own from the seat, and the outlines that the bodies in
 // coachwork.js are built from. Lengths in metres; x runs forward from the middle of the wheelbase and y up from the road.
+import { setWheels } from './faces.js';
 import { OUTLINES } from './outlines.js';
 
 /**
  * shape: hood [front, back] and trunk or bed rail [front, back] heights, the four corners of the windows
  * from the back glass's foot round to the windshield's, and sill, the lower edge, all as they appear from the seat.
  * ridges on the hood: [width, across, height]; cladding: dark plastic round the wheel arches, and rails on the roof;
- * spokes of the wheels, see wheel() in vehicles.js.
+ * spokes of the wheels, see spokesOf() in faces.js; dark: their metal is.
  */
 const LOOKS = {
   'ford-f150': {
-    spokes: [6, 0.15, 0],
+    spokes: [6, 0.16, 0, 1.25],
     shape: { sill: 0.5, hood: [1.13, 1.24], deck: [1.3, 1.3], cabin: [[-1.12, 1.27], [-1.0, 1.95], [0.72, 1.95], [1.42, 1.23]] },
     ridges: [[0.16, 0.72, 0.045]],
   },
   'chevrolet-silverado-1500': {
-    spokes: [5, 0.2, 0],
+    spokes: [5, 0.24, 0, 1.3],
     shape: { sill: 0.5, hood: [1.18, 1.26], deck: [1.33, 1.33], cabin: [[-1.1, 1.29], [-1.02, 1.92], [0.7, 1.92], [1.44, 1.25]] },
     ridges: [[0.34, 0.42, 0.05]],
   },
   'ram-1500': {
-    spokes: [6, 0.12, 0],
+    spokes: [5, 0.1, 0.15],
     shape: { sill: 0.5, hood: [1.08, 1.24], deck: [1.29, 1.31], cabin: [[-1.2, 1.27], [-1.0, 1.95], [0.68, 1.95], [1.42, 1.23]] },
     ridges: [[0.95, 0, 0.07]],
   },
   'toyota-camry': {
-    spokes: [5, 0.085, 0.13],
+    spokes: [5, 0.085, 0.17],
     shape: { sill: 0.28, hood: [0.79, 0.95], deck: [0.99, 0.95], cabin: [[-1.88, 0.97], [-1.12, 1.42], [0.14, 1.42], [1.0, 0.94]] },
     ridges: [[0.1, 0.55, 0.018]],
   },
   'honda-civic': {
-    spokes: [10, 0.075, 0],
+    spokes: [10, 0.08, 0, 0.9], dark: true,
     shape: { sill: 0.26, hood: [0.77, 0.92], deck: [1.0, 0.98], cabin: [[-1.86, 0.98], [-0.92, 1.39], [0.14, 1.39], [1.04, 0.91]] },
     ridges: [],
   },
   'honda-accord': {
-    spokes: [5, 0.09, 0.2],
+    spokes: [5, 0.09, 0.22],
     shape: { sill: 0.27, hood: [0.8, 0.94], deck: [1.0, 0.96], cabin: [[-2.02, 0.98], [-1.05, 1.425], [0.08, 1.425], [0.96, 0.93]] },
     ridges: [[0.08, 0.6, 0.02]],
   },
   'toyota-corolla': {
-    spokes: [5, 0.19, 0],
+    spokes: [5, 0.19, 0, 0.8], dark: true,
     shape: { sill: 0.27, hood: [0.8, 0.94], deck: [1.0, 0.97], cabin: [[-1.7, 0.98], [-1.02, 1.41], [0.2, 1.41], [1.04, 0.93]] },
     ridges: [],
   },
   'toyota-rav4': {
-    spokes: [10, 0.085, 0],
+    spokes: [5, 0.1, 0.2],
     shape: { sill: 0.36, hood: [1.0, 1.1], deck: [1.1, 1.1], cabin: [[-2.2, 1.09], [-1.95, 1.68], [0.4, 1.68], [1.06, 1.09]] },
     ridges: [[0.5, 0, 0.025]], cladding: 0.2,
   },
   'honda-cr-v': {
-    spokes: [5, 0.07, 0.24],
+    spokes: [5, 0.075, 0.26],
     shape: { sill: 0.35, hood: [0.98, 1.07], deck: [1.08, 1.08], cabin: [[-2.26, 1.07], [-1.88, 1.67], [0.26, 1.67], [1.0, 1.06]] },
     ridges: [], cladding: 0.12,
   },
   'chevrolet-equinox': {
-    spokes: [5, 0.1, 0.12],
+    spokes: [6, 0.075, 0.15],
     shape: { sill: 0.35, hood: [0.97, 1.07], deck: [1.08, 1.05], cabin: [[-2.2, 1.07], [-1.68, 1.65], [0.28, 1.65], [1.04, 1.06]] },
     ridges: [[0.3, 0.45, 0.025]], cladding: 0.1,
   },
@@ -63,6 +64,8 @@ const LOOKS = {
 
 /** Which of them a vehicle without a look of its own takes, stretched to its size: [look, length, height, width]. */
 const LIKE = { sedan: ['toyota-camry', 4.88, 1.445, 1.84], suv: ['toyota-rav4', 4.6, 1.7, 1.855], pickup: ['ford-f150', 5.8, 1.95, 2.03] };
+
+setWheels(LOOKS);
 
 /** { shape, ridges, spokes, ... } of a vehicle. */
 export function lookOf({ id, class: kind, length, height, width }) {
@@ -80,6 +83,8 @@ export function lookOf({ id, class: kind, length, height, width }) {
 
 /** Whose outlines a vehicle without any of its own takes. */
 const DRAWN = { sedan: 'toyota-camry', suv: 'toyota-rav4', pickup: 'ford-f150' };
+/** The vehicle on the sheet of faces.js that v is drawn as: [id, its length, width and height]. */
+export const drawnAs = (v) => { const id = OUTLINES[v.id] ? v.id : DRAWN[v.class]; return [id, OUTLINES[id].size.slice(0, 3)]; };
 /** By name and size, not by the object: CAR in garage.js is one vehicle now and another later. */
 export const keyOf = (v) => [v.id, v.class, v.length, v.width, v.height, v.wheelbase, v.wheelRadius].join('|');
 const known = new Map();

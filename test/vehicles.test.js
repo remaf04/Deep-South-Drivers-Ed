@@ -23,7 +23,7 @@ test('an id and a class are enough', () => {
     assert.equal(v.filePath, 'models/new-one.glb');
     assert.equal(v.targetLength, v.length);
     assert.equal(v.isTraffic, false);
-    assert.ok(v.castShadow && v.receiveShadow && v.shape.cabin.length === 4 && v.spokes.length === 3 && v.rideHeight > 0.4);
+    assert.ok(v.castShadow && v.receiveShadow && v.shape.cabin.length === 4 && v.spokes.length >= 3 && v.rideHeight > 0.4);
   }
   assert.equal(resolve({ id: 'x', class: 'suv', maxSpeedMph: 90, targetLength: 4.9 }).maxSpeedMph, 90);
   assert.equal(resolve({ id: 'x', class: 'suv', targetLength: 4.9 }).length, CLASSES.suv.length);

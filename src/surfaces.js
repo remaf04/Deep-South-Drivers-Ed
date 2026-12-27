@@ -1,6 +1,7 @@
 // What everything is made of: textures drawn in the browser (asphalt wear, grass, soil, leaves, steel)
 // and the materials that use them.
 import * as THREE from 'three';
+import { facesMap, swatch } from './faces.js';
 import { LOOKING, ROOM, upstairsRooms } from './interiors.js';
 import { lampMark, night, PAINT, sunlight } from './nightview.js';
 import { canvasTexture } from './pictures.js';
@@ -439,8 +440,11 @@ export function streetwork(sheets, tiles) {
 
 // ---------------------------------------------------------------- vehicles
 
-/** How a vehicle's parts take the light, kept in the alpha of their vertex colors: matte rubber and plastic, chrome or glass. */
-export const FINISH = { matte: 0, chrome: 0.6, glass: 1 };
+/**
+ * How a vehicle's parts take the light, kept in the alpha of their vertex colors: matte rubber and plastic, chrome or glass;
+ * a face from the sheet in faces.js, whose bright parts are metal and whose dark ones plastic, or a clear lens with its picture.
+ */
+export const FINISH = { matte: 0, chrome: 0.6, glass: 1, face: 1.25, lens: 1.4 };
 
 /** Car paint: a base with a little metal in it, and the lacquer over that, where the sky and the horizon show. */
 const LACQUER = { clearcoat: 1, clearcoatRoughness: 0.06 };
@@ -457,15 +461,125 @@ export function paintwork(color, extra = {}) {
 /** Do cars of other drivers get the lacquer too? It is a second look at the sky for each pixel, too much for many phones. */
 const lacquered = !globalThis.matchMedia?.('(pointer: coarse)').matches;
 
+/**
+ * What all the trim of vehicles shares. The sheet of faces.js is its picture; a corner of glass has no place on it, and says in
+ * uv instead what cabin is behind it: see cabinCode() in coachwork.js.
+ */
+const TRIM_VERTEX = {
+  common: `
+    varying vec3 vPlace, vEye;
+    varying vec2 vCabin;`,
+  /** After the uvs. at: the matrix that puts the vehicle into the world. */
+  uv: (at) => `
+    vCabin = vec2(0.0);
+    vPlace = position;
+    vEye = vec3(0.0);
+    if (color.a > 0.9 && color.a < 1.1) {
+      vCabin = uv;
+      vMapUv = vec2(${swatch('white').map((n) => n.toFixed(6)).join(', ')});
+      ${at ? `mat4 stands = ${at};
+      vEye = transpose(mat3(stands)) * (cameraPosition - stands[3].xyz);` : ''}
+    }`,
+};
+const TRIM_FRAGMENT = {
+  common: `
+    varying vec3 vPlace, vEye;
+    varying vec2 vCabin;
+    /** What shows behind the glass at p, looking along d: seats, a steering wheel and the windows on the far side. */
+    vec3 cabinBehind(vec3 p, vec3 d) {
+      float pickup = step(15.0, vCabin.x);
+      float door = vCabin.x - 10.0 - 10.0 * pickup, roof = floor(vCabin.y) * 0.01, belt = fract(vCabin.y) * 4.0;
+      vec3 wall = vec3(d.x > 0.0 ? door + 1.05 : door - mix(1.75, 1.15, pickup), d.y > 0.0 ? roof - 0.05 : belt - 0.4, sign(d.z) * 0.68);
+      vec3 to = (wall - p) / (abs(d) + 1e-4) * sign(d);
+      to = mix(to, vec3(9.0), lessThan(to, vec3(0.02)));
+      float t = min(to.x, min(to.y, to.z));
+      vec3 q = p + d * t;
+      float open = smoothstep(belt + 0.03, belt + 0.06, q.y) * (1.0 - smoothstep(roof - 0.17, roof - 0.13, q.y));
+      if (t == to.z) open *= smoothstep(0.05, 0.075, abs(q.x - door));
+      else open *= 1.0 - smoothstep(0.55, 0.6, abs(q.z));
+      vec3 seen = mix(vec3(0.016, 0.018, 0.02), vec3(0.085, 0.112, 0.115), open);
+      if (d.x > 0.0) seen = mix(seen, vec3(0.035, 0.037, 0.04), step(q.y, belt + 0.03) * step(belt - 0.25, q.y) * step(to.x, t));
+      vec3 pace = 1.0 / (d + vec3(1e-5));
+      for (int i = 0; i < 8; i++) { // the backs of four seats, and the headrests on them
+        bool head = (i & 2) == 0;
+        float x = door + (i < 4 ? 0.1 : -0.78), z = (i & 1) == 0 ? -0.37 : 0.37, top = mix(belt, roof, 0.33);
+        vec3 at = head ? vec3(x - 0.05, top + 0.05, z) : vec3(x, top - 0.35, z), size = head ? vec3(0.04, 0.075, 0.115) : vec3(0.06, 0.35, 0.235);
+        vec3 one = (at - size - p) * pace, other = (at + size - p) * pace, near = min(one, other), far = max(one, other);
+        float into = max(near.x, max(near.y, near.z));
+        if (into > min(far.x, min(far.y, far.z)) || into < 0.0 || into > t) continue;
+        vec3 o = (p + d * into - at) / size;
+        if (max(0.0, o.y * (head ? 1.0 : 4.0) - (head ? 0.0 : 3.0)) + pow(abs(o.z), 5.0) > (head ? 1.45 : 1.3)) continue; // with round shoulders
+        t = into;
+        seen = vec3(0.03, 0.031, 0.033) * (0.8 + 0.3 * o.y + (head ? 0.25 : 0.0));
+      }
+      float ring = (door + 0.62 - p.x) / (abs(d.x) + 1e-4) * sign(d.x);
+      if (ring > 0.0 && ring < t) {
+        float r = length((p + d * ring).yz - vec2(belt + 0.02, -0.37));
+        seen = mix(seen, vec3(0.012), 1.0 - smoothstep(0.012, 0.018, abs(r - 0.18)));
+      }
+      return seen;
+    }`,
+  /** After the picture and the colors: finish says how it takes the light, bright how much of a face is metal. */
+  color: (deep) => `
+    float finish = vColor.a;
+    bool glass = finish > 0.8 && finish < 1.1, face = finish > 1.1 && finish < 1.3, lens = finish > 1.3 && finish < 1.5;
+    float bright = face ? smoothstep(0.1, 0.42, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))) : 0.0;
+    ${deep ? 'if (glass && vCabin.x > 5.0) diffuseColor.rgb = cabinBehind(vPlace, normalize(vPlace - vEye));' : ''}`,
+  rough: 'glass ? 0.05 : lens ? 0.1 : face ? mix(0.88, 0.15, bright) : finish > 0.3 ? 0.15 : 0.9',
+  metal: 'face ? 0.95 * bright : finish > 0.3 && finish < 0.8 ? 0.95 : 0.0',
+  shine: 'if (glass) material.specularColorBlended = vCabin.x > 5.0 ? vec3(0.1, 0.125, 0.125) : vec3(0.16); else if (lens) material.specularColorBlended = vec3(0.09);',
+};
+const sheetOf = () => (typeof document === 'undefined' ? null : facesMap());
+
 /** Everything on a vehicle that is not painted, colored by vertex. */
 export function trimwork(extra = {}) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, map: sheetOf(), ...extra });
   material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${TRIM_VERTEX.common}`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n${TRIM_VERTEX.uv('modelMatrix')}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <roughnessmap_fragment>', 'float finish = vColor.a;\nfloat roughnessFactor = finish > 0.8 ? 0.05 : finish > 0.3 ? 0.18 : 0.92;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = finish > 0.3 && finish < 0.8 ? 0.95 : 0.0;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (finish > 0.8) material.specularColorBlended = vec3(0.24);');
+      .replace('#include <common>', `#include <common>\n${TRIM_FRAGMENT.common}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${TRIM_FRAGMENT.color(true)}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${TRIM_FRAGMENT.rough};`)
+      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = ${TRIM_FRAGMENT.metal};`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${TRIM_FRAGMENT.shine}`);
   };
+  material.customProgramCacheKey = () => 'trimwork';
+  return material;
+}
+
+/**
+ * How a lit lamp shines through its picture, which is in diffuseColor: reflectors and strips the brightest, the dark housing
+ * hardly, and what has another color of its own (amber beside a headlight, a clear pane in a tail lamp) not at all.
+ * lit(kind, seen): how much a point glows. kind: 0 a headlight, 1 a brake or tail lamp, 2 a turn signal.
+ */
+const LAMPLIGHT = `
+  float lit(float kind, vec3 seen) {
+    float full = smoothstep(0.05, 0.4, dot(seen, vec3(0.2126, 0.7152, 0.0722)));
+    float most = max(seen.r, 0.02), tone = clamp((seen.r - (kind < 0.5 ? seen.b : seen.g)) / most, 0.0, 1.0);
+    return kind < 0.5 ? (0.015 + 0.985 * full) * (1.0 - smoothstep(0.3, 0.7, tone)) : kind < 1.5 ? (0.45 + 0.55 * smoothstep(0.14, 0.3, most * 0.4)) * smoothstep(0.2, 0.6, tone) : 0.3 + 0.7 * full;
+  }`;
+/** Puts it into a shader. kind and glow: as lit() has them, kind below 0 for what does not shine; keeps: does it keep its color in any light? */
+const shining = (shader, kind, glow, keeps, marks = keeps) => shader.fragmentShader
+  .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+    float shines = ${kind} > -0.5 ? lit(${kind}, diffuseColor.rgb) : 0.0; // it needs no light
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, ${glow}, shines);
+    if (${marks}) gl_FragColor.a = 1.0 - lampMark * shines;`)
+  .replace('#include <tonemapping_fragment>', `#include <tonemapping_fragment>\nif (${keeps}) gl_FragColor.rgb = mix(gl_FragColor.rgb, ${glow}, shines);`);
+const colorIn = (hex) => { const c = new THREE.Color(hex); return `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(5)).join(', ')})`; };
+/** One kind of lamp of the student's car while it shines: see lit(). dim: a tail lamp, which the light of the day drowns. */
+export function lampwork(kind, color, dim = false) {
+  const material = trimwork();
+  const { onBeforeCompile } = material;
+  const tone = kind === 'head' ? '0.0' : kind === 'turn' ? '2.0' : '1.0';
+  material.onBeforeCompile = (shader) => {
+    onBeforeCompile(shader);
+    Object.assign(shader.uniforms, { lampMark });
+    shader.fragmentShader = shining(shader, tone, colorIn(color), String(!dim)).replace('#include <common>', `#include <common>\nuniform float lampMark;\n${LAMPLIGHT}`);
+  };
+  material.customProgramCacheKey = () => `lampwork ${kind} ${color}`;
+  material.userData.glow = new THREE.Color(color);
   return material;
 }
 
@@ -480,26 +594,26 @@ export const SPARE_FROM = 80; // m beyond which a vehicle is drawn without its s
  * vehicle; those nearer to eye than SPARE_FROM or farther than far are folded away.
  */
 export function fleetwork(standing = null, fine = lacquered && !standing) {
-  const material = fine ? new THREE.MeshPhysicalMaterial({ vertexColors: true, ...LACQUER }) : new THREE.MeshStandardMaterial({ vertexColors: true });
-  const tint = (hex) => { const c = new THREE.Color(hex); return `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(5)).join(', ')})`; };
+  const map = sheetOf();
+  const material = fine ? new THREE.MeshPhysicalMaterial({ vertexColors: true, map, ...LACQUER }) : new THREE.MeshStandardMaterial({ vertexColors: true, map });
+  const tint = colorIn;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { lampMark }, standing ? { eye: standing.eye } : {});
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying float vLit;\n${standing ? 'attribute vec2 spot;\nuniform vec2 eye;' : 'attribute vec4 lamps;\nattribute vec2 hub, roll;\nvec2 rolled(vec2 p) { float s = sin(roll.x), c = cos(roll.x); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }'}`)
+      .replace('#include <common>', `#include <common>\n${TRIM_VERTEX.common}\nvarying vec3 vGlow;\nvarying vec2 vLit;\n${standing ? 'attribute vec2 spot;\nuniform vec2 eye;' : 'attribute vec4 lamps;\nattribute vec2 hub, roll;\nvec2 rolled(vec2 p) { float s = sin(roll.x), c = cos(roll.x); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }'}`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>\n${TRIM_VERTEX.uv(standing ? '' : 'modelMatrix * instanceMatrix')}${standing ? '' : '\nif (hub.y > 0.0) vPlace = vec3((position.xy - hub) / hub.y, roll.y);'}`)
       .replace('#include <color_vertex>', `
         vColor = color;
-        vLit = 0.0;
-        ${standing ? '' : `if (hub.y > 0.0 && distance(position.xy, hub) < hub.y * 0.72) { // spokes that turn fast run together
-          vColor.rgb = mix(vColor.rgb, ${tint('#6d7276')}, roll.y * 0.8);
-          if (roll.y > 0.5) vColor.a = 0.0;
-        }
-        if (color.a > 1.5 && color.a < 2.5) vColor.rgb = instanceColor;
+        vLit = vec2(-1.0, 0.0); // the kind of lamp that shines here, and whether it keeps its color in any light
+        vGlow = vec3(0.0);
+        ${standing ? '' : `if (color.a > 1.5 && color.a < 2.5) vColor.rgb = instanceColor;
         else if (color.a > 2.5) {
-          float on = color.a < 3.5 ? lamps.x : color.a < 4.5 ? lamps.y : color.a < 5.5 ? lamps.z : lamps.w;
-          vColor.a = 0.0;
-          if (color.a < 3.5) { vColor.rgb = on > 0.5 ? vec3(1.0) : ${tint('#aeb6ba')}; vLit = 1.0; }
-          else if (color.a < 4.5) { vColor.rgb = on > 0.75 ? ${tint('#ff2418')} : on > 0.25 ? ${tint('#8f1610')} : ${tint('#5e1014')}; vLit = on > 0.75 ? 2.0 : on > 0.25 ? 1.0 : 0.0; }
-          else { vColor.rgb = on > 0.5 ? ${tint('#ffa412')} : position.x > 0.0 ? ${tint('#aaa294')} : ${tint('#6a1c12')}; vLit = on > 0.5 ? 2.0 : 0.0; }
+          vColor = vec4(1.0, 1.0, 1.0, ${FINISH.lens});
+          bool turns = color.a > 4.5, ahead = color.a < 3.5 || (turns && position.x > 0.0); // a turn signal at rest shines along with the lamp it is in
+          if (turns && (color.a < 5.5 ? lamps.z : lamps.w) > 0.5) { vGlow = ${tint('#ffa412')}; vLit = vec2(2.0, 1.0); }
+          else if (ahead) { if (lamps.x > 0.5) { vGlow = vec3(1.0); vLit = vec2(0.0, 0.0); } }
+          else if (lamps.y > 0.75) { vGlow = ${tint('#ff2418')}; vLit = vec2(1.0, 1.0); }
+          else if (lamps.y > 0.25) { vGlow = ${tint('#a81812')}; vLit = vec2(1.0, 0.0); }
         }`}`);
     if (!standing) {
       shader.vertexShader = shader.vertexShader
@@ -510,12 +624,19 @@ export function fleetwork(standing = null, fine = lacquered && !standing) {
         float gap = distance(spot, eye);
         if (gap < ${SPARE_FROM.toFixed(1)} || gap > ${standing.far.toFixed(1)}) transformed = vec3(spot.x, -100.0, spot.y);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLit;\nuniform float lampMark;')
-      .replace('#include <roughnessmap_fragment>', `float finish = vColor.a;\nbool coat = finish > 1.5;\nfloat roughnessFactor = coat ? ${fine ? BASE.roughness.toFixed(2) : '0.14'} : finish > 0.8 ? 0.05 : finish > 0.3 ? 0.18 : 0.92;`)
-      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = coat ? ${fine ? BASE.metalness.toFixed(2) : '0.08'} : finish > 0.3 && finish < 0.8 ? 0.95 : 0.0;`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nif (coat) ${fine ? POLISHED : 'material.specularColorBlended += 0.085;'} else ${fine ? 'material.clearcoat = 0.0;\n' : ''}if (finish > 0.8) material.specularColorBlended = vec3(0.24);`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (vLit > 0.5) gl_FragColor.rgb = vColor.rgb; // a lamp needs no light\nif (vLit > 1.5 || (vLit > 0.5 && vColor.r > 0.99)) gl_FragColor.a = 1.0 - lampMark;')
-      .replace('#include <tonemapping_fragment>', 'vec3 bare = gl_FragColor.rgb;\n#include <tonemapping_fragment>\nif (vLit > 1.5) gl_FragColor.rgb = bare; // and a bright one keeps its color');
+      .replace('#include <common>', `#include <common>\n${TRIM_FRAGMENT.common}\n${LAMPLIGHT}\nvarying vec3 vGlow;\nvarying vec2 vLit;\n${standing ? '' : 'varying float vRolls;\n'}uniform float lampMark;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        ${TRIM_FRAGMENT.color(!standing)}
+        bool coat = finish > 1.5;
+        ${standing ? '' : `if (vRolls > 0.5 && dot(vPlace.xy, vPlace.xy) < 0.5) { // spokes that turn fast run together
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15) * (0.55 + dot(vPlace.xy, vPlace.xy)), vPlace.z * 0.8);
+          bright *= 1.0 - 0.7 * vPlace.z;
+        }`}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = coat ? ${fine ? BASE.roughness.toFixed(2) : '0.14'} : ${TRIM_FRAGMENT.rough};`)
+      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = coat ? ${fine ? BASE.metalness.toFixed(2) : '0.08'} : ${TRIM_FRAGMENT.metal};`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nif (coat) { ${fine ? POLISHED : 'material.specularColorBlended += 0.085;'} } else { ${fine ? 'material.clearcoat = 0.0; ' : ''}${TRIM_FRAGMENT.shine} }`);
+    if (!standing) shader.fragmentShader = shining(shader, 'vLit.x', 'vGlow', 'vLit.y > 0.5', 'vLit.y > 0.5 || vGlow.b > 0.9');
+    if (!standing) shader.vertexShader = shader.vertexShader.replace('varying vec2 vLit;', 'varying vec2 vLit;\nvarying float vRolls;').replace('vCabin = vec2(0.0);', 'vCabin = vec2(0.0);\nvRolls = hub.y > 0.0 ? 1.0 : 0.0;');
   };
   material.customProgramCacheKey = () => `fleet ${standing?.far ?? ''} ${fine}`;
   return material;

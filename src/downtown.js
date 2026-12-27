@@ -5,7 +5,7 @@ import {
   addMesh, approaches, ASPHALT, freeze, limitSign, plaque, plate, rebuilt, ROAD_CLOSED, signKit, signText, WHITE, words, YELLOW, yawTowards,
 } from './world.js';
 import { buildSky } from './sky.js';
-import { canvasTexture, DECAL, edgeShade, fleetwork, footShade, lambert, random, roadway, SPARE_FROM, WEAR, wheelMarks } from './surfaces.js';
+import { canvasTexture, DECAL, edgeShade, FINISH, fleetwork, footShade, lambert, random, roadway, SPARE_FROM, WEAR, wheelMarks } from './surfaces.js';
 import { grove } from './impostors.js';
 import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
@@ -65,8 +65,8 @@ export function buildParked(scene, parked) {
     for (let i = 0; i < count; i++) {
       const part = tones.getW(i);
       if (part < 1.5) continue;
-      color.copy(part < 2.5 ? spot.color : LAMPS_OFF[part - 3]);
-      tones.setXYZW(i, color.r, color.g, color.b, part < 2.5 ? part : 0);
+      color.copy(part < 2.5 ? spot.color : UNLIT);
+      tones.setXYZW(i, color.r, color.g, color.b, part < 2.5 ? part : FINISH.lens);
     }
     g.setAttribute('spot', new THREE.BufferAttribute(Float32Array.from({ length: count * 2 }, (_, i) => (i % 2 ? c.z : c.x)), 2));
     const key = `${Math.floor(c.x / PLOT)}|${Math.floor(c.z / PLOT)}`;
@@ -101,7 +101,7 @@ export function buildParked(scene, parked) {
     }
   };
 }
-const LAMPS_OFF = ['#aeb6ba', '#5e1014', '#7c4a12', '#7c4a12'].map((c) => new THREE.Color(c)); // head, brake, left, right
+const UNLIT = new THREE.Color('#ffffff'); // a lamp shows its picture
 
 // ---------------------------------------------------------------- streets
 

@@ -20,10 +20,10 @@ export class Portraits {
     if (!v || !sky) { if (v) this.left.unshift(v); return; }
     const { renderer } = this;
     this.set ??= this.build();
-    const { scene, camera, trim, lamp, ground } = this.set;
+    const { scene, camera, trim, ground } = this.set;
     const model = buildModel(v);
     const paint = paintwork(COLORS[(VEHICLES.indexOf(v) + 1) % COLORS.length]);
-    const meshes = [[model.shell, paint], [model.fixed, trim], [model.head, lamp]].map(([g, m]) => new THREE.Mesh(g, m));
+    const meshes = [[model.shell, paint], ...['fixed', 'head', 'brake', 'left', 'right'].map((k) => [model[k], trim])].map(([g, m]) => new THREE.Mesh(g, m));
     scene.add(...meshes);
     scene.environment = sky;
     ground.scale.set(v.length * 1.12, 1, v.width * 1.25);
@@ -64,6 +64,6 @@ export class Portraits {
     const camera = new THREE.PerspectiveCamera(11.4, SIZE[0] / SIZE[1], 1, 60);
     camera.position.set(10.5, 3.6, 13.2);
     camera.lookAt(0, 0.78, 0);
-    return { scene, camera, ground, trim: trimwork(), lamp: new THREE.MeshBasicMaterial({ color: '#dfe6ea' }) };
+    return { scene, camera, ground, trim: trimwork() };
   }
 }

@@ -1,5 +1,5 @@
 // Many small pictures on a few big ones, so that whatever wears them can be drawn in one go.
-import { canvasTexture } from './surfaces.js';
+import { canvasTexture } from './pictures.js';
 
 const MARGIN = 16; // px that each picture's edge goes on round it, so that nothing of its neighbors shows from far off
 const LARGEST = 4096; // px: what every phone takes

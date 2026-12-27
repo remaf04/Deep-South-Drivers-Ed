@@ -448,11 +448,15 @@ export function fleetwork(standing = null) {
   material.onBeforeCompile = (shader) => {
     if (standing) Object.assign(shader.uniforms, { eye: standing.eye });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying float vLit;\n${standing ? 'attribute vec2 spot;\nuniform vec2 eye;' : 'attribute vec4 lamps;'}`)
+      .replace('#include <common>', `#include <common>\nvarying float vLit;\n${standing ? 'attribute vec2 spot;\nuniform vec2 eye;' : 'attribute vec4 lamps;\nattribute vec2 hub, roll;\nvec2 rolled(vec2 p) { float s = sin(roll.x), c = cos(roll.x); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }'}`)
       .replace('#include <color_vertex>', `
         vColor = color;
         vLit = 0.0;
-        ${standing ? '' : `if (color.a > 1.5 && color.a < 2.5) vColor.rgb = instanceColor;
+        ${standing ? '' : `if (hub.y > 0.0 && distance(position.xy, hub) < hub.y * 0.72) { // spokes that turn fast run together
+          vColor.rgb = mix(vColor.rgb, ${tint('#6d7276')}, roll.y * 0.8);
+          if (roll.y > 0.5) vColor.a = 0.0;
+        }
+        if (color.a > 1.5 && color.a < 2.5) vColor.rgb = instanceColor;
         else if (color.a > 2.5) {
           float on = color.a < 3.5 ? lamps.x : color.a < 4.5 ? lamps.y : color.a < 5.5 ? lamps.z : lamps.w;
           vColor.a = 0.0;
@@ -460,6 +464,11 @@ export function fleetwork(standing = null) {
           else if (color.a < 4.5) { vColor.rgb = on > 0.75 ? ${tint('#ff2418')} : on > 0.25 ? ${tint('#8f1610')} : ${tint('#5e1014')}; vLit = on > 0.75 ? 2.0 : on > 0.25 ? 1.0 : 0.0; }
           else { vColor.rgb = on > 0.5 ? ${tint('#ffa412')} : ${tint('#7c4a12')}; vLit = on > 0.5 ? 2.0 : 0.0; }
         }`}`);
+    if (!standing) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (hub.y > 0.0) objectNormal.xy = rolled(objectNormal.xy);')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (hub.y > 0.0) transformed.xy = hub + rolled(transformed.xy - hub);');
+    }
     if (standing) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         float gap = distance(spot, eye);
         if (gap < ${SPARE_FROM.toFixed(1)} || gap > ${standing.far.toFixed(1)}) transformed = vec3(spot.x, -100.0, spot.y);`);

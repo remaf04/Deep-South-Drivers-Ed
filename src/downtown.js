@@ -60,6 +60,7 @@ export function buildParked(scene, parked) {
     fleet.row(c.kind, 'fine');
     fleet.row(c.kind, 'plain');
     const g = wholeOf(c.kind, 'spare').clone().applyMatrix4(spot.matrix);
+    g.deleteAttribute('hub'); // they stand
     const { color: tones, position: { count } } = g.attributes;
     for (let i = 0; i < count; i++) {
       const part = tones.getW(i);

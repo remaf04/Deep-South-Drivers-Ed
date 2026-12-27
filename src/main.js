@@ -36,6 +36,7 @@ import { TrafficView, useBody } from './vehicles.js';
 import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
+import { measure, picture } from './screen.js';
 import { setUpSwipes } from './swipe.js';
 import { glassPane, RearCamera, SCREEN } from './rearview.js';
 import { Sound } from './audio.js';
@@ -545,7 +546,7 @@ function tuneTo(station) {
 const finger = new THREE.Raycaster();
 function onDashboard({ clientX, clientY }) {
   if (!cockpit || !running || crash !== null || car.reversing) return null; // the camera's picture covers it
-  finger.setFromCamera(new THREE.Vector2((clientX / innerWidth) * 2 - 1, 1 - (clientY / innerHeight) * 2), camera);
+  finger.setFromCamera(new THREE.Vector2((clientX / innerWidth) * 2 - 1, 1 - (clientY / picture.height) * 2), camera);
   const [touched] = finger.intersectObject(model.inside.screen.mesh);
   return touched ? hit(touched.uv.x, 1 - touched.uv.y, tuner.page) : null;
 }
@@ -737,11 +738,11 @@ const bigRear = new THREE.Group();
 /** Hang it where nothing else is: beside a phone's messages held sideways, under its cards held upright. */
 function placeRear() {
   const { left, right, top } = ui.rearSlot();
-  const px = innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.6); // it hangs 0.6 m from the eye
+  const px = picture.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.6); // it hangs 0.6 m from the eye
   const width = right - left;
   bigRear.scale.setScalar(width / (0.414 * px));
   const tall = width * (SCREEN.height / SCREEN.width);
-  bigRear.position.set(((left + right - innerWidth) / 2) / px, (innerHeight / 2 - top - tall / 2) / px, -0.6);
+  bigRear.position.set(((left + right - innerWidth) / 2) / px, (picture.height / 2 - top - tall / 2) / px, -0.6);
 }
 let rearPlaced = 0; // frames until it is placed again: the cards above it change
 let upright = false;
@@ -763,12 +764,13 @@ function chooseView() {
 
 // Orbit: a drag on the open view turns it, the mouse wheel and two fingers bring it closer
 view.addEventListener('pointerdown', (e) => { if (camView === 'orbit' && running) orbit.press(e.pointerId, e.clientX, e.clientY); });
-addEventListener('pointermove', (e) => orbit.drag(e.pointerId, e.clientX, e.clientY, Math.max(innerWidth, innerHeight)));
+addEventListener('pointermove', (e) => orbit.drag(e.pointerId, e.clientX, e.clientY, Math.max(innerWidth, picture.height)));
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => orbit.release(e.pointerId));
 view.addEventListener('wheel', (e) => { if (camView === 'orbit' && running) orbit.zoom(Math.exp(Math.min(120, Math.max(-120, e.deltaY)) * 0.0012)); }, { passive: true });
 
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
+  measure();
+  renderer.setSize(innerWidth, picture.height, false);
   frameView();
 }
 
@@ -789,16 +791,16 @@ function widen() {
 
 /** Field of view, and where the hanging mirror goes, for this window and camera. */
 function frameView() {
-  camera.aspect = innerWidth / innerHeight;
+  camera.aspect = innerWidth / picture.height;
   // A phone held upright needs a taller view to keep both lanes in sight.
   const sides = THREE.MathUtils.degToRad(25);
   still = Math.min(82, Math.max(FOV[camView], THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(sides) / camera.aspect))));
   const half = Math.tan(THREE.MathUtils.degToRad(still / 2));
   // It hangs 0.6 m from the eye.
-  const px = innerHeight / (2 * half * 0.6);
+  const px = picture.height / (2 * half * 0.6);
   const slot = ui.mirrorSlot();
   upright = !!slot.upright;
-  const top = half * (1 - (2 * slot.top) / innerHeight); // slope at the lower edge of the signs
+  const top = half * (1 - (2 * slot.top) / picture.height); // slope at the lower edge of the signs
   const width = Math.min(0.428 * px, slot.upright ? Infinity : innerWidth * 0.34, slot.right - slot.left);
   const scale = width / (0.428 * px);
   const middle = (FRAME.height / 2 + 0.003) * scale;
@@ -809,7 +811,7 @@ function frameView() {
 }
 addEventListener('resize', resize);
 // Some phones report the new size only a moment after they say they were turned.
-addEventListener('orientationchange', () => { resize(); requestAnimationFrame(resize); });
+addEventListener('orientationchange', () => { resize(); requestAnimationFrame(resize); setTimeout(resize, 600); });
 resize();
 
 const target = new THREE.Vector3();
@@ -835,8 +837,8 @@ function showroom(dt, stop) {
     angle = Math.atan2(z, x) + Math.sin(turntable * 1.3) * (aisle ? 0.3 : 0.8);
   }
   const covered = ui.garageWidth;
-  camera.setViewOffset(innerWidth, innerHeight, covered / 2, 0, innerWidth, innerHeight);
-  const away = 8.5 * Math.max(1, 1.1 / ((innerWidth - covered) / innerHeight));
+  camera.setViewOffset(innerWidth, picture.height, covered / 2, 0, innerWidth, picture.height);
+  const away = 8.5 * Math.max(1, 1.1 / ((innerWidth - covered) / picture.height));
   camera.up.set(0, 1, 0);
   camera.position.set(position.x + Math.cos(angle) * away, position.y + 1.3, position.z + Math.sin(angle) * away);
   camera.lookAt(position.x, position.y + 0.1, position.z);

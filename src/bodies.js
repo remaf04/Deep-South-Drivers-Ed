@@ -20,6 +20,21 @@ export function paint(g, color, finish = color === GLASS ? 'glass' : CHROME.has(
   flat.deleteAttribute('uv');
   return flat;
 }
+/**
+ * Everything on a vehicle that keeps its own color, with its wheels, each { g, x, r }: a shape round its hub at x along the
+ * vehicle, r above the ground. hubs: which corners roll, for rolling().
+ */
+export function onWheels(rest, wheels) {
+  let from = rest.reduce((n, g) => n + g.attributes.position.count, 0);
+  const hubs = wheels.map(({ g, x, r }) => { const { count } = g.attributes.position; from += count; return { from: from - count, count, x, r }; });
+  return { fixed: mergeGeometries([...rest, ...wheels.map(({ g }) => g)]), hubs };
+}
+/** Tells every corner of g the hub it rolls round, (x, r), or (0, 0) for none. */
+export function rolling(g, hubs = []) {
+  const data = new Float32Array(g.attributes.position.count * 2);
+  for (const { from, count, x, r } of hubs) for (let i = from; i < from + count; i++) data.set([x, r], i * 2);
+  return g.setAttribute('hub', new THREE.BufferAttribute(data, 2));
+}
 export const box = (w, h, d, x, y, z, color) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
 
 const UP = new THREE.Vector3(0, 1, 0);

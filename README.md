@@ -82,6 +82,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/dmvview.js` | Draws the DMV's streets |
 | `src/ui.js` | HUD, examiner feedback, story and tests on the menu, scorecard, touch controls |
 | `src/swipe.js` | Lets menus and cards scroll wherever a finger starts |
+| `src/screen.js` | Fills the strip an iPhone can leave below a game opened from the Home Screen |
 | `src/install.js`, `src/sw.js` | Install button, offline copy, automatic updates |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |
 | `src/car.js`, `src/audio.js` | Car model and lamps; procedural sound |

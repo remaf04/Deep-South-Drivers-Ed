@@ -11,7 +11,8 @@ import { Nearest, Puffs } from '../src/pool.js';
 import { Blocks } from '../src/storefronts.js';
 import { PART, SPARE_FROM } from '../src/surfaces.js';
 import { FAR_TREES } from '../src/trees.js';
-import { Fleet, LOOKS, TrafficView, wholeOf } from '../src/vehicles.js';
+import { shortfall } from '../src/screen.js';
+import { Fleet, LOOKS, roll, TrafficView, wholeOf } from '../src/vehicles.js';
 
 // The dark under a car is a picture; nobody looks at it here
 const pen = new Proxy(() => pen, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
@@ -104,6 +105,53 @@ test('traffic is drawn by model and distance, and makes nothing new once it is o
   assert.ok(rows.every((row, i) => row === [...view.fleet.rows.values()][i]));
   assert.deepEqual(LOOKS.map(count), [0, 0, 5]);
   assert.equal(view.drawn.size, 5);
+});
+
+test('the wheels of other drivers roll on the road, and nothing else on the car does', () => {
+  for (const [slug, count] of [...VEHICLES.map((v) => [v.slug, 4]), ['truck', 6]]) {
+    for (const look of ['fine', 'plain']) {
+      const { hub, position } = wholeOf(slug, look).attributes;
+      const hubs = new Map();
+      for (let i = 0; i < hub.count; i++) {
+        const [x, r] = [hub.getX(i), hub.getY(i)];
+        if (!r) continue;
+        assert.ok(Math.hypot(position.getX(i) - x, position.getY(i) - r) < r * 1.02, `${slug} ${look}: a corner off its wheel`);
+        const key = `${x.toFixed(3)}|${position.getZ(i) > 0}`;
+        hubs.set(key, Math.min(hubs.get(key) ?? 9, position.getY(i)));
+      }
+      assert.equal(hubs.size, count, slug);
+      for (const low of hubs.values()) assert.ok(Math.abs(low) < 0.02, `${slug}: ${low}`); // all of the tire, down to the road
+    }
+  }
+  const drawn = { x: NaN, z: NaN, turned: 0, blur: 0 };
+  const drive = (speed, frames, heading = 0) => { for (let i = 0; i < frames; i++) roll(drawn, (drawn.x || 0) + (speed / 60) * Math.cos(heading), (drawn.z || 0) + (speed / 60) * Math.sin(heading), heading, 0.35, 1 / 60); };
+  drive(2, 1); // where it appears
+  assert.equal(drawn.turned, 0);
+  drive(2, 60, 2);
+  assert.ok(Math.abs(drawn.turned - 2 / 0.35) < 1e-6 && drawn.blur < 0.01); // two metres of road
+  let before = drawn.turned;
+  drive(0, 30);
+  assert.equal(drawn.turned, before);
+  for (const speed of [8, 20, 33]) { // never so far in a frame that its spokes seem to run backwards
+    before = drawn.turned;
+    drive(speed, 1);
+    const step = (drawn.turned - before + 2 * Math.PI) % (2 * Math.PI);
+    assert.ok(step > 0.3 && step < (2 * Math.PI) / 5 / 2, `${speed}: ${step}`);
+  }
+  drive(25, 90);
+  assert.ok(drawn.blur > 0.9);
+  before = drawn.turned;
+  roll(drawn, 5000, 0, 0, 0.35, 1 / 60); // put elsewhere
+  assert.equal(drawn.turned, before);
+});
+
+test('the picture reaches over the strip that an iPhone leaves out, and only there', () => {
+  const real = { width: 402, height: 874 };
+  assert.equal(shortfall(true, { width: 402, height: 812 }, real), 62);
+  assert.equal(shortfall(true, real, real), 0);
+  assert.equal(shortfall(false, { width: 402, height: 812 }, real), 0); // in a browser that is its bar
+  assert.equal(shortfall(true, { width: 874, height: 402 }, real), 0);
+  assert.equal(shortfall(true, { width: 402, height: 520 }, real), 0); // a keyboard
 });
 
 test('a fleet takes more room when it must, and loses nobody', () => {

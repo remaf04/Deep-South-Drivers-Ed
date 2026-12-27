@@ -58,6 +58,8 @@
     </div>
   </section>
 
+  <p id="said" role="status" hidden></p>
+
   <section id="feedback">
     <h2>Examiner feedback</h2>
     <ol id="toasts" role="log" aria-live="polite"></ol>
@@ -121,31 +123,92 @@
   <div>
     <header>
       <h1>Deep South Driver's Ed</h1>
-      <p>Pick a test. You start with 100 points and need 70 to pass.</p>
-      <button type="button" id="open-settings">Settings</button>
+      <div id="tabs" role="tablist" aria-label="Menu">
+        <button type="button" role="tab" id="go-drive" data-tab="drive" aria-controls="tab-drive">Drive</button>
+        <button type="button" role="tab" id="go-story" data-tab="story" aria-controls="tab-story">Story</button>
+        <button type="button" role="tab" id="go-tests" data-tab="tests" aria-controls="tab-tests">Tests</button>
+        <button type="button" role="tab" id="go-settings" data-tab="settings" aria-controls="tab-settings">Settings</button>
+        <button type="button" role="tab" id="go-credits" data-tab="credits" aria-controls="tab-credits">Credits</button>
+      </div>
     </header>
-    <p id="swipe-help">Swipe the road view left or right, and hold, to check your blind spots.</p>
-    <label id="mode"><input type="checkbox" id="coaching" checked> <b>Coaching Tips (Practice Mode)</b> <span>Tips give you a moment to fix mistakes. Turn off for Exam Mode.</span></label>
-    <p id="install-help" hidden>To install this as an app: tap Share, then Add to Home Screen.</p>
-    <button type="button" id="install" hidden>Install as an app</button>
-    <section id="story" aria-label="Story Mode">
-      <button type="button" id="story-go"><b></b><small></small></button>
-      <ol id="story-chapters"></ol>
-      <button type="button" id="story-over" hidden></button>
+
+    <section class="tab" id="tab-drive" role="tabpanel" aria-labelledby="go-drive">
+      <div id="steps" role="tablist" aria-label="Quick Drive">
+        <button type="button" role="tab" id="go-car" data-step="car" aria-controls="step-car"><b>1</b><span>Car<small id="pick-car"></small></span></button>
+        <button type="button" role="tab" id="go-road" data-step="road" aria-controls="step-road"><b>2</b><span>Road<small id="pick-road"></small></span></button>
+        <button type="button" role="tab" id="go-place" data-step="place" aria-controls="step-place"><b>3</b><span>Start<small id="pick-place"></small></span></button>
+      </div>
+      <div class="step" id="step-car" role="tabpanel" aria-labelledby="go-car">
+        <div id="quick-cars" role="radiogroup" aria-label="Car"></div>
+        <p class="fine">Not affiliated with or endorsed by any vehicle manufacturer</p>
+      </div>
+      <div class="step" id="step-road" role="tabpanel" aria-labelledby="go-road">
+        <div><svg id="quick-map" role="img" aria-label="Map of the roads"></svg><p id="way-note"></p></div>
+        <div id="quick-roads" role="radiogroup" aria-label="Road and direction"></div>
+      </div>
+      <div class="step" id="step-place" role="tabpanel" aria-labelledby="go-place">
+        <input type="search" id="find-place" placeholder="Search stops and landmarks" aria-label="Search all stops and landmarks" autocomplete="off" enterkeyhint="search">
+        <div id="quick-places" role="radiogroup" aria-label="Where to start"></div>
+        <p id="no-place" hidden>No stop or landmark has that name.</p>
+      </div>
+      <div id="outside">
+        <label><span>Weather</span><select id="pick-weather"></select></label>
+        <label><span>Time of day</span><select id="pick-time"></select></label>
+        <label><span>Camera</span><select id="pick-view"></select></label>
+      </div>
+      <footer>
+        <p><b id="sum-way"></b><small><span id="sum-rest"></span><span id="sum-view"></span></small></p>
+        <button type="button" id="cruise-go">Start driving</button>
+      </footer>
     </section>
-    <h2 id="free-play">Free play: cruise, or take any test</h2>
-    <button type="button" id="cruise-go"><b>Free Cruise</b><small>All four states, no score, no failing. Pull off at welcome centers, gas stations, a rest area and a mountain overlook.</small></button>
-    <fieldset id="daytime"><legend>Time of day</legend>
-      <label><input type="radio" name="daytime" value="day"><span>Day</span></label>
-      <label><input type="radio" name="daytime" value="night"><span>Night</span></label>
-    </fieldset>
-    <section id="your-car" aria-label="Your car">
+
+    <section class="tab" id="tab-story" role="tabpanel" aria-labelledby="go-story">
+      <p>Six chapters. You start each with 100 points and need 70 to pass.</p>
+      <div id="story">
+        <button type="button" id="story-go"><b></b><small></small></button>
+        <ol id="story-chapters"></ol>
+        <button type="button" id="story-over" hidden></button>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-tests" role="tabpanel" aria-labelledby="go-tests">
+      <p id="tests-note">Take any test. You start with 100 points and need 70 to pass.</p>
+      <fieldset id="daytime"><legend>Time of day</legend>
+        <label><input type="radio" name="daytime" value="day"><span>Day</span></label>
+        <label><input type="radio" name="daytime" value="night"><span>Night</span></label>
+      </fieldset>
       <button type="button" id="open-garage"><svg aria-hidden="true"></svg><span><small>Your car</small><b id="car-name"></b></span><i>Change</i></button>
-      <p>Not affiliated with or endorsed by any vehicle manufacturer</p>
+      <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
+      <ul id="scenarios"></ul>
     </section>
-    <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
-    <ul id="scenarios"></ul>
-    <p id="controls"></p>
+
+    <section class="tab" id="tab-settings" role="tabpanel" aria-labelledby="go-settings"></section>
+
+    <section class="tab" id="tab-credits" role="tabpanel" aria-labelledby="go-credits">
+      <h2>Made for the browser</h2>
+      <p>The roads, cars, landmarks, music and sounds are all drawn or made up by the game itself as it runs. It uses no picture, model or sound files.</p>
+      <h2>Software</h2>
+      <ul>
+        <li><b>Three.js</b><span>3D graphics. Copyright © 2010-2026 three.js authors. MIT License.</span></li>
+        <li><b>cannon-es</b><span>Car physics. Copyright © 2015 cannon.js Authors. MIT License.</span></li>
+      </ul>
+      <details>
+        <summary>MIT License</summary>
+        <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+        <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+        <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+      </details>
+      <h2>Car models</h2>
+      <p id="credits-models">This version has no car models by other artists. If one is added, its artist and license are named here.</p>
+      <p class="fine">Vehicle names belong to their owners. Not affiliated with or endorsed by any vehicle manufacturer.</p>
+    </section>
+
+    <div id="aside">
+      <p id="keys">Drive with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrow keys. All keys are listed under Settings.</p>
+      <label id="mode"><input type="checkbox" id="coaching" checked> <b>Coaching Tips (Practice Mode)</b> <span>Tips give you a moment to fix mistakes. Turn off for Exam Mode.</span></label>
+      <p id="install-help" hidden>To install this as an app: tap Share, then Add to Home Screen.</p>
+      <button type="button" id="install" hidden>Install as an app</button>
+    </div>
   </div>
 </main>
 
@@ -175,6 +238,7 @@
 <main class="overlay" id="settings" aria-label="Settings" hidden>
   <div>
     <header><h1>Settings</h1></header>
+    <div id="settings-body">
     <section>
       <h2>Examiner's voice</h2>
       <div class="row">
@@ -197,8 +261,14 @@
       <label><input type="radio" name="text" value="large"><span>Large</span></label>
     </fieldset>
     <label class="tick"><input type="checkbox" id="set-fps"> Show frame rate</label>
+    <section>
+      <h2>Controls</h2>
+      <p id="controls"></p>
+      <p id="swipe-help">Swipe the road view left or right, and hold, to check your blind spots.</p>
+    </section>
+    <button type="button" id="reset-settings">Reset Settings</button>
+    </div>
     <footer>
-      <button type="button" id="reset-settings">Reset Settings</button>
       <button type="button" id="close-settings">Done</button>
     </footer>
   </div>

@@ -55,6 +55,8 @@ export class Hazards {
     this.rng = rng;
     this.base = new Map(); // distance along the whole route at which each road starts
     net.route.reduce((sum, road) => { this.base.set(road.id, sum); return sum + road.length; }, 0);
+    this.sky = null; // the weather chosen for a Free Cruise; otherwise it storms where the route says
+    this.clap = 0; // thunder that begins in this step, 0..1
     this.endless = false; // Free Cruise: what happened once can happen again on the next visit
     this.cones = net.workZones.flatMap((zone) => coneLine(net, zone));
     this.reset();
@@ -62,7 +64,9 @@ export class Hazards {
 
   /** Clear skies, cones upright, nobody crossing. Call before an exam; start is { road, s } or null. */
   reset(start = null) {
-    this.weather = { cloud: 0, rain: 0, wet: 0, raining: false };
+    this.weather = { cloud: 0, rain: 0, wet: 0, raining: false, flash: 0 };
+    this.sky?.settle(this.weather);
+    this.clap = 0;
     this.deer = [];
     this.crossing = null;
     this.deerDone = new Set();
@@ -254,6 +258,11 @@ export class Hazards {
   // ---------------------------------------------------------------- weather
 
   updateWeather(dt, place) {
+    if (this.sky) {
+      this.clap = Math.max(this.clap, this.sky.update(dt, this.weather));
+      this.traffic.wet = this.weather.raining;
+      return;
+    }
     if (place?.type === 'road' && this.base.has(place.road)) this.progress = this.base.get(place.road) + place.s;
     const at = ([road, s]) => this.base.get(road) + s;
     const within = (lead) => STORMS.some(({ from, to }) => this.progress > at(from) - lead && this.progress < at(to));
@@ -415,7 +424,7 @@ export class Hazards {
       const bend = this.net.road[road.road].curves?.find((c) => road.dir > 0 && road.s > c.from - 90 && road.s < c.to);
       if (bend) return { kind: 'warn', text: `Sharp curve. ${bend.mph} mph is safe` };
     }
-    if (this.weather.raining) return { kind: 'rain', text: `Wet road. Stay at or below ${limit - 10} mph` };
+    if (this.weather.raining && (this.sky?.news ?? true)) return { kind: 'rain', text: `Wet road. Stay at or below ${limit - 10} mph` };
     if (road?.dir > 0) {
       const { work } = this.net.road[road.road];
       if (work && road.s > work.line - 230 && road.s < work.to) {

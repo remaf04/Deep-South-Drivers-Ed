@@ -1,13 +1,14 @@
 // HUD, examiner feedback toasts, the scenario menu and the exam scorecard.
 import { PASS_SCORE, PER_SECOND, POINTS, violations } from './rules.js';
 import { CHAPTERS, summary } from './story.js';
-import { STATE_NAMES, stateAt } from './network.js';
 import { wheelSteer } from './physics.js';
 import { CHECKS } from './predrive.js';
 import { feedback } from './feedback.js';
 import { drawShot } from './picture.js';
 import { CLASS_NAMES, VEHICLES, vehicleOf } from './garage.js';
 import { stationOf } from './songs.js';
+import { nextHour, TIMES } from './daylight.js';
+import { centerlines, draw, MAP_BOX, Menu, nameStates, STATE_COLORS } from './menu.js';
 
 const $ = (id) => document.getElementById(id);
 const TOAST_MS = 6000;
@@ -32,7 +33,6 @@ export const ICONS = {
 };
 /** The driver's window with the left arm out of it, for each signal. */
 const ARMS = { 'hand-left': ['M34 31H78', 'Arm straight out'], 'hand-right': ['M34 31H58V7', 'Arm bent up'], 'hand-stop': ['M34 31H58V55', 'Arm bent down'] };
-const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
 const CONTROLS = [
   ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['T', 'radio'], ['M', 'mute'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
@@ -151,7 +151,7 @@ class TouchControls {
     });
     // Open road and sky: a finger there turns the view. The panels over it let touches through.
     view.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' || [...this.fingers.values()].includes('look')) return;
+      if (e.pointerType === 'mouse' || document.body.classList.contains('orbit') || [...this.fingers.values()].includes('look')) return;
       this.fingers.set(e.pointerId, 'look');
       this.drag('look', e);
     });
@@ -264,12 +264,12 @@ class TouchControls {
 }
 
 export class UI {
-  constructor({ net, scenarios, story, settings, onStart, onStory, onCruise, onGarageClosed, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, onSettings, onTestVoice, glance, view }) {
+  constructor({ net, scenarios, quick, story, settings, onTab, onStart, onStory, onCruise, onGarageClosed, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, onSettings, onTestVoice, glance, view }) {
     Object.assign(this, { onPractice, canPractice, onGarageClosed, settings });
     this.story = story;
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go',
-        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'open-settings', 'settings', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
+        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -317,7 +317,11 @@ export class UI {
     this.el.daytime.addEventListener('change', ({ target }) => settings.set('night', target.value === 'night'));
     this.buildMenu(net, scenarios, onStart);
     this.buildGarage();
+    this.pages = new Menu({ net, quick, settings, onTab });
   }
+
+  /** The page of the menu that is open. */
+  get tab() { return this.pages.tab; }
 
   get inMenu() { return !this.el.menu.hidden; }
 
@@ -366,7 +370,8 @@ export class UI {
   watchSettings(onSettings, onTestVoice) {
     const { el, settings } = this;
     const on = (id, type, act) => el[id].addEventListener(type, act);
-    for (const id of ['open-settings', 'pause-settings']) on(id, 'click', () => this.openSettings(id, onSettings));
+    on('pause-settings', 'click', () => this.openSettings('pause-settings', onSettings));
+    document.getElementById('go-settings').addEventListener('click', onSettings);
     on('close-settings', 'click', () => this.closeSettings());
     on('test-voice', 'click', onTestVoice);
     on('reset-settings', 'click', () => settings.reset());
@@ -376,7 +381,7 @@ export class UI {
       on(`set-${name}`, 'input', () => settings.set(name, el[`set-${name}`].value / 100));
     }
     on('set-speech', 'change', onTestVoice); // hear the new volume
-    on('settings', 'change', ({ target }) => { if (target.type === 'radio') settings.set(target.name, target.value); });
+    on('settings-body', 'change', ({ target }) => { if (target.type === 'radio') settings.set(target.name, target.value); });
   }
 
   get inSettings() { return !this.el.settings.hidden; }
@@ -384,6 +389,7 @@ export class UI {
   openSettings(from, onOpen) {
     this.settingsFrom = from;
     onOpen();
+    this.el.settings.querySelector('header').after(this.el['settings-body']);
     this.el.settings.hidden = false;
     this.el.settings.firstElementChild.scrollTop = 0;
     this.el['close-settings'].focus({ preventScroll: true });
@@ -451,12 +457,12 @@ export class UI {
       el[`set-${name}`].value = Math.round(values[name] * 100);
       el[`set-${name}`].nextElementSibling.textContent = `${Math.round(values[name] * 100)}%`;
     }
-    for (const radio of el.settings.querySelectorAll('[type="radio"]')) radio.checked = values[radio.name] === radio.value;
+    for (const radio of el['settings-body'].querySelectorAll('[type="radio"]')) radio.checked = values[radio.name] === radio.value;
     for (const radio of el.daytime.querySelectorAll('input')) radio.checked = values.night === (radio.value === 'night');
     for (const radio of el['garage-list'].querySelectorAll('input')) radio.checked = values.vehicle === radio.value;
     el['car-name'].textContent = el['stop-car'].textContent = vehicleOf(values.vehicle).name;
-    el['stop-now'].textContent = values.night ? 'It is night' : 'It is day';
-    el['stop-then'].textContent = values.night ? 'Turn to day' : 'Turn to night';
+    el['stop-now'].textContent = `It is ${TIMES[values.time].name.toLowerCase()}`;
+    el['stop-then'].textContent = `Turn to ${TIMES[nextHour(values.time)].name.toLowerCase()}`;
     silhouette(el['open-garage'].querySelector('svg'), vehicleOf(values.vehicle));
     const station = stationOf(values.radio);
     el['radio-name'].textContent = el.station.textContent = station?.name ?? 'Radio off';
@@ -465,6 +471,7 @@ export class UI {
       button.setAttribute('aria-label', `Radio: ${station?.name ?? 'off'}. Next station${button === el.radio ? ' (T)' : ''}`);
     }
     el.scenarios.classList.toggle('night', values.night);
+    this.pages.update();
     el['set-fps'].checked = values.fps;
     el.fps.hidden = !values.fps;
     if (document.body.classList.toggle('large', values.text === 'large') !== this.large) {
@@ -493,29 +500,9 @@ export class UI {
 
   buildMenu(net, scenarios, onStart) {
     const { map, scenarios: list, controls } = this.el;
-    // The real centreline, split wherever it crosses a state line
-    const paths = [];
-    for (const road of net.route) {
-      for (const p of road.points.filter((q, i) => i % 5 === 0 && (!road.accel || q.s > road.accel.from))) {
-        const state = stateAt(p.x, p.z);
-        if (paths.at(-1)?.state !== state) paths.push({ state, d: paths.length ? `M${paths.at(-1).last}` : '' });
-        const run = paths.at(-1);
-        run.last = `${p.x.toFixed(0)} ${p.z.toFixed(0)}`;
-        run.d += `${run.d ? 'L' : 'M'}${run.last}`;
-      }
-    }
-    const svg = (name, attributes, text) => {
-      const node = document.createElementNS('http://www.w3.org/2000/svg', name);
-      for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
-      if (text) node.textContent = text;
-      map.append(node);
-      return node;
-    };
-    map.setAttribute('viewBox', '-150 -2150 3350 2320');
-    const drawn = paths.map(({ state, d }) => ({ state, node: svg('path', { d, stroke: STATE_COLORS[state] }) }));
-    for (const [state, x, z] of [['MS', 760, -360], ['AL', 1010, -1180], ['TN', 2230, -1660], ['GA', 2070, -480]]) {
-      svg('text', { x, y: z }, STATE_NAMES[state]);
-    }
+    map.setAttribute('viewBox', MAP_BOX);
+    const drawn = centerlines(net).map(({ state, d }) => ({ state, node: draw(map, 'path', { d, stroke: STATE_COLORS[state] }) }));
+    nameStates(map);
     const highlight = (id) => {
       for (const { state, node } of drawn) node.classList.toggle('dim', id !== 'ALL' && id !== state);
     };
@@ -558,8 +545,9 @@ export class UI {
     this.el.nav.style.display = 'none';
     this.sure = false;
     this.drawStory();
-    this.el['story-go'].focus({ preventScroll: true });
-    this.el.menu.scrollTop = 0;
+    this.pages.open(this.tab); // the settings may have been taken to the pause card
+    this.pages.reveal();
+    $({ drive: 'cruise-go', story: 'story-go' }[this.tab] ?? `go-${this.tab}`).focus({ preventScroll: true });
   }
 
   /** Story Mode's place at the top of the menu: where it stands and the best score of each chapter. */
@@ -620,6 +608,15 @@ export class UI {
     this.setScore(score, false);
     this.toggleDrawer(scenario.level === 'dmv');
     delete this.shown.check;
+  }
+
+  /** A word that goes by itself: which camera it is now. */
+  say(text) {
+    const { said } = this.el;
+    said.textContent = text;
+    said.hidden = false;
+    clearTimeout(this.saying);
+    this.saying = setTimeout(() => { said.hidden = true; }, 1600);
   }
 
   /** Night has a few buttons of its own. */

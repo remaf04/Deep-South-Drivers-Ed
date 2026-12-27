@@ -56,6 +56,6 @@ function vehicleModels() {
 
 export default defineConfig({
   base: './',
-  build: { chunkSizeWarningLimit: 1200 }, // three.js is most of the bundle
+  build: { chunkSizeWarningLimit: 1300 }, // three.js is most of the bundle
   plugins: [vehicleModels(), offlineCopy()],
 });

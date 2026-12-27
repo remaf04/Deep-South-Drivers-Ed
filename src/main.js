@@ -16,12 +16,16 @@ import { buildScenery } from './scenery.js';
 import { buildStops } from './stopsview.js';
 import { STALL } from './stops.js';
 import { CruiseTrip, cruiseScenario, LOT_LIMIT } from './cruise.js';
-import { readySky, setUpSky, VIEW_DISTANCE } from './sky.js';
+import { QuickDrive, Sky } from './quickdrive.js';
+import { nextHour, TIMES } from './daylight.js';
+import { BEHIND, FOV, mount, nextView, Orbit, viewFor, VIEWS } from './views.js';
+import { isDim, readySky, setTime, setUpSky, VIEW_DISTANCE } from './sky.js';
 import { Exam, violations } from './rules.js';
 import { CHAPTERS, Story } from './story.js';
 import { Recorder } from './replay.js';
 import { Practice, practicePlan } from './practice.js';
 import { feedback } from './feedback.js';
+import { Portraits } from './portraits.js';
 import { UI } from './ui.js';
 import { Settings } from './settings.js';
 import { Narrator, Speaker } from './voice.js';
@@ -36,7 +40,7 @@ import { glassPane, RearCamera, SCREEN } from './rearview.js';
 import { Sound } from './audio.js';
 import { hit, nextStation, Tuner } from './tuner.js';
 import { NightWatch } from './night.js';
-import { Glows, isNight, setNight } from './nightview.js';
+import { Glows, isNight } from './nightview.js';
 import { loader, slugs } from 'virtual:models';
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
@@ -126,7 +130,9 @@ const settings = new Settings(store, applySettings);
 const tuner = new Tuner(); // which page the dashboard screen shows
 const speaker = new Speaker(undefined, () => applySettings());
 const narrator = new Narrator(speaker, (on) => sound.duck(on));
-const ui = new UI({ net, scenarios, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onCruise: () => startExam(cruiseScenario()), onGarageClosed: () => { if (paused === 'garage') keepDriving(); }, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
+const quick = new QuickDrive(country.net);
+const ui = new UI({ net, scenarios, quick, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onCruise: () => startExam(cruiseScenario(quick.start(settings.values))), onTab: applySettings, onGarageClosed: () => { if (paused === 'garage') keepDriving(); }, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
+const portraits = new Portraits(renderer, (slug, canvas) => ui.pages.picture(slug, canvas));
 let running = false;
 let paused = null; // 'part' between two places in Story Mode, 'drive' in the middle of one, 'garage' while another car is chosen
 ready = true;
@@ -161,11 +167,11 @@ function toggleBeams() {
   sound.relay(highBeams);
 }
 
-/** Day or night, for whatever is on the screen. */
-function turnDark(on) {
-  setNight(on);
+/** Another time of day, for whatever is on the screen. */
+function turnTo(time) {
+  setTime(time);
   readySky();
-  renderer.shadowMap.autoUpdate = !on; // moonlight throws no shadows worth drawing
+  renderer.shadowMap.autoUpdate = !TIMES[time].night; // moonlight throws no shadows worth drawing
   renderer.shadowMap.needsUpdate = true;
 }
 
@@ -180,11 +186,24 @@ function applySettings() {
   car.keySteering = steering.keys;
   ui.touch.wheel.curve = steering.curve;
   if (!running && !paused && ui.inMenu) { // the menu shows the choices
-    turnDark(values.night && !!glows);
+    turnTo(menuTime());
     show(values.vehicle);
+    if (here === country) {
+      const { weather } = hazards;
+      if (ui.tab === 'drive') new Sky(values.weather).settle(weather);
+      else Object.assign(weather, { cloud: 0, wet: 0 });
+      Object.assign(weather, { rain: 0, raining: false, flash: 0 }); // nothing moves behind the menu
+    }
   }
   if (paused === 'garage') show(values.vehicle);
   ui.drawSettings(speaker);
+}
+
+/** Behind the menu it is the time chosen on the page that is open. */
+function menuTime() {
+  const { time, night } = settings.values;
+  const wanted = ui.tab === 'drive' ? time : ui.tab === 'tests' && night ? 'night' : 'noon';
+  return TIMES[wanted].night && !glows ? 'noon' : wanted;
 }
 
 // ---------------------------------------------------------------- the student's vehicle
@@ -349,7 +368,7 @@ function pauseDrive() {
   ui.showPause(exam, { brief: true, practice: !!practice || exam.free, kind, title: 'Paused', text, next: 'Keep Driving', settings: true, menu: 'Leave' });
 }
 
-/** Parked at a stop: another car, or the other half of the day. Both are remembered, as on the menu. */
+/** Parked at a stop: another car, or another time of day. Both are remembered, as on the menu. */
 function swapVehicle() {
   running = false;
   paused = 'garage';
@@ -358,11 +377,11 @@ function swapVehicle() {
 }
 
 function turnTime() {
-  const night = !settings.values.night;
-  settings.set('night', night);
-  turnDark(night);
-  ui.darken(night);
-  highBeams = false;
+  const time = nextHour(settings.values.time);
+  settings.set('time', time);
+  turnTo(time);
+  ui.darken(isNight());
+  if (!isNight()) highBeams = false;
 }
 
 function keepDriving() {
@@ -374,7 +393,9 @@ function keepDriving() {
 
 /** goingOn: a chapter's next part, on the same score. */
 function startExam(scenario, goingOn = false) {
-  if (!story.active && ui.inMenu && settings.values.night && !scenario.level) scenario = { ...scenario, name: scenario.free ? scenario.name : `${scenario.name} at Night`, night: true };
+  const { night, time } = settings.values;
+  if (scenario.free) scenario = { ...scenario, time, night: TIMES[time].night };
+  else if (!story.active && ui.inMenu && night && !scenario.level) scenario = { ...scenario, name: `${scenario.name} at Night`, night: true };
   practice = null;
   exam = graded;
   exam.free = !!scenario.free;
@@ -386,7 +407,7 @@ function startExam(scenario, goingOn = false) {
 function setUp(scenario, plan, goingOn = false) {
   sound.start();
   speaker.unlock();
-  turnDark(!!scenario.night);
+  turnTo(scenario.time ?? (scenario.night ? 'night' : 'noon'));
   ride(vehicleNow());
   if (scenario.park) enter(downtown ??= buildLevel(cityNet, buildDowntown, CityHazards, DowntownEffects));
   else if (scenario.level === 'dmv') enter(dmv ??= buildLevel(new DmvNetwork(), buildDmv, DmvHazards, LotEffects, DmvTraffic));
@@ -406,6 +427,7 @@ function setUp(scenario, plan, goingOn = false) {
   traffic.populate(pose);
   placeCar(pose);
   hazards.endless = !!scenario.free;
+  hazards.sky = scenario.free ? new Sky(settings.values.weather) : null;
   hazards.reset(scenario.free ? null : { road: trip.road.id, s: trip.s });
   if (plan) {
     if (plan.start) traffic.clearAround(pose.x, pose.z, 100); // the car starts from rest, on a road that may be fast
@@ -416,9 +438,10 @@ function setUp(scenario, plan, goingOn = false) {
     }
     practice.stage({ hazards });
   }
-  car.setGrip(1);
+  car.setGrip(hazards.grip);
   ui.startExam(scenario, exam.score, !!plan);
-  frameView(); // the signs have moved into place
+  orbit.reset();
+  chooseView(); // and the signs have moved into place
   running = true;
 }
 
@@ -431,8 +454,8 @@ function openMenu() {
   narrator.reset();
   story.leave();
   ui.showMenu();
-  turnDark(settings.values.night && !!glows);
-  show(settings.values.vehicle);
+  chooseView();
+  applySettings();
 }
 
 // ---------------------------------------------------------------- input
@@ -443,6 +466,7 @@ const DRIVING_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowD
 
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!running && e.target.matches?.('[type="search"], select')) return; // typing in the menu
   if (DRIVING_KEYS.has(e.code)) {
     keys.add(e.code);
     if (running) e.preventDefault();
@@ -480,7 +504,11 @@ function command(name) {
   if (name === 'lights') toggleLights();
   if (name === 'beams') toggleBeams();
   if (name === 'gear') ui.touch.shift(Math.abs(car.speed) < GEAR_SPEED);
-  if (name === 'camera') setCockpit(!cockpit);
+  if (name === 'camera') {
+    settings.set('view', nextView(settings.values.view, exam.free));
+    chooseView();
+    ui.say(`${VIEWS[camView]} view`);
+  }
   if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z, car.forward));
   if (name === 'swap' && trip.parked) swapVehicle();
   if (name === 'daytime' && trip.parked) turnTime();
@@ -647,7 +675,9 @@ function simulate() {
 
 // ---------------------------------------------------------------- cameras
 
+let camView = 'chase';
 let cockpit = false;
+const orbit = new Orbit();
 let chaseYaw = null;
 let parkView = 0;
 
@@ -698,13 +728,23 @@ let upright = false;
 const pitch = new HeadSpring();
 const roll = new HeadSpring();
 
-function setCockpit(on) {
-  cockpit = on;
-  model.setCockpit(on);
-  document.body.classList.toggle('cockpit', on);
+/** The camera that was chosen, or the one to stand in for it: behind the menu there is only the chase view. */
+function chooseView() {
+  camView = ui.inMenu ? 'chase' : viewFor(settings.values.view, !!trip?.scenario.free);
+  cockpit = camView === 'cockpit';
+  model.setCockpit(cockpit);
+  document.body.classList.toggle('cockpit', cockpit);
+  document.body.classList.toggle('orbit', camView === 'orbit');
+  orbit.letGo();
   chaseYaw = null;
   frameView();
 }
+
+// Orbit: a drag on the open view turns it, the mouse wheel and two fingers bring it closer
+view.addEventListener('pointerdown', (e) => { if (camView === 'orbit' && running) orbit.press(e.pointerId, e.clientX, e.clientY); });
+addEventListener('pointermove', (e) => orbit.drag(e.pointerId, e.clientX, e.clientY, Math.max(innerWidth, innerHeight)));
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => orbit.release(e.pointerId));
+view.addEventListener('wheel', (e) => { if (camView === 'orbit' && running) orbit.zoom(Math.exp(Math.min(120, Math.max(-120, e.deltaY)) * 0.0012)); }, { passive: true });
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -718,7 +758,7 @@ function frameView() {
   camera.aspect = innerWidth / innerHeight;
   // A phone held upright needs a taller view to keep both lanes in sight.
   const sides = THREE.MathUtils.degToRad(25);
-  camera.fov = Math.min(82, Math.max(cockpit ? 68 : 60, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(sides) / camera.aspect))));
+  camera.fov = Math.min(82, Math.max(FOV[camView], THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(sides) / camera.aspect))));
   camera.updateProjectionMatrix();
   const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   // It hangs 0.6 m from the eye.
@@ -738,7 +778,6 @@ addEventListener('resize', resize);
 // Some phones report the new size only a moment after they say they were turned.
 addEventListener('orientationchange', () => { resize(); requestAnimationFrame(resize); });
 resize();
-setCockpit(false);
 
 const target = new THREE.Vector3();
 const forward = new THREE.Vector3();
@@ -775,12 +814,17 @@ function updateCamera(dt) {
   forward.set(1, 0, 0).applyQuaternion(quaternion);
   if (ui.garageWidth) { showroom(dt, paused === 'garage' && trip.stop); return; }
   if (turntable !== null) { turntable = null; camera.clearViewOffset(); }
-  if (cockpit) {
+  if (cockpit || camView === 'hood' || camView === 'bumper') {
     // Turns are followed at once; pitch and roll on a spring, so bumps do not shake the horizon.
     sideways.set(0, 0, 1).applyQuaternion(quaternion);
     tilt.set(roll.follow(Math.asin(-sideways.y), dt), Math.atan2(-forward.z, forward.x), pitch.follow(Math.asin(forward.y), dt));
     head.setFromEuler(tilt);
-    camera.position.copy(EYE).applyQuaternion(quaternion).add(position);
+    if (cockpit) camera.position.copy(EYE);
+    else {
+      const { x, y, z } = mount(camView, glance.angle);
+      camera.position.set(x, y - CAR.rideHeight, z);
+    }
+    camera.position.applyQuaternion(quaternion).add(position);
     camera.up.set(0, 1, 0).applyQuaternion(head);
     camera.lookAt(target.set(1, 0, 0).applyQuaternion(head).addScaledVector(camera.up, -AIM).multiplyScalar(10).add(camera.position));
     camera.rotateOnWorldAxis(camera.up, glance.angle); // keeps the horizon level
@@ -791,17 +835,26 @@ function updateCamera(dt) {
   if (chaseYaw === null) chaseYaw = yaw;
   const d = yaw - chaseYaw;
   chaseYaw += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-5 * dt));
+  if (camView === 'orbit') {
+    const { x, y, z } = orbit.at(chaseYaw);
+    camera.up.set(0, 1, 0);
+    camera.position.set(position.x + x, 0, position.z + z);
+    camera.position.y = Math.max(position.y + y, net.height(camera.position.x, camera.position.z) + 0.5);
+    camera.lookAt(position.x, position.y + 0.35, position.z);
+    return;
+  }
+  const { back, up, ahead, below } = BEHIND[camView];
   const x = Math.cos(chaseYaw);
   const z = Math.sin(chaseYaw);
   camera.up.set(0, 1, 0);
   // Rise for the parking test so the space and both bumpers are in view.
   parkView += ((hazards.parking || hazards.overhead ? 1 : 0) - parkView) * (1 - Math.exp(-3 * dt));
-  const cx = position.x - x * 7.5;
-  const cz = position.z - z * 7.5;
-  camera.position.set(cx, Math.max(position.y + 2.45 + parkView * 5.5, net.height(cx, cz) + 1.2), cz);
+  const cx = position.x - x * back;
+  const cz = position.z - z * back;
+  camera.position.set(cx, Math.max(position.y + up + parkView * 5.5, net.height(cx, cz) + 1.2), cz);
   // Low aim keeps the car above the HUD; following the pitch keeps hills in view.
-  const reach = 5 - parkView * 4;
-  camera.lookAt(position.x + x * reach, position.y - 0.25 + forward.y * 5, position.z + z * reach);
+  const reach = ahead - parkView * 4;
+  camera.lookAt(position.x + x * reach, position.y - below + forward.y * ahead, position.z + z * reach);
   camera.rotateOnWorldAxis(camera.up, glance.angle); // keeps the horizon level
 }
 
@@ -872,12 +925,13 @@ function frame(now) {
   const moved = running ? dt : 0;
   const { weather } = hazards;
   model.update(car, signals, alpha, moved, lightsOn, weather, lightsOn && highBeams, !!checking());
-  trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isNight(), model.root.position);
+  trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isDim(), model.root.position);
   updateCamera(dt);
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity), model.root);
   drawGlows();
   sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z), isNight());
+  if (hazards.clap) { sound.thunder(hazards.clap); hazards.clap = 0; }
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
   ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wiping: model.wiping, wipersNote: model.wiping && !(cockpit && car.reversing), highBeams, parkBrake, defrost, check: checking(), stop: running && crash === null && trip.parked ? trip.stop : null, advice: running ? wreck ?? advice : null, tip: running ? exam.coach.tip : null, instruction });
@@ -898,6 +952,7 @@ function frame(now) {
     mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror, bigRear], mirror.visible);
     if (backing && (bigRear.visible || mirrors.seen({ mount: model.inside.rear }, camera))) rear.update(renderer, scene, { car: model.root, steer: car.steerAngle, rain: weather.rain, far, hide: [model.root, mirror, bigRear], beam: model.beam });
   }
+  if (ui.pages.showsCars) portraits.update(scene.environment);
   renderer.render(scene, camera);
 }
 
@@ -913,7 +968,8 @@ for (const slug of slugs) {
   }).catch((error) => console.warn(`models/${slug}.glb could not be used; the drawn ${slug} stays`, error));
 }
 ui.showMenu();
+chooseView();
 renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 
-if (import.meta.env.DEV) window.sim = { stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { orbit, turnTo, chooseView, get view() { return camView; }, stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

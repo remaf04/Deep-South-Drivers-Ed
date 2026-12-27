@@ -117,6 +117,26 @@ export class Sound {
   duck(on) { this.ducked = on; this.fade(on ? 0.06 : 0.25); }
   fade(time) { this.master?.gain.setTargetAtTime(this.level, this.ctx.currentTime, time); }
 
+  /** Thunder, 0..1 loud: a crack if it is near, then a long roll. */
+  thunder(level) {
+    if (!this.ctx) return;
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    const part = (hz, gain, rise, fade, rate) => {
+      const roll = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true, playbackRate: rate });
+      const swell = new GainNode(ctx, { gain: 0 });
+      swell.gain.setValueAtTime(0, t);
+      swell.gain.linearRampToValueAtTime(gain, t + rise);
+      for (let k = 1; k < 5; k++) swell.gain.linearRampToValueAtTime(gain * (1 - k / 5) * (0.55 + 0.45 * Math.random()), t + rise + (fade * k) / 5);
+      swell.gain.linearRampToValueAtTime(0, t + rise + fade);
+      roll.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: hz })).connect(swell).connect(this.master);
+      roll.start(t, Math.random() * 0.8);
+      roll.stop(t + rise + fade);
+    };
+    part(110, 0.9 * level, 0.15, 4.5, 0.4);
+    if (level > 0.6) part(900, 0.16 * level, 0.02, 0.7, 0.9);
+  }
+
   /** Relay click: a sharp noise burst; the "tock" is lower and softer. */
   relay(tick) {
     if (!this.ctx) return;

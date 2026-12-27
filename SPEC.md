@@ -649,3 +649,30 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 - Each state border has one monument for each direction. They replace the older small welcome signs.
 - Four small shops stand around the courthouse square. The older plain barn on the interstate is now the `SEE ROCK CITY` barn, and two billboards moved to make room.
 - Lamps, neon and lit windows are glow materials and soft light spots painted on the ground. No light source was added to the scene.
+
+## Milestone 30 (Quick Drive menu, weather and views)
+- **Tabbed menu:** `Drive`, `Story`, `Tests`, `Settings` and `Credits`, replacing today's one long page. Story progress and all tests stay.
+- **Quick Drive in three steps:**
+  - **Car:** the ten vehicles with a picture, name and type.
+  - **Road:** US-82, Red Clay Road, County Road 12, the interstate, and the other main roads, in either direction.
+  - **Start:** a searchable list of the nine stops and the landmarks, with distances. A bar at the bottom sums up your choices beside `Start driving`.
+- **Weather:** `Sunny`, `Cloudy`, `After rain`, `Light rain`, `Heavy rain`, `Thunderstorm`, plus `Changing`, which varies as you drive.
+- **Time of day:** `Morning`, `Noon`, `Evening` and `Night`, with a low sun and warm light in the morning and evening.
+- **Camera views:** `Chase` and `Cockpit` as now, plus `Wide`, `Hood`, `Bumper` and `Orbit`, which you turn by dragging. `C` or the camera button switches views.
+- **Credits page:** the software the game uses and its licenses, with room for car model artists.
+
+### Milestone 30 decisions
+- Weather, morning and evening are for Free Cruise only. Graded tests keep their own weather and the Day / Night switch, so scores stay fair.
+- `Orbit` is Free Cruise only too, because dragging the view is how you check blind spots in a test. If it was the last view chosen, a test starts in `Chase`.
+- Your choices are remembered on your device. Whoever had `Night` on before finds `Night` chosen for Free Cruise.
+- Until something else is chosen, a drive starts where it did before: at the Mississippi Welcome Center, at noon, in the Toyota Camry, now with changing weather.
+- A stop starts you parked in it. A landmark starts you about 110 m (360 ft) before it, so that it comes into view. The start moves clear of road work, the railroad and closed road ends.
+- Search looks through all roads at once. Choosing a place on another road changes the road and direction with it.
+- The pictures of the cars are taken with the game's own models when the `Car` step is first shown, one per frame, so no picture files are needed.
+- `Changing` starts sunny and only takes natural steps: clouds before rain, a wet road after it. Each kind of weather lasts between 40 seconds and two and a half minutes.
+- A thunderstorm lights up the clouds and the ground, and the thunder follows after half a second to three and a half seconds. Rain still makes the road slippery and never falls in the tunnel or the covered bridge.
+- The advice about a wet road goes away after 12 seconds, since chosen rain never stops.
+- With a low sun, other cars have their lights on. Street lamps and neon stay for the night.
+- Looking over your shoulder from `Hood` or `Bumper` moves the view out to that side, clear of the car. In `Orbit`, the mouse wheel or two fingers bring the view closer.
+- Parked at a stop, key `2` now goes from one time of day to the next.
+- The keyboard controls moved to `Settings`, which also opens from the pause card.

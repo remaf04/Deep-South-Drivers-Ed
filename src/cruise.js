@@ -10,7 +10,8 @@ const LOST = 170; // m from any road
 const AHEAD = 1000; // m from which a stop is announced
 export const LOT_LIMIT = 15; // mph
 
-export const cruiseScenario = () => ({ id: 'CRUISE', name: 'Free Cruise', free: true, start: { road: 0, s: 0 } });
+/** from: a stop to start in, or { road, s, dir }: see QuickDrive.start(). Without it, the first welcome center. */
+export const cruiseScenario = (from = null) => ({ id: 'CRUISE', name: 'Free Cruise', free: true, start: { road: 0, s: 0 }, from });
 
 export class CruiseTrip {
   constructor(net, scenario) {
@@ -23,10 +24,12 @@ export class CruiseTrip {
     this.place = null;
   }
 
-  /** In the lane of the first welcome center, pointing at the way out. */
+  /** In a stop's lane, pointing at the way out; or in the right lane of a road, clear of whatever closes it. */
   get startPose() {
-    const [first] = this.net.stops;
-    return inside(first, -4);
+    const { net, scenario: { from } } = this;
+    if (!from?.road || from.stop) return inside(from?.stop ?? net.stops[0], -4);
+    const at = net.lanePose(from.road, from.s, from.dir, from.road.lanes - 1);
+    return this.resetPose(at.x, at.z, { x: at.dx, z: at.dz });
   }
 
   /** place: from RoadNetwork.locate(); car: { x, z, speed }. */

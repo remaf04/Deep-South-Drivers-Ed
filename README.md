@@ -88,20 +88,22 @@ It then runs full screen and without a connection. New versions download by them
 
 ## Vehicle models
 
-The game draws all ten vehicles itself. When you drive the Honda Civic or the Toyota Corolla, it uses a finer model by another artist instead:
+The game draws all ten vehicles itself. When you drive one of these four, it uses a finer model by another artist instead:
 
 | Vehicle | Model | Artist | License |
 | --- | --- | --- | --- |
+| Honda Accord | [2018 Honda Accord](https://sketchfab.com/3d-models/2018-honda-accord-54c227442c4b42dfbaa25e474ad9d736) | [roflowhale](https://sketchfab.com/roflowhale) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Honda Civic | [Honda Civic Sedan](https://sketchfab.com/3d-models/honda-civic-sedan-984ce5b8b71b4290be22b9f5cba78c1c) | [Nieve5677](https://sketchfab.com/niev) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Honda CR-V | [2025 Honda CR-V 1.5 VTEC Turbo CVT](https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005) | [Palma123 JAAT](https://sketchfab.com/palma123.jaat) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Toyota Corolla | [Toyota Corolla 2020](https://sketchfab.com/3d-models/toyota-corolla-2020-6d7d34ee42734d1ab28a6b1f1c5fc4fc) | [ItsDiyor](https://sketchfab.com/ItsDiyor) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-Both were simplified, repainted and fitted to the game, and the maker's emblems and lettering were removed. Traffic and parked cars keep the drawn bodies, because a downtown street shows dozens at once.
+All were simplified, repainted and fitted to the game, and the maker's emblems and lettering were removed. Traffic and parked cars keep the drawn bodies, because a downtown street shows dozens at once.
 
-To add a model, put it in `public/models` under the vehicle's name in `src/garage.js`, for example `public/models/ford-f150.glb`, and build again. It is fetched the first time someone chooses that vehicle.
+To add a model, put it in `public/models` under the vehicle's name in `src/garage.js`, for example `public/models/ford-f150.glb`, and build again. It is fetched the first time someone chooses that vehicle, and from then on it is also there without a connection. The rest of the game is there offline from the first visit.
 
 - The file may be Draco-compressed. It should face +Z with +Y up, as glTF asks. Its size does not matter: it is scaled to the vehicle's real length, so grading stays the same.
 - Its `asset.extras` must hold `author` and `license`, as files from Sketchfab do, and `changes`. The Credits page is filled in from them, and the build stops without an artist or a license.
 - A material with `paint` or `body` in its name takes the car's color.
 - Parts with `wheel`, `tire` or `rim` in their names, or in a parent's name, turn and steer if there are some at each of the four corners.
 - `asset.extras.lamps` says where the lamps are, so that the model's own glass lights up (see `src/modellamps.js`). `asset.extras.picture` is the picture for the menu, as a `data:` address. Both may be left out.
-- Use only models that anyone may share, without manufacturer logos or badges. `npm test` checks the license (CC BY 4.0 or CC0), the size and the number of triangles.
+- Use only models that anyone may share, from the person who made them (part names from another game are a bad sign), without manufacturer logos or badges. `npm test` checks the license (CC BY 4.0 or CC0), the size and the number of triangles.

@@ -19,10 +19,13 @@ function offlineCopy() {
       const source = readFileSync(join(root, 'src/sw.js'), 'utf8');
       const hash = createHash('sha256').update(source);
       for (const f of files) hash.update(f).update(readFileSync(join(dir, f)));
-      const list = files.map((f) => (f === 'index.html' ? './' : `./${f}`));
+      const isModel = (f) => f.endsWith('.glb');
+      const list = files.filter((f) => !isModel(f)).map((f) => (f === 'index.html' ? './' : `./${f}`));
+      const models = Object.fromEntries(files.filter(isModel).map((f) => [`./${f}`, createHash('sha256').update(readFileSync(join(dir, f))).digest('hex').slice(0, 12)]));
       writeFileSync(join(dir, 'sw.js'), source
         .replace('__VERSION__', hash.digest('hex').slice(0, 12))
-        .replace("['__FILES__']", JSON.stringify(list)));
+        .replace("['__FILES__']", JSON.stringify(list))
+        .replace("{ __MODELS__: '' }", JSON.stringify(models)));
     },
   };
 }

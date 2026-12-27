@@ -1,6 +1,6 @@
 // Wires the simulation together: input, fixed-step loop, cameras and rendering.
 import * as THREE from 'three';
-import { setUpInstall } from './install.js';
+import { keepModel, setUpInstall } from './install.js';
 import { CAR, Vehicle, TurnSignals, Glance, HeadSpring, STEP } from './physics.js';
 import { DEFAULT, useVehicle } from './garage.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
@@ -216,8 +216,10 @@ const fetched = new Set();
 function fetchBody(slug) {
   if (fetched.has(slug) || !models.some((m) => m.slug === slug)) return;
   fetched.add(slug);
-  loader().then(({ loadBody }) => loadBody(`${import.meta.env.BASE_URL}models/${slug}.glb`, slug)).then((body) => {
+  const url = `${import.meta.env.BASE_URL}models/${slug}.glb`;
+  loader().then(({ loadBody }) => loadBody(url, slug)).then((body) => {
     useBody(slug, body);
+    keepModel(url);
     if (slug === CAR.slug) redraw();
   }).catch((error) => {
     fetched.delete(slug); // offline, perhaps: try again next time

@@ -9,6 +9,12 @@ export function setUpInstall({ isDriving }) {
   offerInstall();
 }
 
+/** A car model that arrived before the offline copy was there: ask for it once more then, so that it is kept too. */
+export function keepModel(url) {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || navigator.serviceWorker.controller) return;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { fetch(url).catch(() => {}); }, { once: true });
+}
+
 async function keepUpdated(isDriving) {
   let registration;
   try {

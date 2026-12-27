@@ -20,6 +20,7 @@ test('every model names its artist and has a license that lets anyone share it',
     assert.match(license.name, /^(CC-BY-4\.0|CC0-1\.0)$/, `${file}: ${license.name} is not free to share`);
     assert.ok(license.url, `${file}: license link`);
     assert.ok(changes, `${file}: CC-BY asks to say what was changed`);
+    assert.match(changes, /emblems and lettering removed/, `${file}: no emblems`);
   }
 });
 

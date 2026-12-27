@@ -7,6 +7,7 @@ import { REACH } from './night.js';
 import { ADDED, glowing, glowingGlass, isNight, lightBeams, night } from './nightview.js';
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
+import { canvasTexture } from './pictures.js';
 import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
 import { buildBody, lampBoxes, lampShape } from './bodies.js';
 import { modelLamps, skinLamps } from './modellamps.js';
@@ -274,19 +275,15 @@ export class CarModel {
   }
 
   roofSign(x, y) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffd21f';
-    ctx.fillRect(0, 0, 512, 128);
-    ctx.fillStyle = '#111';
-    ctx.font = '700 66px Arial, Helvetica, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('STUDENT DRIVER', 256, 68, 480);
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
+    const map = canvasTexture(512, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#ffd21f';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#111';
+      ctx.font = '700 66px Arial, Helvetica, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('STUDENT DRIVER', 256, 68, 480);
+    });
     const face = mat('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.45 });
     const edge = mat('#ffd21f', { emissive: '#6b5500' });
     const block = new THREE.BoxGeometry(0.16, 0.24, 0.96);
@@ -297,16 +294,16 @@ export class CarModel {
   }
 
   glowTexture() {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
-    const ctx = canvas.getContext('2d');
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,255,255,0.9)');
-    g.addColorStop(0.35, 'rgba(255,255,255,0.3)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(canvas);
+    const map = canvasTexture(64, 64, (ctx) => {
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,255,255,0.9)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.3)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+    });
+    map.colorSpace = THREE.NoColorSpace;
+    return map;
   }
 
   setCockpit(on) {

@@ -1,5 +1,6 @@
 // The dashboard screen: a page of directions and a page for the radio, and which one is on show. The
 // reverse camera lies over both. Draws on any canvas; it knows nothing of the car or the sound.
+import { drawSide, PLAIN, SIDE } from './screens.js';
 import { DIAL, OFF, stationOf } from './songs.js';
 
 const SHOW = 5; // s that a new station stays on the screen before the directions come back
@@ -39,30 +40,30 @@ function box(ctx, x, y, w, h, r) {
 }
 
 /** The two tabs along the bottom. */
-function drawTabs(ctx, W, H, page, station) {
+function drawTabs(ctx, W, H, page, station, look) {
   const top = H * (1 - TAB);
-  ctx.fillStyle = '#081a27';
+  ctx.fillStyle = look.bar;
   ctx.fillRect(0, top, W, H - top);
   ctx.font = `700 23px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const [i, [name, label]] of [['route', 'Directions'], ['radio', stationOf(station)?.name ?? 'Radio off']].entries()) {
     const on = name === page;
-    if (on) { ctx.fillStyle = '#ffb020'; ctx.fillRect((i * W) / 2, top, W / 2, 5); ctx.fillStyle = '#173f5e'; ctx.fillRect((i * W) / 2, top + 5, W / 2, H - top - 5); }
-    ctx.fillStyle = on ? '#ffffff' : '#b4d2e4';
+    if (on) { ctx.fillStyle = look.accent; ctx.fillRect((i * W) / 2, top, W / 2, 5); ctx.fillStyle = look.lit; ctx.fillRect((i * W) / 2, top + 5, W / 2, H - top - 5); }
+    ctx.fillStyle = on ? '#ffffff' : look.dim;
     ctx.fillText(label, (i + 0.5) * (W / 2), top + (H - top) / 2 + 3, W / 2 - 20);
   }
   ctx.textAlign = 'left';
 }
 
-function drawRadio(ctx, W, H, station) {
+function drawRadio(ctx, W, H, station, look) {
   const now = stationOf(station);
   const edge = EDGE * W;
-  ctx.fillStyle = now ? '#ffffff' : '#b4d2e4';
+  ctx.fillStyle = now ? '#ffffff' : look.dim;
   ctx.textBaseline = 'middle';
   ctx.font = `700 51px ${FONT}`;
   ctx.fillText(now?.name ?? 'Radio off', edge, H * 0.19, W - 2 * edge);
-  ctx.fillStyle = '#b4d2e4';
+  ctx.fillStyle = look.dim;
   ctx.font = `400 27px ${FONT}`;
   ctx.fillText(now?.style ?? 'Pick a station', edge, H * 0.37, W - 2 * edge);
   const wide = (W - 2 * edge) / DIAL.length;
@@ -70,7 +71,7 @@ function drawRadio(ctx, W, H, station) {
   ctx.font = `700 34px ${FONT}`;
   for (const [i, slug] of DIAL.entries()) {
     const on = slug === station;
-    ctx.fillStyle = on ? '#ffb020' : '#24567a';
+    ctx.fillStyle = on ? look.accent : look.key;
     box(ctx, edge + i * wide + 4, KEYS[0] * H, wide - 8, (KEYS[1] - KEYS[0]) * H, 10);
     ctx.fillStyle = on ? '#14181a' : '#ffffff';
     ctx.fillText(slug === OFF ? 'Off' : i + 1, edge + (i + 0.5) * wide, ((KEYS[0] + KEYS[1]) / 2) * H + 2);
@@ -79,12 +80,15 @@ function drawRadio(ctx, W, H, station) {
 }
 
 /** icon: the arrow of the instruction as an SVG path in a 40 x 40 square. */
-function drawRoute(ctx, W, H, instruction, icon) {
+function drawRoute(ctx, W, H, instruction, icon, look) {
+  drawSide(ctx, W, H * (1 - TAB), look);
   if (!instruction) return;
+  const right = look.side ? SIDE * W - 8 : W - 14;
   const middle = (H * (1 - TAB)) / 2;
   ctx.save();
-  ctx.translate(18, middle - 76);
-  ctx.scale(3.8, 3.8);
+  const big = look.side ? 3.1 : 3.8;
+  ctx.translate(look.side ? 12 : 18, middle - 20 * big);
+  ctx.scale(big, big);
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 4.5;
   ctx.lineCap = ctx.lineJoin = 'round';
@@ -92,17 +96,24 @@ function drawRoute(ctx, W, H, instruction, icon) {
   ctx.restore();
   ctx.fillStyle = '#ffffff';
   ctx.textBaseline = 'middle';
-  ctx.font = `700 41px ${FONT}`;
-  const lines = [''];
-  for (const word of instruction.text.split(' ')) {
-    if (ctx.measureText(`${lines.at(-1)} ${word}`).width > W - 206) lines.push(word); else lines[lines.length - 1] += ` ${word}`;
+  const left = look.side ? 142 : 190;
+  let [size, lines] = [44, []];
+  let fits = false;
+  while (!fits && size > 26) { // as large as the room allows
+    size -= 3;
+    ctx.font = `700 ${size}px ${FONT}`;
+    lines = [''];
+    for (const word of instruction.text.split(' ')) {
+      if (lines.at(-1) && ctx.measureText(`${lines.at(-1)} ${word}`).width > right - left) lines.push(word); else lines[lines.length - 1] = `${lines.at(-1)} ${word}`.trim();
+    }
+    fits = lines.length * size * 1.12 < H * 0.72 && lines.every((l) => ctx.measureText(l).width <= right - left);
   }
-  lines.slice(0, 4).forEach((line, i, all) => ctx.fillText(line.trim(), 190, middle + (i - (all.length - 1) / 2) * 46, W - 204));
+  lines.forEach((line, i, all) => ctx.fillText(line, left, middle + (i - (all.length - 1) / 2) * size * 1.12, right - left));
 }
 
-export function drawScreen(ctx, W, H, { page, station, instruction, icon }) {
-  ctx.fillStyle = '#10304a';
+export function drawScreen(ctx, W, H, { page, station, instruction, icon, look = PLAIN }) {
+  ctx.fillStyle = look.back;
   ctx.fillRect(0, 0, W, H);
-  if (page === 'radio') drawRadio(ctx, W, H, station); else drawRoute(ctx, W, H, instruction, icon);
-  drawTabs(ctx, W, H, page, station);
+  if (page === 'radio') drawRadio(ctx, W, H, station, look); else drawRoute(ctx, W, H, instruction, icon, look);
+  drawTabs(ctx, W, H, page, station, look);
 }

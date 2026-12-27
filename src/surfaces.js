@@ -3,19 +3,11 @@
 import * as THREE from 'three';
 import { LOOKING, ROOM, upstairsRooms } from './interiors.js';
 import { lampMark, night, PAINT, sunlight } from './nightview.js';
+import { canvasTexture } from './pictures.js';
 
 // ---------------------------------------------------------------- helpers
 
-export function canvasTexture(w, h, draw) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  draw(canvas.getContext('2d'), w, h);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 16;
-  return texture;
-}
+export { canvasTexture };
 
 // Seeded so the scenery is the same on every load.
 export function random(seed) {
@@ -258,7 +250,7 @@ const SEEN = `
     if (rainfall > 0.0 && away < 26.0) shake += rings(vRoad.xz) * 0.03 * min(1.0, rainfall * 1.5) * (1.0 - away / 26.0);
     vec3 seen = texture2D(mirrorMap, clamp(vMirror.xy / vMirror.w + shake * min(1.0, 7.0 / away), 0.002, 0.998)).rgb;
     float facing = clamp(dot((viewMatrix * vec4(mirrorUp, 0.0)).xyz, vViewPosition / away), 0.0, 1.0);
-    reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen * (0.07 + 0.98 * pow(1.0 - facing, 4.0)), 0.8 * pool * level);
+    reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen * (0.07 + 0.98 * pow(1.0 - facing, 4.0)), 0.65 * pool * level);
   }`;
 
 /**

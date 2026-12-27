@@ -46,6 +46,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/vehicles.js` | Whole vehicles put together at three levels of detail, the log truck, and traffic drawn by model |
 | `src/glb.js`, `src/modelshape.js`, `src/nodenames.js` | Turn any `.glb` car into a body for the game: size, direction, wheels, calipers, lights and glass, by the names of its parts |
 | `src/modellamps.js`, `src/traffickit.js`, `src/modelfile.js` | Light a model's lamps, make a light version of it for traffic, and read who made it |
+| `src/pictures.js` | Textures drawn on canvases: hands them to the graphics chip and frees their memory |
 | `src/surfaces.js` | Textures and materials: asphalt, ground, walls, car paint, dashboard grain, and the soft dark where things meet the ground |
 | `src/sky.js` | Sky dome, clouds, haze, sun and moon, the sky's reflection in shiny things, and the color grade |
 | `src/trees.js` | Trees and bushes, for near and far |
@@ -94,6 +95,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/car.js`, `src/audio.js` | Car model and lamps; procedural sound |
 | `src/songs.js` | The four radio stations: songs made up from a seed, note by note (pure logic) |
 | `src/radio.js` | The radio's instruments, made with Web Audio |
+| `src/screens.js` | How the dashboard screen looks in each car |
 | `src/tuner.js` | The dashboard screen's pages, tabs and station buttons |
 | `src/ambience.js` | How loud tires, wind, rain and crickets are; the sound of rain and crickets (pure logic) |
 

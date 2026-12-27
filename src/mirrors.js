@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isNight } from './nightview.js';
 import { CAR } from './physics.js';
+import { canvasTexture as picture } from './pictures.js';
 import { EYE, wide } from './cabin.js';
 import { glassPane, rounded } from './rearview.js';
 
@@ -17,16 +18,6 @@ const MIRRORS = {
   right: { eye: [0.65, 0.98, 1.02], at: [0.7, 0.98, 1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: 18, down: 4 },
 };
 export const CENTER_SHAPE = MIRRORS.center.size[0] / MIRRORS.center.size[1];
-
-function picture(width, height, draw) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  draw(canvas.getContext('2d'));
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
 
 /** The car's own back window and headrests, which frame the view in the center mirror. */
 const rearWindow = () => picture(1024, 300, (ctx) => {

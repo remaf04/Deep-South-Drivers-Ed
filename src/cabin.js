@@ -3,10 +3,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAR, MPH } from './physics.js';
+import { look } from './pictures.js';
 import { ICONS } from './ui.js';
 import { isNight } from './nightview.js';
 import { glassPane, rounded, SCREEN } from './rearview.js';
 import { OFF } from './songs.js';
+import { LOOKS } from './screens.js';
 import { drawScreen } from './tuner.js';
 import { bar, beveled, hoodOf, paint, tailOf } from './bodies.js';
 import { grainMap, paintwork } from './surfaces.js';
@@ -32,7 +34,6 @@ const TRIM = {
   suv: { cloth: '#8a8478', edge: '#5f5a51', dash: '#33363a', lining: '#c2beb4', pillar: '#b3ada0' },
   pickup: { cloth: '#7a5f49', edge: '#4d3d31', dash: '#292a2c', lining: '#a5a199', pillar: '#968f84' },
 };
-export const SCREEN_TURN = (18 * Math.PI) / 180; // the center screen, toward the driver
 const DIAL = { max: 120, sweep: 1.5 * Math.PI, start: 1.25 * Math.PI };
 
 
@@ -116,11 +117,13 @@ function panel(w, h, px, draw, round = 0) {
   canvas.width = px;
   canvas.height = Math.round((px * h) / w);
   const ctx = canvas.getContext('2d');
-  draw(ctx, canvas.width, canvas.height);
-  const map = new THREE.CanvasTexture(canvas);
+  let last = draw;
+  const paint = () => last(ctx, canvas.width, canvas.height);
+  paint();
+  const map = look(new THREE.CanvasTexture(canvas), canvas, paint);
   map.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(round ? glassPane(w, h, round) : new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
-  return { mesh, redraw: (again) => { again(ctx, canvas.width, canvas.height); map.needsUpdate = true; } };
+  return { mesh, redraw: (again) => { last = again; paint(); map.needsUpdate = true; } };
 }
 
 /** A group whose +z faces back along the car, leaning back by lean; a negative yaw turns it to the driver's side. */
@@ -456,7 +459,7 @@ export class Cabin {
 
   buildScreen() {
     const { width: w, height: h } = SCREEN;
-    const stand = facing(0.487, 0.842, 0.02, 0.18, -SCREEN_TURN);
+    const stand = facing(0.487, 0.842, 0.02, 0.18);
     const plate = (grow, depth, z) => new THREE.ExtrudeGeometry(rounded(w + grow, h + grow, 0.012 + grow / 3), { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, z - depth);
     // A thin dark frame, in a housing that runs back into the dashboard
     stand.add(merged(this.layout ? around(this.layout) : [[plate(0.014, 0.016, -0.001), '#08090a'], [plate(0.018, 0.012, -0.004), METAL], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
@@ -475,7 +478,7 @@ export class Cabin {
     const key = `${page}|${station}|${page === 'route' && instruction ? `${instruction.move}|${instruction.text}` : ''}`;
     if (key === this.shown) return;
     this.shown = key;
-    this.screen.redraw((ctx, W, H) => drawScreen(ctx, W, H, { page, station, instruction, icon: ICONS[instruction?.move] ?? ICONS.back }));
+    this.screen.redraw((ctx, W, H) => drawScreen(ctx, W, H, { page, station, instruction, icon: ICONS[instruction?.move] ?? ICONS.back, look: LOOKS[this.layout?.screen.look] }));
   }
 
   buildWheel() {

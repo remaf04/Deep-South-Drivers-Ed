@@ -506,7 +506,7 @@
 - **Bigger Dashboard Screen:** The center screen grows from 22 x 11 cm to about 26 x 15 cm: a little wider and clearly taller, the shape of a modern car's screen.
   - It should look like part of the car: a thin, even dark frame with rounded corners, set into the dashboard instead of floating above it. The air vents and center console around it are resized to fit.
   - It grows downward and toward the passenger side. Its top edge stays no higher than now, so it never covers the road, and it doesn't touch the steering wheel or gauges.
-  - It keeps its 18-degree turn toward the driver. Directions get a bigger arrow and larger words in the new space.
+  - It keeps its 18-degree turn toward the driver (until the fixes after Milestone 31, when it began to face straight back). Directions get a bigger arrow and larger words in the new space.
 - **Reverse Camera:** Shifting to `R` in the driver's seat view switches the screen from directions to a wide view from the back of the car. Shifting to `D` brings the directions back.
   - The picture is mirrored, as in a real car, so things on the car's left show on the left of the screen.
   - The rear bumper shows along the bottom edge, so the driver can judge the last few feet.
@@ -826,6 +826,22 @@ In the driver's seat view, each of the ten vehicles gets its own interior, model
 - Every car keeps the same two dials and digital speed display, even where the real car has a digital screen, so gauges are read the same way in all of them.
 - The Accord photos don't clearly show its gear selector, so it gets a lever.
 - The Ram's gear knob sits on the lower corner of its center stack, a little further right than in the real truck, so that the steering wheel doesn't hide it.
-- In the pickups the whole center stack turns toward the driver together with its screen.
+- The center screens and stacks first turned toward the driver. Since the fixes below they face straight back, as in the photos.
 - Each layout is a short entry in its own file. A vehicle without one gets today's interior for its class.
 - Tests check that all ten have a layout, that nothing blocks the road, mirrors or gauges, and that the gear selector follows `D` and `R`.
+
+## Fixes after Milestone 31
+From a screen recording on an iPhone.
+
+- **Missing crossings:** the pavement in the middle of the four-way stops was gone, with grass in its place. It shows again.
+- **Black fields:** the cotton fields were solid black. They are white cotton again.
+- **Center screens:** they face straight back, as in the ten photos, instead of turning toward the driver. In the pickups the whole center stack does.
+- **A screen for each car:** each has its own colors, and its directions page shows what the photo showed: app tiles (Accord, CR-V), a map (RAV4, Camry), a menu (Corolla, F-150), a radio disc (Civic), a radio mast (Equinox, Silverado) or a dial (Ram). The Accord has its button columns, with the knobs at the lower corners.
+- **Directions on a phone:** the gear buttons covered the end of the words. The words now stay on the left two thirds of the screen, and get as large as that room allows.
+- **Puddles** far down the road are less white in the rain.
+
+### Decisions
+- Both ground faults had one cause: an iPhone may wipe pictures that wait in memory for too long before they are first shown. Each picture now goes to the graphics chip as soon as it is drawn, and its canvas is freed. That took the memory held by canvases from about 281 MB to 9 MB.
+- If a phone throws its graphics away while another app is in front, every picture is drawn again.
+- What fills the right side of the directions page is decoration. The map is not of the student's route.
+- Tests check that pictures are sent once, freed and drawn again when lost, that all ten screens face straight back, and that directions fit beside the gear buttons.

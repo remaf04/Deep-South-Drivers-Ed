@@ -6,6 +6,7 @@ import { CAR } from './garage.js';
 import { eyeShine } from './night.js';
 import { night, PAINT, reflective, whenNight } from './nightview.js';
 import { stateWeights } from './network.js';
+import { canvasTexture } from './pictures.js';
 import { Nearest, Puffs } from './pool.js';
 
 const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
@@ -305,22 +306,19 @@ class DeerView {
 // ---------------------------------------------------------------- work zones
 
 function paddleFace(text, fill, sides, turn) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  for (const [color, r] of [[text === 'STOP' ? '#fff' : '#111', 127], [fill, 118]]) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    for (let i = 0; i < sides; i++) ctx.lineTo(128 + Math.cos(turn + (i / sides) * Math.PI * 2) * r, 128 + Math.sin(turn + (i / sides) * Math.PI * 2) * r);
-    ctx.fill();
-  }
-  ctx.fillStyle = text === 'STOP' ? '#fff' : '#111';
-  ctx.font = '700 78px Arial, Helvetica, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 134, 210);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
+  const map = canvasTexture(256, 256, (ctx) => {
+    for (const [color, r] of [[text === 'STOP' ? '#fff' : '#111', 127], [fill, 118]]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < sides; i++) ctx.lineTo(128 + Math.cos(turn + (i / sides) * Math.PI * 2) * r, 128 + Math.sin(turn + (i / sides) * Math.PI * 2) * r);
+      ctx.fill();
+    }
+    ctx.fillStyle = text === 'STOP' ? '#fff' : '#111';
+    ctx.font = '700 78px Arial, Helvetica, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 134, 210);
+  });
   const material = lambert('#ffffff', { map, alphaTest: 0.5, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25 });
   whenNight((on) => { material.emissiveIntensity = on ? 0.9 : 0.25; }); // lit from inside
   return material;

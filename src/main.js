@@ -19,6 +19,7 @@ import { CruiseTrip, cruiseScenario, LOT_LIMIT } from './cruise.js';
 import { QuickDrive, Sky } from './quickdrive.js';
 import { nextHour, TIMES } from './daylight.js';
 import { BEHIND, FOV, mount, nextView, Orbit, rush, viewFor, VIEWS } from './views.js';
+import { handOver, setUpPictures } from './pictures.js';
 import { isDim, readySky, setTime, setUpSky, VIEW_DISTANCE } from './sky.js';
 import { Exam, violations } from './rules.js';
 import { CHAPTERS, Story } from './story.js';
@@ -53,6 +54,7 @@ const phone = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); // phones: fewer pixels, steadier frame rate
 setUpShadows(renderer, phone);
 setUpSky(renderer);
+setUpPictures(renderer);
 
 /** The places to drive: the four-state route, downtown, the parking lot and the DMV's streets, each with its own scene. */
 function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic) {
@@ -988,6 +990,7 @@ function frame(now) {
   if (!backing) rearPlaced = 0;
   mirrors.backing = backing;
   if (running && !backing) tuner.update(dt);
+  handOver();
   if (cockpit) {
     model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams, rear: backing, page: tuner.page, station: settings.values.radio });
     camera.updateMatrixWorld();

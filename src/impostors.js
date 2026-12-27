@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { sunlight } from './nightview.js';
 import { lambert, leafMap, once } from './surfaces.js';
 import { FAR_TREES, foliage, TREES } from './trees.js';
+import { pixelsOf } from './pictures.js';
 
 export const FACES = 4; // sides that a tree has its picture taken from
 const CELL = 192; // px
@@ -117,13 +118,12 @@ export function textures(tones, shapes, w, h) {
 
 /** The leaves as they look from afar: a sampler (u, v, channel) of their light, averaged to size x size. */
 function leavesAt(size) {
-  const { image } = leafMap();
-  const data = image.data ?? image.getContext('2d').getImageData(0, 0, image.width, image.height).data;
-  const step = image.width / size;
+  const { data, width, height } = pixelsOf(leafMap());
+  const step = width / size;
   const small = new Float32Array(size * size * 3);
-  for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const o = (Math.floor(y / step) * size + Math.floor(x / step)) * 3;
-    for (let n = 0; n < 3; n++) { const s = data[(y * image.width + x) * 4 + n] / 255; small[o + n] += (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4) / (step * step); }
+    for (let n = 0; n < 3; n++) { const s = data[(y * width + x) * 4 + n] / 255; small[o + n] += (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4) / (step * step); }
   }
   const wrap = (n) => ((n % size) + size) % size;
   return (u, v, n) => small[(wrap(Math.floor(-v * size)) * size + wrap(Math.floor(u * size))) * 3 + n]; // pictures begin at the top

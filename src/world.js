@@ -10,6 +10,7 @@ import { IMPOSTOR_FROM, Treeline } from './impostors.js';
 import { LANE, BAY, VERGE, STATES, STATE_NAMES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
 import { CROSSOVER } from './stops.js';
 import { buildTrack } from './railroad.js';
+import { handOver } from './pictures.js';
 import { glowing, litAtNight, reflective, whenNight } from './nightview.js';
 import { buildRails, buildRoadside } from './roadside.js';
 import { buildSky } from './sky.js';
@@ -1481,13 +1482,18 @@ export function buildWorld(scene, net, drawStops = () => null, drawScenery = () 
   plain.position.y = -0.6;
   scene.add(plain);
   buildPavement(scene, net);
+  handOver(); // as we go along: all of them at once are too much for some phones
   const solids = []; // everything a car can hit, for the physics
   buildSigns(scene, net, solids);
   const signals = buildSignals(scene, net, solids);
   const blocked = buildBuildings(scene, net, solids);
+  handOver();
   const stops = drawStops(scene, net, solids);
+  handOver();
   const views = buildRoadside(scene, net, solids); // nor may trees hide a stop or grow in it
+  handOver();
   const south = drawScenery(scene, net, solids, earth);
+  handOver();
   const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, south?.trees);
   buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);

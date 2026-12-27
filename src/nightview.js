@@ -1,6 +1,7 @@
 // What night looks like: the student's headlights, surfaces that reflect them, glowing lamps, stars and the moon.
 // By day none of this is drawn, and the shaders skip it.
 import * as THREE from 'three';
+import { canvasTexture } from './pictures.js';
 
 /** Shared by every shader that knows about the night. */
 export const night = {
@@ -235,17 +236,17 @@ export class Glows {
 
 /** Pools of light on the ground, drawn only at night: [{ x, y, z, r }]. */
 export function lightPools(scene, spots, tint = '#ffd9a0', strength = 0.13) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, '#fff');
-  g.addColorStop(0.4, '#8a8a8a');
-  g.addColorStop(1, '#000');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
+  const map = canvasTexture(128, 128, (ctx) => {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, '#fff');
+    g.addColorStop(0.4, '#8a8a8a');
+    g.addColorStop(1, '#000');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  });
+  map.colorSpace = THREE.NoColorSpace;
   const material = new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(canvas), color: new THREE.Color(tint).multiplyScalar(strength), ...ADDED, transparent: true, depthWrite: false, fog: false,
+    map, color: new THREE.Color(tint).multiplyScalar(strength), ...ADDED, transparent: true, depthWrite: false, fog: false,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, spots.length);
@@ -337,23 +338,20 @@ export function buildStars(scene) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   const stars = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, fog: false, ...ADDED }));
   stars.frustumCulled = false;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const halo = ctx.createRadialGradient(128, 128, 30, 128, 128, 128);
-  halo.addColorStop(0, 'rgba(190,210,255,0.55)');
-  halo.addColorStop(0.3, 'rgba(150,175,230,0.16)');
-  halo.addColorStop(1, 'rgba(150,175,230,0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = '#f3f1e4';
-  ctx.beginPath();
-  ctx.arc(128, 128, 34, 0, 7);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(150,152,150,0.45)';
-  for (const [x, y, r] of [[116, 116, 9], [138, 124, 6], [122, 142, 7], [144, 144, 4], [132, 106, 4]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
+  const map = canvasTexture(256, 256, (ctx) => {
+    const halo = ctx.createRadialGradient(128, 128, 30, 128, 128, 128);
+    halo.addColorStop(0, 'rgba(190,210,255,0.55)');
+    halo.addColorStop(0.3, 'rgba(150,175,230,0.16)');
+    halo.addColorStop(1, 'rgba(150,175,230,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#f3f1e4';
+    ctx.beginPath();
+    ctx.arc(128, 128, 34, 0, 7);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(150,152,150,0.45)';
+    for (const [x, y, r] of [[116, 116, 9], [138, 124, 6], [122, 142, 7], [144, 144, 4], [132, 106, 4]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+  });
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, fog: false }));
   moon.position.copy(MOON).multiplyScalar(880);
   moon.scale.setScalar(150);

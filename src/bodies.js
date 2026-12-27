@@ -126,8 +126,8 @@ export function surfaceOf(v) {
   return { form, arch, top, drop, round, inset, shoulder, flank, forward, aft, bend, nose, from };
 }
 
-/** The shell from nose to tail without the cabin. fine: with all its curves. begin, end: only the part between. */
-function shell(v, s, fine, begin = -Infinity, end = Infinity) {
+/** The shell from nose to tail without the cabin. fine: with all its curves; spare: with hardly any. begin, end: only the part between. */
+function shell(v, s, fine, begin = -Infinity, end = Infinity, spare = false) {
   const { front: L, axle: A, wheelRadius: r, half, shape: { sill, deck, cabin, hood }, ridges } = v;
   const { arch, top, drop, round, inset, shoulder, flank, bend } = s;
   const pickup = v.class === 'pickup';
@@ -135,10 +135,10 @@ function shell(v, s, fine, begin = -Infinity, end = Infinity) {
   const [back, gate] = [cabin[0][0] - 0.03, -L + 0.07];
   const foot = cabin[3][0];
   // Points across the top, as shares of its width, with more where the hood has a ridge
-  const across = new Set(fine ? [0.985, 0.93, 0.8, 0.55, 0.28, 0] : pickup ? [0.96, 0.7, 0.35, 0] : [0.96, 0.6, 0]);
+  const across = new Set(fine ? [0.985, 0.93, 0.8, 0.55, 0.28, 0] : spare ? (pickup ? [0.9, 0.5, 0] : [0.85, 0]) : pickup ? [0.96, 0.7, 0.35, 0] : [0.96, 0.6, 0]);
   if (fine) for (const [w, a] of ridges) for (const z of [a - w / 2 - 0.05, a - w / 2, a + w / 2, a + w / 2 + 0.05]) if (z > 0 && z < half * 0.8) across.add(z / (half * 0.9));
   const shares = [...across].sort((a, b) => b - a);
-  const heights = fine ? [0, 0.1, 0.28, 0.48, 0.7, 0.76, 0.9, 1] : [0, 0.28, 0.72, 1];
+  const heights = fine ? [0, 0.1, 0.28, 0.48, 0.7, 0.76, 0.9, 1] : spare ? [0, 0.72, 1] : [0, 0.28, 0.72, 1];
 
   const section = (x, bed) => {
     const near = [-A, A].find((a) => Math.abs(x - a) < arch - 0.001);
@@ -171,7 +171,7 @@ function shell(v, s, fine, begin = -Infinity, end = Infinity) {
 
   const xs = new Set([-L, -L + 0.012, -L + 0.045, -L + 0.1, L - 0.1, L - 0.045, L - 0.012, L, foot, foot - 0.02, cabin[0][0]]);
   if (!fine) for (const x of [-L + 0.012, -L + 0.045, L - 0.012, L - 0.045, foot - 0.02]) xs.delete(x);
-  const turns = fine ? 10 : 4;
+  const turns = fine ? 10 : spare ? 2 : 4;
   for (const a of [-A, A]) {
     for (let k = 0; k <= turns; k++) xs.add(a - arch * Math.cos((Math.PI * k) / turns));
     for (const e of fine ? [0.004, 0.07, 0.15] : [0.01]) { xs.add(a - arch - e); xs.add(a + arch + e); }
@@ -192,7 +192,7 @@ function shell(v, s, fine, begin = -Infinity, end = Infinity) {
   const cap = (x) => {
     const one = section(x, false);
     const n = (one.length + 1) / 2;
-    const m = fine ? 12 : 4;
+    const m = fine ? 12 : spare ? 2 : 4;
     return Array.from({ length: n }, (_, j) => Array.from({ length: m + 1 }, (_, k) => {
       const z = one[j][2] * (2 * (k / m) - 1);
       return bend([x, one[j][1], z]);
@@ -289,7 +289,7 @@ export function lampShape(v, at, kind, fine = true) {
 // ---------------------------------------------------------------- the cabin
 
 /** The windows and roof over the belt line. */
-function cabinOf(v, fine) {
+function cabinOf(v, fine, spare = false) {
   const { width: W, shape: { cabin: [backFoot, backTop, frontTop, frontFoot] }, class: kind } = v;
   const n = FORMS[kind].plan;
   const SKIRT = 0.13;
@@ -330,7 +330,7 @@ function cabinOf(v, fine) {
   };
 
   // Evenly spaced angles round the cabin
-  const count = fine ? 48 : 16;
+  const count = fine ? 48 : spare ? 12 : 16;
   const lengths = [0];
   const dense = Array.from({ length: 721 }, (_, i) => raw((i / 720) * 2 * Math.PI, 0.5));
   for (let i = 1; i < dense.length; i++) lengths.push(lengths[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][2] - dense[i - 1][2]));
@@ -373,20 +373,27 @@ function cabinOf(v, fine) {
 
 // ---------------------------------------------------------------- all together
 
+/** Can a part still be made out from 80 m? Its two longest sides decide. */
+function large(g) {
+  g.computeBoundingBox();
+  const [a, b] = g.boundingBox.getSize(new THREE.Vector3()).toArray().sort((p, q) => q - p);
+  return a * b > 0.12;
+}
+
 /**
  * The body in parts. painted: panels in the car's color; windows and trim carry their own; stripe(y, tall): a band
- * along both flanks. fine: false for a vehicle that is far off.
+ * along both flanks. fine: false for a vehicle that is far off; spare: for one so far that its small parts are left out.
  */
-export function buildBody(v, fine = true) {
+export function buildBody(v, fine = true, spare = false) {
   const { front: L, half, width: W, axle: A, wheelRadius: r, shape: { sill, deck, cabin }, face } = v;
   const s = surfaceOf(v);
   const { arch, flank, shoulder, nose } = s;
   const pickup = v.class === 'pickup';
   const [backFoot, backTop, , frontFoot] = cabin;
   const belt = Math.max(backFoot[1], frontFoot[1]);
-  const top = cabinOf(v, fine);
+  const top = cabinOf(v, fine, spare);
   const { door } = top;
-  const painted = shell(v, s, fine);
+  const painted = shell(v, s, fine, undefined, undefined, spare);
   const trim = [...top.trim, box(2 * L - 0.9, 0.24, W * 0.74, 0, sill + 0.1, 0, BLACK)]; // underbody
   const front = (across, tall, y, z, color, more, finish) => paint(plate(v, true, across, tall, y, z, { fine, ...more }), color, finish);
   const back = (across, tall, y, z, color, more, finish) => paint(plate(v, false, across, tall, y, z, { fine, ...more }), color, finish);
@@ -468,5 +475,6 @@ export function buildBody(v, fine = true) {
     else painted.push(paint(beveled(0.24, 0.035, W * 0.62, 0.016).rotateZ(0.06).translate(backTop[0] + 0.06, backTop[1] + 0.004, 0), '#ffffff')); // spoiler over the back glass
   }
   const stripe = (y, tall) => mergeGeometries([-1, 1].map((side) => band(side, span(-A + arch + 0.04, A - arch - 0.04, 8), (x) => shoulder(x) - y - tall, (x) => shoulder(x) - y, 0.003, '#ffffff')));
+  if (spare) for (const list of [painted, trim]) list.splice(0, Infinity, ...list.filter(large));
   return { painted, windows: top.windows, roofs: top.painted, trim, roof: cabin[1][1] + 0.04, door, belt, stripe };
 }

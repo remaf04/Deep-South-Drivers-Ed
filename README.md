@@ -36,12 +36,12 @@ It then runs full screen and without a connection. New versions download by them
 | `src/views.js` | The six camera views, what turns Orbit, and how the view widens at speed (pure logic) |
 | `src/menu.js` | The menu's tabs, the three steps of Quick Drive and their map |
 | `src/portraits.js` | Takes the menu's pictures of the ten cars |
-| `src/storefronts.js` | Shop fronts: recessed windows, displays, signs and awnings |
+| `src/storefronts.js` | Shop fronts: recessed windows, displays, signs and awnings, and downtown's trim sheet |
 | `src/downtown.js` | Draws downtown and its pedestrians and vans |
 | `src/effects.js` | Draws rain, tire spray, dust, deer, flaggers and cones |
 | `src/railroad.js` | Draws the railroad crossing, its gates and the train |
 | `src/bodies.js` | The shapes of the ten vehicles: curved bodies, glass, grilles, mirrors and lamps |
-| `src/vehicles.js` | Whole vehicles put together, near and far, the log truck and the traffic on the road |
+| `src/vehicles.js` | Whole vehicles put together at three levels of detail, the log truck, and traffic drawn by model |
 | `src/glb.js`, `src/modellamps.js`, `src/modelfile.js` | Turn a `.glb` file into the body of the student's car, light its lamps, and read who made it |
 | `src/surfaces.js` | Textures and materials: asphalt, ground, walls, car paint, dashboard grain, and the soft dark where things meet the ground |
 | `src/sky.js` | Sky dome, clouds, haze, sun and moon, the sky's reflection in shiny things, and the color grade |
@@ -53,6 +53,10 @@ It then runs full screen and without a connection. New versions download by them
 | `src/horizon.js` | The rocket and the Atlanta skyline, seen from far away |
 | `src/kit.js` | Shapes, lettering and night glow shared by the landmarks |
 | `src/roadside.js` | Guardrails, overhead interstate signs, mile markers and billboards |
+| `src/atlas.js` | Packs many small pictures onto a few big ones, such as all road signs |
+| `src/batching.js` | Draws much standing scenery in few goes |
+| `src/impostors.js` | Flat pictures that stand in for distant trees and the rocket |
+| `src/pool.js` | Dust and spray that use the same memory over and over |
 | `src/world.js` | Terrain, pavement, signs, lights, trees, utility poles and buildings |
 | `src/rules.js` | Exam scoring (pure logic) |
 | `src/coach.js` | Practice Mode: coaching tips and their countdown (pure logic) |

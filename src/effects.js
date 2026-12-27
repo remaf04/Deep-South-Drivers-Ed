@@ -6,6 +6,7 @@ import { CAR } from './garage.js';
 import { eyeShine } from './night.js';
 import { night, PAINT, reflective, whenNight } from './nightview.js';
 import { stateWeights } from './network.js';
+import { Nearest, Puffs } from './pool.js';
 
 const lambert = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -118,15 +119,16 @@ function buildSpray(scene) {
   points.onBeforeRender = (renderer) => { material.uniforms.tall.value = (renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(size).y) / 2; };
   scene.add(points);
   let time = 0;
-  /** cars: [{ x, y, z, fx, fz (forward), v, back (m to the rear wheels), half }], nearest first. */
-  return (wet, dt, cars) => {
+  /** cars: the first count are { x, y, z, fx, fz (forward), v, back (m to the rear wheels), half }, nearest first. */
+  return (wet, dt, cars, count) => {
     time += dt;
     let n = 0;
     if (wet > 0.15) {
-      for (const { x, y, z, fx, fz, v, back, half } of cars) {
+      for (let i = 0; i < count; i++) {
+        const { x, y, z, fx, fz, v, back, half } = cars[i];
         if (v < 6 || n >= most) continue;
         const strength = Math.min(1, (v - 6) / 16) * wet;
-        for (const side of [-1, 1]) {
+        for (let side = -1; side < 2; side += 2) {
           for (let k = 0; k < PUFFS; k++, n++) {
             const age = (time * 1.9 + k / PUFFS + (side > 0 ? 0.04 : 0)) % 1;
             const shake = Math.sin((k * 12.9 + side) * 78.2 + Math.floor(time * 1.9 + k / PUFFS) * 3.7);
@@ -157,11 +159,12 @@ export function onGravel(net, x, z) {
 const CLOUDS = 40; // puffs in the air at once
 const [TAN, CLAY] = [new THREE.Color('#dccbab'), new THREE.Color('#cf8a64')];
 
-/** Small puffs where a tire drops onto the shoulder, and a thin trail while it runs there. Returns update(dt, car, dry): see wheels(). */
+/** Small puffs where a tire drops onto the shoulder, and a thin trail while it runs there. Returns update(dt, car, dry): see own(). */
 function buildDust(scene, net) {
   const g = new THREE.BufferGeometry();
-  const at = new THREE.BufferAttribute(new Float32Array(CLOUDS * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  const look = new THREE.BufferAttribute(new Float32Array(CLOUDS * 2), 2).setUsage(THREE.DynamicDrawUsage); // size in m, and how thick
+  const puffs = new Puffs(CLOUDS);
+  const at = new THREE.BufferAttribute(puffs.at, 3).setUsage(THREE.DynamicDrawUsage);
+  const look = new THREE.BufferAttribute(puffs.look, 2).setUsage(THREE.DynamicDrawUsage); // size in m, and how thick
   g.setAttribute('position', at);
   g.setAttribute('look', look);
   const tint = { value: new THREE.Color() };
@@ -194,15 +197,8 @@ function buildDust(scene, net) {
   const size = new THREE.Vector2();
   points.onBeforeRender = (renderer) => { material.uniforms.tall.value = (renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(size).y) / 2; };
   scene.add(points);
-  const puffs = Array.from({ length: CLOUDS }, () => ({ age: 1, life: 1 }));
   const loose = [false, false, false, false];
-  let next = 0;
   let due = 0;
-  const raise = (x, y, z, { fx, fz, v }, strength) => {
-    const any = () => Math.random() - 0.5;
-    Object.assign(puffs[next], { x: x + any() * 0.3, y: y + 0.08, z: z + any() * 0.3, vx: fx * v * 0.4 + any() * 0.9, vy: 0.45 + Math.random() * 0.5, vz: fz * v * 0.4 + any() * 0.9, age: 0, life: 0.7 + Math.random() * 0.7, strength });
-    next = (next + 1) % CLOUDS;
-  };
   return (dt, car, dry) => {
     if (!dt) return;
     const { x, y, z, fx, fz, v, back, half } = car;
@@ -210,22 +206,17 @@ function buildDust(scene, net) {
     const trail = due >= 1;
     if (trail) due %= 1;
     for (let i = 0; i < 4; i++) {
-      const [along, side] = [i < 2 ? back : -back, (i % 2 ? 1 : -1) * half * 0.85];
-      const [wx, wz] = [x + fx * along - fz * side, z + fz * along + fx * side];
+      const along = i < 2 ? back : -back;
+      const side = (i % 2 ? 1 : -1) * half * 0.85;
+      const wx = x + fx * along - fz * side;
+      const wz = z + fz * along + fx * side;
       const now = dry && v > 1.5 && onGravel(net, wx, wz);
       const strength = Math.min(1, v / 14);
-      if (now && !loose[i]) for (let k = 0; k < 5; k++) raise(wx, y, wz, car, 0.75 * strength + 0.1);
-      else if (now && trail && i > 1) raise(wx, y, wz, car, 0.75 * strength);
+      if (now && !loose[i]) for (let k = 0; k < 5; k++) puffs.raise(wx, y, wz, fx * v, fz * v, 0.75 * strength + 0.1);
+      else if (now && trail && i > 1) puffs.raise(wx, y, wz, fx * v, fz * v, 0.75 * strength);
       loose[i] = now;
     }
-    let n = 0;
-    for (const p of puffs) {
-      if ((p.age += dt / p.life) >= 1) continue;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      p.vx *= 1 - 2 * dt; p.vy *= 1 - 1.4 * dt; p.vz *= 1 - 2 * dt;
-      at.setXYZ(n, p.x, p.y, p.z);
-      look.setXY(n++, 0.7 + 2.4 * p.age, p.strength * (1 - p.age) * Math.min(1, p.age * 9));
-    }
+    const n = puffs.step(dt);
     points.visible = n > 0;
     if (!n) return;
     const { AL } = stateWeights(x, z); // red clay
@@ -447,6 +438,7 @@ export class Effects {
     this.hazards = hazards;
     this.rain = buildRain(scene);
     this.spray = buildSpray(scene);
+    this.sprayers = new Nearest(SPRAYERS); // the student first
     this.dust = buildDust(scene, net);
     this.deer = new DeerView(scene);
     this.work = new WorkView(scene, net, hazards.cones);
@@ -461,18 +453,12 @@ export class Effects {
 
   /** The student's car, as the spray and the dust need it. root: its model. */
   own(root, velocity) {
-    const { x, y, z } = root.position;
+    const own = this.sprayers.begin();
     ahead.set(1, 0, 0).applyQuaternion(root.quaternion);
-    return { x, y: y - CAR.rideHeight, z, fx: ahead.x, fz: ahead.z, v: velocity.length(), back: CAR.axle, half: CAR.half };
-  }
-
-  /** Whoever is near enough for their spray to be seen, the student first. */
-  wheels(own) {
-    const { x, z } = own;
-    const others = this.hazards.traffic.cars
-      .map((c) => ({ x: c.x, y: c.y, z: c.z, fx: Math.cos(c.heading), fz: Math.sin(c.heading), v: c.v, back: c.length * 0.3, half: c.width / 2, away: Math.hypot(c.x - x, c.z - z) }))
-      .filter((c) => c.away < 90).sort((a, b) => a.away - b.away);
-    return [own, ...others.slice(0, SPRAYERS - 1)];
+    own.x = root.position.x; own.y = root.position.y - CAR.rideHeight; own.z = root.position.z;
+    own.fx = ahead.x; own.fz = ahead.z;
+    own.v = velocity.length(); own.back = CAR.axle; own.half = CAR.half;
+    return own;
   }
 
   /** velocity: the car's, as a THREE.Vector3; dt is 0 while paused; root: its model. */
@@ -480,7 +466,8 @@ export class Effects {
     const { rain, wet } = this.hazards.weather;
     this.rain(rain && this.net.land?.under(root.position.x, root.position.z) ? 0 : rain, dt, velocity); // none under a roof
     const own = this.own(root, velocity);
-    this.spray(wet, dt, wet > 0.15 ? this.wheels(own) : []);
+    if (wet > 0.15) for (const car of this.hazards.traffic.cars) this.sprayers.offer(car, 90); // near enough for their spray to be seen
+    this.spray(wet, dt, this.sprayers.slots, this.sprayers.count);
     this.dust(dt, own, wet < 0.15);
     this.deer.update(this.hazards, alpha, dt);
     this.work.update(dt || 1);

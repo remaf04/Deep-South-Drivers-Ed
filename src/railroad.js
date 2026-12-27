@@ -108,40 +108,46 @@ export class CrossingView {
     const disc = new THREE.CircleGeometry(0.21, 18);
     this.lit = new THREE.MeshBasicMaterial({ color: '#ff2a1c', toneMapped: false });
     this.dark = new THREE.MeshBasicMaterial({ color: '#3a1210', toneMapped: false });
-    this.lamps = [];
-    this.gates = posts(net).map((at) => {
+    this.lamps = []; // { at, i, small }: all that flash together are one mesh
+    const [standing, signs] = [[], []];
+    const buck = crossbuck();
+    const lamp = (parent, i, x, y, z, turn, small = false) => {
+      const at = new THREE.Object3D();
+      at.position.set(x, y, z);
+      at.rotation.y = turn;
+      if (small) at.scale.setScalar(0.45);
+      parent.add(at);
+      this.lamps.push({ at, i, small });
+    };
+    const arms = posts(net).map((at) => {
       const group = new THREE.Group();
       group.position.set(at.x, net.height(at.x, at.z), at.z);
       group.rotation.y = -Math.atan2(at.dz, at.dx); // +x the way the drivers go
       const pivot = new THREE.Group();
       pivot.position.set(-0.12, 1.15, 0);
-      pivot.add(new THREE.Mesh(bar, metal));
-      const sign = crossbuck();
-      sign.position.set(-0.1, 3.85, 0);
-      sign.rotation.y = -Math.PI / 2;
-      group.add(new THREE.Mesh(post, metal), pivot, sign);
-      for (const face of [-1, 1]) {
-        for (const [i, z] of [-0.5, 0.5].entries()) {
-          const lamp = new THREE.Mesh(disc, this.dark);
-          lamp.position.set(face * 0.05, 2.75, z);
-          lamp.rotation.y = (face * Math.PI) / 2;
-          group.add(lamp);
-          this.lamps.push({ lamp, i });
-        }
-      }
+      group.add(pivot);
+      for (const face of [-1, 1]) for (const [i, z] of [-0.5, 0.5].entries()) lamp(group, i, face * 0.05, 2.75, z, (face * Math.PI) / 2);
       // Two small lights ride on the arm
-      for (const [i, share] of [0.45, 0.95].entries()) {
-        const lamp = new THREE.Mesh(disc, this.dark);
-        lamp.scale.setScalar(0.45);
-        lamp.position.set(-0.05, 0.14, -arm * share);
-        lamp.rotation.y = -Math.PI / 2;
-        pivot.add(lamp);
-        this.lamps.push({ lamp, i });
-      }
-      group.traverse((m) => { m.castShadow = !!m.isMesh; });
-      scene.add(group);
-      return pivot;
+      for (const [i, share] of [0.45, 0.95].entries()) lamp(pivot, i, -0.05, 0.14, -arm * share, -Math.PI / 2, true);
+      group.updateMatrixWorld();
+      standing.push(post.clone().applyMatrix4(group.matrixWorld));
+      signs.push(buck.geometry.clone().rotateY(-Math.PI / 2).translate(-0.1, 3.85, 0).applyMatrix4(group.matrixWorld));
+      return { group, pivot };
     });
+    this.gates = arms.map((o) => o.pivot);
+    this.groups = arms.map((o) => o.group);
+    const whole = (mesh) => { mesh.castShadow = true; mesh.frustumCulled = true; scene.add(mesh); return mesh; };
+    whole(new THREE.Mesh(mergeGeometries(standing), metal));
+    whole(new THREE.Mesh(mergeGeometries(signs), buck.material));
+    const many = (g, material, count) => {
+      const mesh = whole(new THREE.InstancedMesh(g, material, count));
+      mesh.userData.moves = true;
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(arms[0].group.position.x, arms[0].group.position.y + 3, arms[0].group.position.z), 60);
+      return mesh;
+    };
+    this.bars = many(bar, metal, arms.length);
+    this.flashers = [0, 1].map((i) => many(disc, this.dark, this.lamps.filter((l) => l.i === i).length));
+    this.gate = null;
     const shapes = buildTrain();
     this.cars = shapes.map((g) => {
       const mesh = new THREE.Mesh(g, metal);
@@ -155,11 +161,11 @@ export class CrossingView {
   }
 
   glow(glows) {
-    for (const { lamp } of this.lamps) {
-      if (lamp.material !== this.lit) continue;
-      const { x, y, z } = lamp.getWorldPosition(this.spot);
-      glows.add(x, y, z, '#ff2a1c', lamp.scale.x < 1 ? 0.9 : 2.2, 0.9);
-      if (lamp.scale.x >= 1) glows.halo(x, y, z, '#ff2a1c', 2.2, 0.9);
+    for (const { at, i, small } of this.lamps) {
+      if (this.flashers[i].material !== this.lit) continue;
+      const { x, y, z } = this.spot.setFromMatrixPosition(at.matrixWorld);
+      glows.add(x, y, z, '#ff2a1c', small ? 0.9 : 2.2, 0.9);
+      if (!small) glows.halo(x, y, z, '#ff2a1c', 2.2, 0.9);
     }
     const [engine] = this.cars;
     if (!engine.visible) return;
@@ -167,11 +173,22 @@ export class CrossingView {
     glows.add(engine.position.x + dir * 7.9, engine.position.y + 4.2, engine.position.z, '#fff3c4', 7, 1.4);
   }
 
+  /** The arms and what rides on them. gate: 0 up, 1 down. */
+  turn(gate) {
+    this.gate = gate;
+    for (const pivot of this.gates) pivot.rotation.x = (1 - gate) * 1.5;
+    for (const group of this.groups) group.updateMatrixWorld(true);
+    this.gates.forEach((pivot, i) => this.bars.setMatrixAt(i, pivot.matrixWorld));
+    const count = [0, 0];
+    for (const { at, i } of this.lamps) this.flashers[i].setMatrixAt(count[i]++, at.matrixWorld);
+    for (const mesh of [this.bars, ...this.flashers]) mesh.instanceMatrix.needsUpdate = true;
+  }
+
   update({ gate, trainCars }, alpha, dt) {
     this.clock += dt;
     const side = Math.floor(this.clock * 1.8) % 2;
-    for (const { lamp, i } of this.lamps) lamp.material = this.rail.active && i === side ? this.lit : this.dark;
-    for (const pivot of this.gates) pivot.rotation.x = (1 - gate) * 1.5;
+    this.flashers.forEach((mesh, i) => { mesh.material = this.rail.active && i === side ? this.lit : this.dark; });
+    if (gate !== this.gate) this.turn(gate);
     this.cars.forEach((mesh, i) => {
       const c = trainCars[i];
       mesh.visible = !!c;

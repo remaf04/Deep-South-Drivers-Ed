@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bar, beveled, box, buildBody, DARK, GLASS, lampBoxes, lampShape, paint } from './bodies.js';
 import { VEHICLES, vehicleOf } from './garage.js';
-import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
+import { fleetwork, PART, shade, shadePlane, SPARE_FROM } from './surfaces.js';
 import { TRUCK } from './traffic.js';
 
 export { bar, box, paint };
@@ -55,6 +55,43 @@ export function wheel(r, wide, s, fine = true) {
   return mergeGeometries(parts);
 }
 
+/** Marks every vertex of g as a part of PART. */
+function part(g, kind) {
+  const own = g.attributes.color ? g.clone() : paint(g.clone(), '#ffffff');
+  const { color } = own.attributes;
+  for (let i = 0; i < color.count; i++) color.setW(i, PART[kind]);
+  return own;
+}
+/** A model from buildModel() or buildTruck() as one shape, for fleetwork(). */
+const whole = ({ shell, fixed, ...lamps }) => mergeGeometries([part(shell, 'paint'), fixed, ...['head', 'brake', 'left', 'right'].map((k) => part(lamps[k], k))]);
+
+/** A wheel for far off: a drum with a bright face. */
+const drum = (r, wide, s) => [paint(new THREE.CylinderGeometry(r, r, wide, 8, 1, true).rotateX(Math.PI / 2), DARK), paint(new THREE.CircleGeometry(r, 8).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, (s * wide) / 2), DARK),
+  paint(new THREE.CircleGeometry(r * 0.66, 6).rotateY(s > 0 ? 0 : Math.PI).translate(0, 0, s * (wide / 2 + 0.01)), '#8b9094', 'matte')];
+
+/** How a vehicle is drawn: with every curve, with few, or without its small parts. */
+export const LOOKS = ['fine', 'plain', 'spare'];
+const wholes = new Map();
+/** Shapes for fleetwork(), shared by everyone who draws one. slug: of a vehicle, or 'truck'. */
+export function wholeOf(slug, look) {
+  const key = `${slug}|${look}`;
+  if (!wholes.has(key)) wholes.set(key, slug === 'truck' ? whole(truckOf(look)) : look === 'spare' ? spareOf(vehicleOf(slug)) : whole(buildModel(vehicleOf(slug), look === 'fine')));
+  return wholes.get(key);
+}
+const trucks = new Map();
+function truckOf(look) {
+  const bare = look === 'spare';
+  if (!trucks.has(bare)) trucks.set(bare, buildTruck(TRUCK, bare));
+  return trucks.get(bare);
+}
+function spareOf(v) {
+  const { painted, windows, roofs, trim } = buildBody(v, false, true);
+  const wheels = [-v.axle, v.axle].flatMap((x) => [-1, 1].flatMap((s) => drum(v.wheelRadius, 0.24, s).map((g) => g.translate(x, v.wheelRadius, (s * v.track) / 2))));
+  const { head, brake, left, right } = lampBoxes(v);
+  const flat = (list) => mergeGeometries(list.map(([d, h, w, x, y, z]) => new THREE.PlaneGeometry(w, h).rotateY(x > 0 ? Math.PI / 2 : -Math.PI / 2).translate(x + Math.sign(x) * (d / 2 + 0.03), y, z)));
+  return whole({ shell: smooth([...painted, ...roofs]), fixed: smooth([...windows, ...trim, ...wheels]), head: flat(head.slice(0, 2)), brake: flat(brake.slice(0, 2)), left: flat(left), right: flat(right) });
+}
+
 function assemble(v, fine) {
   const { painted, windows, roofs, trim } = buildBody(v, fine);
   const { axle, track, wheelRadius: r } = v;
@@ -70,17 +107,18 @@ function assemble(v, fine) {
 
 const headlights = (x, y, z) => mergeGeometries([-z, z].map((side) => new THREE.BoxGeometry(0.06, 0.13, 0.34).translate(x, y, side)));
 
-const soft = (deep, tall, across, x, y, z, color, r = 0.04) => paint(beveled(deep, tall, across, r).translate(x, y, z), color);
+const rounded = (deep, tall, across, x, y, z, color, r = 0.04) => paint(beveled(deep, tall, across, r).translate(x, y, z), color);
 
-/** Cab, frame and a load of pine logs that hangs out over the tail. */
-function buildTruck({ length, width }) {
+/** Cab, frame and a load of pine logs that hangs out over the tail. bare: for far off. */
+function buildTruck({ length, width }, bare = false) {
+  const soft = (deep, tall, across, x, y, z, color, r) => (bare ? box(deep, tall, across, x, y, z, color) : rounded(deep, tall, across, x, y, z, color, r));
   const L = length / 2;
   const cab = L - 2.6; // back of the cab
   const log = (r, y, z, k) => {
     const long = length - 3.4 + k * 0.25;
     const x = -L + 0.1 + long / 2 - k * 0.1;
-    const bark = new THREE.CylinderGeometry(r, r * 0.86, long, 9, 1, true).rotateZ(Math.PI / 2).translate(x, y, z);
-    const ends = [-1, 1].map((s) => new THREE.CircleGeometry(r, 9).rotateY((s * Math.PI) / 2).translate(x + (s * long) / 2, y, z));
+    const bark = new THREE.CylinderGeometry(r, r * 0.86, long, bare ? 5 : 9, 1, true).rotateZ(Math.PI / 2).translate(x, y, z);
+    const ends = [-1, 1].map((s) => new THREE.CircleGeometry(r, bare ? 5 : 9).rotateY((s * Math.PI) / 2).translate(x + (s * long) / 2, y, z));
     return [paint(bark, k % 2 ? '#6e4d33' : '#7d5a3c'), ...ends.map((g) => paint(g, '#dcb47c'))];
   };
   const fixed = [
@@ -103,7 +141,7 @@ function buildTruck({ length, width }) {
   for (const [y, row] of [[1.42, [-0.84, -0.28, 0.28, 0.84]], [1.9, [-0.56, 0, 0.56]], [2.36, [-0.8, -0.27, 0.27, 0.8]]]) for (const z of row) fixed.push(...log(0.28, y, z, k++ % 5));
   for (const x of [L - 0.95, -L + 1.2, -L + 2.4]) {
     for (const z of [-1, 1]) {
-      const wheel = (r, w, color) => paint(new THREE.CylinderGeometry(r, r, w, 14).rotateX(Math.PI / 2).translate(x, 0.5, z * (width / 2 - 0.17)), color);
+      const wheel = (r, w, color) => paint(new THREE.CylinderGeometry(r, r, w, bare ? 7 : 14).rotateX(Math.PI / 2).translate(x, 0.5, z * (width / 2 - 0.17)), color);
       fixed.push(wheel(0.5, 0.34, DARK), wheel(0.25, 0.36, '#a9aeb2'));
     }
   }
@@ -125,104 +163,161 @@ function buildTruck({ length, width }) {
 /** Heights of the lamps by kind, for their glow in the dark. */
 const LAMP_HEIGHTS = { truck: [1.05, 0.8], ...Object.fromEntries(VEHICLES.map((v) => [v.slug, [v.face.lamps[2], v.tail[2]]])) };
 
-const size = new THREE.Matrix4();
 const CLOSE = 45; // m within which a vehicle is drawn with all its curves
+
+/**
+ * Many vehicles in few draws: all of one model and look together, whatever their color and lamps, and the dark under all of
+ * them. Between begin() and end(), add() every one of them. It takes more room only when there are more than ever before.
+ */
+export class Fleet {
+  constructor(scene, { most = 90, standing = false } = {}) {
+    this.scene = scene;
+    this.standing = standing; // parked cars take the shadows of others
+    this.material = fleetwork();
+    this.rows = new Map(); // `slug|look` -> { mesh, lamps }
+    this.shades = new THREE.InstancedMesh(shadePlane(1, 1), shade(), Math.max(1, most)); // under every car
+    this.shades.frustumCulled = false;
+    this.shades.userData.moves = true;
+    this.shades.count = 0;
+    scene.add(this.shades);
+    this.at = new THREE.Vector3();
+    this.size = new THREE.Matrix4();
+  }
+
+  row(slug, look, room = 6) {
+    const key = `${slug}|${look}`;
+    const old = this.rows.get(key);
+    if (old && old.room >= room) return old;
+    if (old) { old.mesh.removeFromParent(); old.mesh.dispose(); }
+    const shape = wholeOf(slug, look);
+    const g = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(shape.attributes)) g.setAttribute(name, attribute);
+    const lamps = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('lamps', lamps);
+    const mesh = new THREE.InstancedMesh(g, this.material, room);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    mesh.castShadow = look !== 'spare'; // beyond the reach of the sun's shadows
+    mesh.receiveShadow = this.standing;
+    mesh.boundingSphere = new THREE.Sphere();
+    mesh.userData.moves = true;
+    mesh.count = 0;
+    mesh.visible = false;
+    this.scene.add(mesh);
+    const row = { mesh, lamps, room };
+    if (old) { // what was already added in this round
+      mesh.instanceMatrix.array.set(old.mesh.instanceMatrix.array);
+      mesh.instanceColor.array.set(old.mesh.instanceColor.array);
+      lamps.array.set(old.lamps.array);
+      mesh.count = old.mesh.count;
+    }
+    this.rows.set(key, row);
+    return row;
+  }
+
+  begin() {
+    for (const { mesh } of this.rows.values()) mesh.count = 0;
+    this.shades.count = 0;
+  }
+
+  /** matrix: where it stands; color: THREE.Color; head, brake, left, right: see fleetwork(). */
+  add(slug, look, matrix, color, head = 0, brake = 0, left = 0, right = 0) {
+    let row = this.row(slug, look);
+    const i = row.mesh.count;
+    if (i === row.room) row = this.row(slug, look, row.room * 2);
+    row.mesh.setMatrixAt(i, matrix);
+    row.mesh.setColorAt(i, color);
+    row.lamps.setXYZW(i, head, brake, left, right);
+    row.mesh.count++;
+  }
+
+  /** The dark under a vehicle of these measures. */
+  shadeUnder(matrix, length, width) {
+    const { shades } = this;
+    if (shades.count < shades.instanceMatrix.count) shades.setMatrixAt(shades.count++, this.size.makeScale(length, 1, width).premultiply(matrix));
+  }
+
+  end() {
+    for (const { mesh, lamps } of this.rows.values()) {
+      mesh.visible = mesh.count > 0;
+      if (!mesh.visible) continue;
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = lamps.needsUpdate = true;
+      const { center } = mesh.boundingSphere; // around those that are in it now, so that it is skipped when all are out of sight
+      const { array } = mesh.instanceMatrix;
+      center.set(0, 0, 0);
+      for (let i = 0; i < mesh.count; i++) center.add(this.at.fromArray(array, i * 16 + 12));
+      center.divideScalar(mesh.count);
+      let far = 0;
+      for (let i = 0; i < mesh.count; i++) far = Math.max(far, center.distanceToSquared(this.at.fromArray(array, i * 16 + 12)));
+      mesh.boundingSphere.radius = Math.sqrt(far) + 9;
+    }
+    this.shades.instanceMatrix.needsUpdate = true;
+  }
+}
 
 export class TrafficView {
   constructor(scene) {
-    this.scene = scene;
-    this.truck = buildTruck(TRUCK);
-    this.trim = trimwork();
+    this.fleet = new Fleet(scene);
     this.paints = new Map();
-    const lamp = (off, on) => ({ off: new THREE.MeshLambertMaterial({ color: off }), on: new THREE.MeshBasicMaterial({ color: on, toneMapped: false }) });
-    this.red = lamp('#5e1014', '#ff2418');
-    this.amber = lamp('#7c4a12', '#ffa412');
-    this.tail = new THREE.MeshBasicMaterial({ color: '#8f1610' }); // lights on, not braking
-    this.head = new THREE.MeshBasicMaterial({ color: '#c9d0d4' }); // shared: everyone's go on together
-    this.shades = new THREE.InstancedMesh(shadePlane(1, 1), shade(), 90); // under every car
-    this.shades.frustumCulled = false;
-    this.shades.userData.moves = true;
-    scene.add(this.shades);
-    this.meshes = new Map(); // car id -> { group, brake, left, right }
+    this.drawn = new Map(); // car id -> { pose, close, left, right }
+    this.spare = []; // of cars that have left, for those still to come
     this.clock = 0;
+    this.round = 0;
   }
 
   paint(color) {
-    if (!this.paints.has(color)) this.paints.set(color, paintwork(color));
+    if (!this.paints.has(color)) this.paints.set(color, new THREE.Color(color));
     return this.paints.get(color);
-  }
-
-  create(car) {
-    // Two sets of shapes: with every curve for close by, and a plain one for far off
-    const looks = car.kind === 'truck' ? [this.truck, this.truck] : [buildModel(vehicleOf(car.kind)), buildModel(vehicleOf(car.kind), false)];
-    const [, model] = looks;
-    const parts = {};
-    const group = new THREE.Group();
-    const add = (g, material) => {
-      const mesh = new THREE.Mesh(g, material);
-      group.add(mesh);
-      return mesh;
-    };
-    parts.shell = add(model.shell, this.paint(car.paint));
-    parts.fixed = add(model.fixed, this.trim);
-    parts.shell.castShadow = parts.fixed.castShadow = true;
-    parts.head = add(model.head, this.head);
-    Object.assign(parts, { brake: add(model.brake, this.red.off), left: add(model.left, this.amber.off), right: add(model.right, this.amber.off) });
-    group.rotation.order = 'YZX';
-    this.scene.add(group);
-    return { group, ...parts, parts, looks, close: false };
   }
 
   /** alpha blends between the last two simulation steps. eye: where the student is. */
   update(cars, alpha, dt, headlights, eye) {
-    this.head.color.set(headlights ? '#ffffff' : '#aeb6ba');
     this.clock += dt;
-    const seen = new Set();
+    this.round++;
+    const { fleet } = this;
+    fleet.begin();
     for (const car of cars) {
-      seen.add(car.id);
-      if (!this.meshes.has(car.id)) this.meshes.set(car.id, this.create(car));
-      const drawn = this.meshes.get(car.id);
-      const { group, brake, left, right } = drawn;
-      const { prev } = car;
-      const mix = (k) => prev[k] + (car[k] - prev[k]) * alpha;
-      const turn = car.heading - prev.heading;
-      group.position.set(mix('x'), mix('y'), mix('z'));
-      group.rotation.set(0, -(prev.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha), mix('pitch'));
-      const close = Math.hypot(group.position.x - eye.x, group.position.z - eye.z) < (drawn.close ? CLOSE + 4 : CLOSE);
-      if (close !== drawn.close) {
-        drawn.close = close;
-        for (const [name, mesh] of Object.entries(drawn.parts)) mesh.geometry = drawn.looks[close ? 0 : 1][name];
+      let drawn = this.drawn.get(car.id);
+      if (!drawn) {
+        drawn = this.spare.pop() ?? { pose: new THREE.Object3D(), close: false, left: false, right: false, round: 0 };
+        drawn.pose.rotation.order = 'YZX';
+        this.drawn.set(car.id, drawn);
+        for (const look of LOOKS) fleet.row(car.kind, look); // all of it now, not at the moment it comes close
       }
-      brake.material = car.braking ? this.red.on : headlights ? this.tail : this.red.off;
+      drawn.round = this.round;
+      const { pose } = drawn;
+      const { prev } = car;
+      const turn = car.heading - prev.heading;
+      pose.position.set(prev.x + (car.x - prev.x) * alpha, prev.y + (car.y - prev.y) * alpha, prev.z + (car.z - prev.z) * alpha);
+      pose.rotation.set(0, -(prev.heading + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha), prev.pitch + (car.pitch - prev.pitch) * alpha);
+      pose.updateMatrix();
+      const away = Math.hypot(pose.position.x - eye.x, pose.position.z - eye.z);
+      drawn.close = away < (drawn.close ? CLOSE + 4 : CLOSE);
       const flash = (this.clock + car.id * 0.13) % 0.7 < 0.35;
-      left.material = car.signal === 'left' && flash ? this.amber.on : this.amber.off;
-      right.material = car.signal === 'right' && flash ? this.amber.on : this.amber.off;
+      drawn.left = car.signal === 'left' && flash;
+      drawn.right = car.signal === 'right' && flash;
+      fleet.add(car.kind, drawn.close ? 'fine' : away < SPARE_FROM ? 'plain' : 'spare', pose.matrix, this.paint(car.paint), headlights ? 1 : 0, car.braking ? 1 : headlights ? 0.5 : 0, drawn.left ? 1 : 0, drawn.right ? 1 : 0);
+      fleet.shadeUnder(pose.matrix, car.length, car.width);
     }
-    this.shades.count = Math.min(cars.length, 90);
-    for (let i = 0; i < this.shades.count; i++) {
-      const { group } = this.meshes.get(cars[i].id);
-      group.updateMatrix();
-      this.shades.setMatrixAt(i, size.makeScale(cars[i].length, 1, cars[i].width).premultiply(group.matrix));
-    }
-    this.shades.instanceMatrix.needsUpdate = true;
+    fleet.end();
     this.cars = cars;
-    for (const [id, { group }] of this.meshes) {
-      if (seen.has(id)) continue;
-      this.scene.remove(group); // geometry and materials are shared, nothing to free
-      this.meshes.delete(id);
+    for (const [id, drawn] of this.drawn) {
+      if (drawn.round === this.round) continue;
+      this.drawn.delete(id);
+      this.spare.push(Object.assign(drawn, { close: false }));
     }
   }
 
   /** Everyone's lamps in the dark. flashes(id): is this driver flashing the student? */
   glow(glows, eye, flashes) {
     for (const { id, kind, length, width, braking } of this.cars) {
-      const { group, left, right } = this.meshes.get(id);
-      const p = group.position;
+      const { pose, left, right } = this.drawn.get(id);
+      const p = pose.position;
       const far = Math.hypot(p.x - eye.x, p.z - eye.z);
       if (far > 650) continue;
-      const [fx, fz] = [Math.cos(group.rotation.y), -Math.sin(group.rotation.y)];
+      const [fx, fz] = [Math.cos(pose.rotation.y), -Math.sin(pose.rotation.y)];
       const lamp = (along, side, up, tint, size, power, facing) => {
-        glows.add(p.x + fx * along - fz * side, p.y + up + Math.sin(group.rotation.z) * along, p.z + fz * along + fx * side, tint, size, power, fx * facing, fz * facing);
+        glows.add(p.x + fx * along - fz * side, p.y + up + Math.sin(pose.rotation.z) * along, p.z + fz * along + fx * side, tint, size, power, fx * facing, fz * facing);
       };
       const [up, low] = LAMP_HEIGHTS[kind];
       const flash = flashes(id);
@@ -230,8 +325,8 @@ export class TrafficView {
         lamp(length / 2, side * (width / 2 - 0.27), up, '#fff0d0', flash ? 4.5 : far > 160 ? 2.6 : 1.7, flash ? 1.6 : 0.9, 1);
         lamp(-length / 2, side * (width / 2 - 0.3), low, '#ff2418', braking ? 1.4 : 0.8, braking ? 1 : 0.5, -1);
       }
-      if (left.material === this.amber.on) lamp(-length / 2, -width / 2, low, '#ffa412', 1.1, 0.9, -1);
-      if (right.material === this.amber.on) lamp(-length / 2, width / 2, low, '#ffa412', 1.1, 0.9, -1);
+      if (left) lamp(-length / 2, -width / 2, low, '#ffa412', 1.1, 0.9, -1);
+      if (right) lamp(-length / 2, width / 2, low, '#ffa412', 1.1, 0.9, -1);
     }
   }
 }

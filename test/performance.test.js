@@ -1,0 +1,169 @@
+// What keeps it smooth on phones: pictures packed on one sheet, scenery drawn in few goes, distant things drawn simply, and
+// particles that are never allocated on the way.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { pack } from '../src/atlas.js';
+import { inSquares, sidesOf, within } from '../src/batching.js';
+import { VEHICLES } from '../src/garage.js';
+import { frameOf, takePicture } from '../src/impostors.js';
+import { Nearest, Puffs } from '../src/pool.js';
+import { Blocks } from '../src/storefronts.js';
+import { PART, SPARE_FROM } from '../src/surfaces.js';
+import { FAR_TREES } from '../src/trees.js';
+import { Fleet, LOOKS, TrafficView, wholeOf } from '../src/vehicles.js';
+
+// The dark under a car is a picture; nobody looks at it here
+const pen = new Proxy(() => pen, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
+globalThis.document ??= { createElement: () => ({ getContext: () => pen }) };
+
+const triangles = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+
+test('pictures on an atlas never touch each other and fit on what a phone takes', () => {
+  const boxes = Array.from({ length: 60 }, (_, i) => [i % 7 ? 512 : 1024, 150 + ((i * 97) % 600)]);
+  const margin = 16;
+  const { spots, pages } = pack(boxes, { margin });
+  assert.equal(spots.length, boxes.length);
+  for (const [w, h] of pages) assert.ok(w <= 4096 && h <= 4096, `${w} x ${h}`);
+  boxes.forEach(([w, h], i) => {
+    const a = spots[i];
+    assert.ok(a.x >= margin && a.y >= margin && a.x + w + margin <= pages[a.page][0] && a.y + h + margin <= pages[a.page][1]);
+    for (let j = 0; j < i; j++) {
+      const b = spots[j];
+      if (a.page !== b.page) continue;
+      assert.ok(a.x >= b.x + boxes[j][0] + 2 * margin || b.x >= a.x + w + 2 * margin || a.y >= b.y + boxes[j][1] + 2 * margin || b.y >= a.y + h + 2 * margin, `${i} on ${j}`);
+    }
+  });
+  assert.equal(pack([[4000, 3000], [4000, 3000]]).pages.length, 2);
+  assert.throws(() => pack([[5000, 10]]));
+});
+
+test('a shape cut into squares keeps every triangle, each in a sphere around it', () => {
+  const g = new THREE.PlaneGeometry(900, 500, 30, 20).rotateX(-Math.PI / 2);
+  const parts = inSquares(g, 300);
+  assert.ok(parts.length > 4 && parts.length <= 16);
+  assert.equal(parts.reduce((n, p) => n + triangles(p), 0), triangles(g));
+  const p = new THREE.Vector3();
+  for (const part of parts) {
+    assert.equal(part.attributes.position, g.attributes.position); // corners are shared, not copied
+    for (const i of part.index.array) assert.ok(part.boundingSphere.distanceToPoint(p.fromBufferAttribute(g.attributes.position, i)) < 1e-3);
+    assert.ok(part.boundingSphere.radius < 300);
+  }
+  const box = new THREE.BoxGeometry(2, 4, 6);
+  assert.equal(triangles(sidesOf(box, [0, 1, 4])), 6);
+  assert.ok(Array.from(sidesOf(box, [2]).attributes.normal.array).every((n, i) => n === [0, 1, 0][i % 3]));
+});
+
+test('only what stands within reach is drawn, in one go', () => {
+  const spots = Array.from({ length: 100 }, (_, i) => ({ x: i * 45, z: 0, matrix: new THREE.Matrix4().setPosition(i * 45, 0, 0) }));
+  const [mesh, refresh] = within(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), spots, 400);
+  refresh({ x: 2000, z: 0 });
+  assert.ok(mesh.count >= 17 && mesh.count <= 19, String(mesh.count));
+  const { version } = mesh.instanceMatrix;
+  refresh({ x: 2003, z: 0 });
+  assert.equal(mesh.instanceMatrix.version, version); // not again for a few metres
+  refresh({ x: 1e5, z: 0 });
+  assert.equal(mesh.visible, false);
+});
+
+test('every vehicle has three looks, the last without small parts, all with its lamps', () => {
+  for (const slug of [...VEHICLES.map((v) => v.slug), 'truck']) {
+    const [fine, plain, spare] = LOOKS.map((look) => wholeOf(slug, look));
+    assert.ok(triangles(spare) < 1400 && triangles(spare) < triangles(plain) * 0.65 && triangles(plain) <= triangles(fine), slug);
+    for (const g of [fine, plain, spare]) {
+      const marks = new Set(Array.from({ length: g.attributes.color.count }, (_, i) => g.attributes.color.getW(i)));
+      for (const part of Object.values(PART)) assert.ok(marks.has(part), `${slug}: ${part}`);
+    }
+    // As large from afar as from close by
+    for (const g of [plain, spare]) g.computeBoundingBox();
+    const [a, b] = [plain, spare].map((g) => g.boundingBox.getSize(new THREE.Vector3()));
+    assert.ok(Math.abs(a.x - b.x) < 0.15 && Math.abs(a.y - b.y) < 0.15 && Math.abs(a.z - b.z) < 0.35, `${slug}: ${a.toArray()} ${b.toArray()}`);
+  }
+});
+
+const car = (id, x, extra = {}) => ({ id, x, y: 0, z: 0, heading: 0, pitch: 0, prev: { x, y: 0, z: 0, heading: 0, pitch: 0 }, kind: 'toyota-camry', paint: '#b3202a', length: 4.9, width: 1.84, signal: null, braking: false, ...extra });
+
+test('traffic is drawn by model and distance, and makes nothing new once it is on the road', () => {
+  const scene = new THREE.Scene();
+  const view = new TrafficView(scene);
+  const cars = [car(1, 20), car(2, 60, { braking: true }), car(3, SPARE_FROM + 5), car(4, 300), car(5, 25)];
+  const eye = { x: 0, z: 0 };
+  const count = (look) => view.fleet.rows.get(`toyota-camry|${look}`).mesh.count;
+  view.update(cars, 1, 1 / 60, true, eye);
+  assert.deepEqual(LOOKS.map(count), [2, 1, 2]);
+  assert.equal(view.fleet.shades.count, 5);
+  const { lamps } = view.fleet.rows.get('toyota-camry|plain');
+  assert.deepEqual(Array.from(lamps.array.slice(0, 4)), [1, 1, 0, 0]); // headlights and brakes
+  const [things, rows] = [scene.children.length, [...view.fleet.rows.values()]];
+  for (let i = 0; i < 300; i++) {
+    for (const c of cars) c.x = c.prev.x += 1;
+    if (i === 100) { cars.pop(); cars.push(car(9, 40)); }
+    view.update(cars, 1, 1 / 60, false, eye);
+  }
+  assert.equal(scene.children.length, things);
+  assert.ok(rows.every((row, i) => row === [...view.fleet.rows.values()][i]));
+  assert.deepEqual(LOOKS.map(count), [0, 0, 5]);
+  assert.equal(view.drawn.size, 5);
+});
+
+test('a fleet takes more room when it must, and loses nobody', () => {
+  const fleet = new Fleet(new THREE.Scene(), { most: 40 });
+  fleet.begin();
+  const [m, c] = [new THREE.Matrix4(), new THREE.Color('#123456')];
+  for (let i = 0; i < 30; i++) fleet.add('honda-civic', 'spare', m.makeTranslation(i, 0, 0), c, 1);
+  fleet.end();
+  const { mesh, lamps } = fleet.rows.get('honda-civic|spare');
+  assert.equal(mesh.count, 30);
+  for (let i = 0; i < 30; i++) { mesh.getMatrixAt(i, m); assert.equal(m.elements[12], i); assert.equal(lamps.getX(i), 1); }
+});
+
+test('a picture of a tree shows what the tree is: a crown, a trunk, and nothing beside them', () => {
+  const g = FAR_TREES.pine();
+  const frame = frameOf(g);
+  const S = 96;
+  const [tones, shapes] = [new Uint8Array(S * S * 4), new Uint8Array(S * S * 4)];
+  const filled = takePicture(g, 0, frame, [0, 0, S, S], S, tones, shapes, (c, u, v, facing, out) => { for (let k = 0; k < 4; k++) out[k] = c[k]; return true; });
+  assert.ok(filled > 0.12 && filled < 0.7, String(filled));
+  const row = (up) => { let n = 0; const y = Math.floor(((up - frame.low) / (frame.high - frame.low)) * S); for (let x = 0; x < S; x++) n += tones[(y * S + x) * 4 + 3] > 0; return n; };
+  assert.ok(row(5) >= 3 && row(5) < 20, `trunk ${row(5)}`);
+  assert.ok(row(13) > 35, `crown ${row(13)}`);
+  // Surfaces look towards the viewer, who stands at +x
+  let [sum, n] = [0, 0];
+  for (let i = 0; i < S * S; i++) if (tones[i * 4 + 3]) { sum += shapes[i * 4] / 127.5 - 1; n++; }
+  assert.ok(sum / n > 0.4);
+});
+
+test('a street of shops is one mesh for every square of the town', () => {
+  const blocks = new Blocks();
+  const wall = blocks.as(1);
+  for (const x of [10, 20, 400]) wall.face([[x, 0, 5], [x + 4, 0, 5], [x + 4, 3, 5], [x, 3, 5]], [0, 0, 1]);
+  blocks.as(4, () => [0, 0, 0.5, 0.5]).face([[12, 0, 5], [16, 0, 5], [16, 3, 5], [12, 3, 5]], [0, 0, 1]);
+  const meshes = blocks.meshes(new THREE.MeshBasicMaterial());
+  assert.deepEqual(meshes.map((m) => triangles(m.geometry)), [6, 2]);
+  assert.deepEqual([...new Set(meshes[0].geometry.attributes.wear.array)], [1, 4]);
+});
+
+test('dust and spray use the same places over and over', () => {
+  const puffs = new Puffs(40);
+  const arrays = Object.values(puffs).filter((v) => v instanceof Float32Array);
+  let k = 5;
+  const any = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2000; i++) {
+    if (i < 1500) puffs.raise(1, 2, 3, 10, 0, 0.8, any);
+    const n = puffs.step(1 / 60);
+    assert.ok(n <= 40);
+    for (let j = 0; j < n * 3; j++) assert.ok(Number.isFinite(puffs.at[j]));
+  }
+  assert.equal(puffs.up, 0); // it settles
+  assert.deepEqual(Object.values(puffs).filter((v) => v instanceof Float32Array), arrays);
+
+  const near = new Nearest(4);
+  const slots = new Set(near.slots);
+  for (let round = 0; round < 3; round++) {
+    const own = near.begin();
+    own.x = own.z = 0;
+    for (const x of [50, 10, 95, 30, 20, 70]) near.offer(car(1, x), 90);
+    assert.deepEqual(near.slots.slice(0, near.count).map((s) => s.x), [0, 10, 20, 30]);
+    assert.deepEqual(new Set(near.slots), slots);
+  }
+});

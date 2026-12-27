@@ -5,14 +5,14 @@ import {
   addMesh, approaches, ASPHALT, freeze, limitSign, plaque, plate, rebuilt, ROAD_CLOSED, signKit, signText, WHITE, words, YELLOW, yawTowards,
 } from './world.js';
 import { buildSky } from './sky.js';
-import { canvasTexture, DECAL, edgeShade, footShade, lambert, paintwork, random, roadway, shade, shadePlane, trimwork, walls, wheelMarks } from './surfaces.js';
-import { foliage, TREES } from './trees.js';
+import { canvasTexture, DECAL, edgeShade, fleetwork, footShade, lambert, random, roadway, SPARE_FROM, WEAR, wheelMarks } from './surfaces.js';
+import { grove } from './impostors.js';
 import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
-import { box, buildModel, paint } from './vehicles.js';
-import { PAINTS, trafficKind, VEHICLES } from './garage.js';
-import { Batch, SHOP_H, Storefronts } from './storefronts.js';
-import { lightPools, litAtNight, reflective, whenNight } from './nightview.js';
+import { box, Fleet, paint, wholeOf } from './vehicles.js';
+import { PAINTS, trafficKind, VEHICLES, vehicleOf } from './garage.js';
+import { Blocks, SHOP_H, Storefronts, trimSheet } from './storefronts.js';
+import { lightPools, reflective, whenNight } from './nightview.js';
 
 const HALF = 13;
 const EDGE = HALF + STUB; // where the closed-off streets end
@@ -39,55 +39,68 @@ export function instances(scene, g, material, poses) {
 
 const NEAR = 32; // m within which a parked car is drawn with all its curves
 const FAR = 260; // and beyond which it is not drawn
+const PLOT = 100; // m
 
 /**
- * Parked cars: { x, y, z, kind, yaw, color }. Returns sort(position), to call as the student moves: it hands each car
- * to the fine or to the plain copy of its kind.
+ * Parked cars: { x, y, z, kind, yaw, color }. Returns sort(position), to call as the student moves. Those farther away
+ * than SPARE_FROM never change, so they are one mesh for every PLOT, which folds away whoever is nearer.
  */
 export function buildParked(scene, parked) {
-  const fleets = [];
-  for (const vehicle of VEHICLES) {
-    const poses = parked.filter((c) => c.kind === vehicle.slug);
-    if (!poses.length) continue;
-    const plain = poses.map(({ color, ...p }) => p);
-    instances(scene, shadePlane(vehicle.length, vehicle.width), shade(), plain).castShadow = false;
-    const copies = (fine) => {
-      const { shell, fixed, brake, head } = buildModel(vehicle, fine);
-      return [instances(scene, shell, paintwork('#ffffff'), poses), instances(scene, mergeGeometries([fixed, paint(brake.clone(), '#5e1014'), paint(head.clone(), '#aeb6ba')]), trimwork(), plain)];
-    };
-    const [fine, far] = [copies(true), copies(false)];
-    for (const mesh of far) mesh.castShadow = false; // the soft one under it is enough
-    const spots = poses.map(({ color }, i) => { const m = new THREE.Matrix4(); fine[0].getMatrixAt(i, m); return { m, x: m.elements[12], z: m.elements[14], color: new THREE.Color(color) }; });
-    fleets.push({ fine, far, spots });
-  }
+  if (!parked.length) return () => {};
+  const fleet = new Fleet(scene, { most: parked.length, standing: true });
+  const [turn, one] = [new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)];
+  const up = new THREE.Vector3(0, 1, 0);
+  const color = new THREE.Color();
+  const eye = { value: new THREE.Vector2() };
+  const plots = new Map(); // `x|z` -> the shapes in it
+  const spots = parked.map((c) => {
+    const { length, width } = vehicleOf(c.kind);
+    const spot = { kind: c.kind, x: c.x, z: c.z, color: new THREE.Color(c.color), matrix: new THREE.Matrix4().compose(new THREE.Vector3(c.x, c.y ?? LEVEL, c.z), turn.setFromAxisAngle(up, c.yaw ?? 0), one) };
+    fleet.shadeUnder(spot.matrix, length, width);
+    fleet.row(c.kind, 'fine');
+    fleet.row(c.kind, 'plain');
+    const g = wholeOf(c.kind, 'spare').clone().applyMatrix4(spot.matrix);
+    const { color: tones, position: { count } } = g.attributes;
+    for (let i = 0; i < count; i++) {
+      const part = tones.getW(i);
+      if (part < 1.5) continue;
+      color.copy(part < 2.5 ? spot.color : LAMPS_OFF[part - 3]);
+      tones.setXYZW(i, color.r, color.g, color.b, part < 2.5 ? part : 0);
+    }
+    g.setAttribute('spot', new THREE.BufferAttribute(Float32Array.from({ length: count * 2 }, (_, i) => (i % 2 ? c.z : c.x)), 2));
+    const key = `${Math.floor(c.x / PLOT)}|${Math.floor(c.z / PLOT)}`;
+    plots.set(key, [...plots.get(key) ?? [], g]);
+    return spot;
+  });
+  fleet.shades.computeBoundingSphere();
+  fleet.shades.frustumCulled = true;
+  const folding = fleetwork({ eye, far: FAR });
+  const away = [...plots.values()].map((list) => {
+    const mesh = addMesh(scene, mergeGeometries(list), folding);
+    mesh.geometry.computeBoundingSphere();
+    return mesh;
+  });
   let last = null;
-  const sort = ({ x, z }) => {
+  return ({ x, z }) => {
     if (last && Math.hypot(x - last.x, z - last.z) < 3) return;
     last = { x, z };
-    for (const { fine, far, spots } of fleets) {
-      let [near, away] = [0, 0];
-      for (const spot of spots) {
-        const gap = Math.hypot(spot.x - x, spot.z - z);
-        if (gap > FAR) continue;
-        const close = gap < NEAR;
-        const at = close ? near++ : away++;
-        const [shell, fixed] = close ? fine : far;
-        shell.setMatrixAt(at, spot.m);
-        shell.setColorAt(at, spot.color);
-        fixed.setMatrixAt(at, spot.m);
-      }
-      for (const [meshes, count] of [[fine, near], [far, away]]) {
-        for (const mesh of meshes) {
-          mesh.count = count;
-          mesh.visible = count > 0;
-          mesh.instanceMatrix.needsUpdate = true;
-          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-        }
-      }
+    eye.value.set(x, z);
+    const { count } = fleet.shades;
+    fleet.begin();
+    fleet.shades.count = count; // they stay where they are
+    for (const { kind, matrix: at, color: coat, ...spot } of spots) {
+      const gap = Math.hypot(spot.x - x, spot.z - z);
+      if (gap < SPARE_FROM) fleet.add(kind, gap < NEAR ? 'fine' : 'plain', at, coat);
+    }
+    fleet.end();
+    for (const mesh of away) {
+      const { center, radius } = mesh.geometry.boundingSphere;
+      const gap = Math.hypot(center.x - x, center.z - z);
+      mesh.visible = gap - radius < FAR && gap + radius > SPARE_FROM;
     }
   };
-  return sort;
 }
+const LAMPS_OFF = ['#aeb6ba', '#5e1014', '#7c4a12', '#7c4a12'].map((c) => new THREE.Color(c)); // head, brake, left, right
 
 // ---------------------------------------------------------------- streets
 
@@ -169,7 +182,7 @@ function buildStreets(scene, net) {
 
   const slabs = [];
   const gutters = []; // the dark along each curb
-  for (const { x0, x1, z0, z1 } of blocks()) {
+  for (const { x0, x1, z0, z1 } of quarters()) {
     const r = HALF - PAVED;
     const rim = [];
     for (const [cx, cz, from] of [[x1 - r, z1 - r, 0], [x0 + r, z1 - r, 1], [x0 + r, z0 + r, 2], [x1 - r, z0 + r, 3], [x1 - r, z1 - r, 4]]) {
@@ -200,7 +213,7 @@ function buildStreets(scene, net) {
 }
 
 /** Every block, curb to curb: nine inside the grid and a ring round it. */
-function blocks() {
+function quarters() {
   const spans = (lines) => [-1, ...lines.keys()].map((i) => [i < 0 ? lines[0] - EDGE : lines[i] + PAVED, i === lines.length - 1 ? lines[i] + EDGE : lines[i + 1] - PAVED]);
   return spans(xs).flatMap(([x0, x1], i) => spans(zs).map(([z0, z1], j) => ({ x0, x1, z0, z1, i, j })));
 }
@@ -215,8 +228,7 @@ const FLOOR = 3.5;
 function buildBuildings(scene, solids) {
   const rnd = random(77);
   // One tile is a 4 m bay of one floor. Two window styles; vertex colours give the brick.
-  const windows = [0, 1].map((style) => {
-    const t = canvasTexture(512, 448, (ctx, W, H) => {
+  const windows = (ctx, style, W, H) => {
       const [w, h] = [128, 112];
       ctx.scale(W / w, H / h);
       ctx.fillStyle = '#ffffff';
@@ -244,13 +256,9 @@ function buildBuildings(scene, solids) {
         ctx.fillStyle = 'rgba(0,0,0,0.28)'; // the shadow of the wall over it
         ctx.fillRect(x, 22, ww, 5);
       }
-    });
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    return t;
-  });
+  };
   // The light that comes out of them at night: some windows upstairs, most shops
-  const upstairs = (style) => {
-    const t = canvasTexture(1024, 896, (ctx, W, H) => {
+  const upstairs = (ctx, style, W, H) => {
       const pick = random(40 + style);
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, W, H);
@@ -264,13 +272,10 @@ function buildBuildings(scene, solids) {
           ctx.fillRect((i % 8) * 128 + x + ww / 2 - 2, (i >> 3) * 112 + 22, 4, 60);
         }
       }
-    });
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(1 / 8, 1 / 8);
-    return t;
   };
-  const [plainA, plainB, flat, bricks] = [new Batch(), new Batch(), new Batch(), new Batch()];
-  const fronts = new Storefronts(SHOPS.map((name) => ({ name })));
+  const blocks = new Blocks();
+  const [plainA, plainB, flat, bricks] = ['tileA', 'tileB', 'stucco', 'brick'].map((wear) => blocks.as(WEAR[wear]));
+  const fronts = new Storefronts(SHOPS.map((name) => ({ name })), (shops) => ({ blocks, sheet: trimSheet(shops, windows, upstairs) }));
   const base = LEVEL + CURB;
   let shop = 0;
   /** front: the arm (N, E, S, W) of the side with shops. */
@@ -312,7 +317,7 @@ function buildBuildings(scene, solids) {
     return Array.from({ length: count }, (_, i) => [from + ((to - from) * i) / count, from + ((to - from) * (i + 1)) / count]);
   };
   const floors = () => 1 + Math.floor(rnd() ** 1.6 * 8);
-  for (const { x0: a, x1: b, z0: c, z1: d, i, j } of blocks()) {
+  for (const { x0: a, x1: b, z0: c, z1: d, i, j } of quarters()) {
     const [x0, x1, z0, z1] = [a + PATH, b - PATH, c + PATH, d - PATH];
     const deep = 15;
     if (i === 2 && j === 0) building(x0, x1, z1 - 24, z1, 1, ['S'], 'SCHOOL'); // the school, across from its zone
@@ -331,15 +336,7 @@ function buildBuildings(scene, solids) {
   for (const [p, q] of lots(x0, x1)) { building(p, q, z0 - 20, z0, tall(), ['S']); building(p, q, z1, z1 + 20, tall(), ['N']); }
   for (const [p, q] of lots(z0, z1)) { building(x0 - 20, x0, p, q, tall(), ['E']); building(x1, x1 + 20, p, q, tall(), ['W']); }
 
-  const put = (b, map, lit) => {
-    const mesh = b.mesh(walls('brick', '#ffffff', { vertexColors: true, map }, '#ffffff'));
-    scene.add(mesh);
-    litAtNight(mesh, () => lambert('#ffffff', { vertexColors: true, map, emissive: '#ffffff', emissiveMap: lit(), emissiveIntensity: 0.8 }));
-  };
-  put(plainA, windows[0], () => upstairs(0));
-  put(plainB, windows[1], () => upstairs(1));
-  scene.add(flat.mesh(walls('stucco', '#ffffff', { vertexColors: true })));
-  scene.add(bricks.mesh(walls('brick', '#ffffff', { vertexColors: true })));
+  scene.add(...blocks.meshes(fronts.sheet.material));
   fronts.finish(scene);
 }
 
@@ -364,7 +361,7 @@ function buildCurbside(scene, net, solids) {
     for (const side of [-1, 1]) {
       if (road !== bay.road || side < 0) for (let s = 20.5; s < road.length - 17; s += 7) if (rnd() < 0.42) park(road, s, side);
       for (const s of [24, road.length - 24]) lamps.push(at(road, s, side * (PAVED + 0.95)));
-      for (const s of [34, 48, 62]) trees.push({ ...at(road, s, side * (PAVED + 1.5)), y: LEVEL + CURB - 0.1, scale: 0.75 + rnd() * 0.3, yaw: rnd() * 6 });
+      for (const s of [34, 48, 62]) trees.push({ ...at(road, s, side * (PAVED + 1.5)), y: LEVEL + CURB - 0.1, scale: 0.75 + rnd() * 0.3, turn: rnd() * 6 });
     }
   }
   const sortParked = buildParked(scene, cars);
@@ -378,7 +375,7 @@ function buildCurbside(scene, net, solids) {
       return { ...pose, y: LEVEL, kind: neighbour.slug, color: ['#971d22', '#1f3c6b'][i] };
     }));
   });
-  instances(scene, TREES.myrtle(), foliage(), trees);
+  const sortTrees = grove(scene, 'myrtle', trees);
   for (const t of trees) solids.push({ x: t.x, z: t.z, hx: 0.16, hz: 0.16, what: 'a tree' });
   const lamp = mergeGeometries([
     paint(new THREE.CylinderGeometry(0.07, 0.11, 4.4, 8).translate(0, 2.2, 0), '#23302b'),
@@ -388,7 +385,7 @@ function buildCurbside(scene, net, solids) {
   const feet = [...trees.map((p) => ({ ...p, y: LEVEL + CURB + 0.02, scale: 0.95 })), ...lamps.map((p) => ({ ...p, y: LEVEL + CURB + 0.02, scale: 0.45 }))];
   instances(scene, new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), footShade(), feet).castShadow = false;
   for (const p of lamps) solids.push({ x: p.x, z: p.z, hx: 0.11, hz: 0.11, what: 'a street light' });
-  return { lamps, fitNeighbours, sort(position) { sortParked(position); sortNeighbours(position); } };
+  return { lamps, fitNeighbours, sort(position) { sortParked(position); sortNeighbours(position); sortTrees(position); } };
 }
 
 // ---------------------------------------------------------------- signs

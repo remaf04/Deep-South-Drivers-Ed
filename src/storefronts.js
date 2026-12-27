@@ -1,9 +1,9 @@
 // Shops at street level: windows set back in the wall with goods behind the glass, awnings and canopies over the
 // sidewalk, and a sign that stands out. All shops of a scene share two pictures and a handful of meshes.
 import * as THREE from 'three';
-import { litAtNight } from './nightview.js';
+import { litAtNight, whenNight } from './nightview.js';
 import { signText } from './world.js';
-import { canvasTexture, lambert, random, walls } from './surfaces.js';
+import { canvasTexture, lambert, random, streetwork, walls, WEAR } from './surfaces.js';
 
 const DEEP = 0.42; // m that the glass lies behind the wall
 const CLOTH = ['#9c3a2e', '#2f6b4d', '#2f5585', '#b9812f', '#7a3f55', '#3d6f73'];
@@ -96,8 +96,8 @@ function display(ctx, [x, y, w, h], kind, pick, dark) {
   ctx.stroke();
 }
 
-function sheetOf(shops, dark) {
-  return canvasTexture(2048, 1024, (ctx, W, H) => {
+/** The pictures of up to sixteen shops on 2048 x 1024 px. */
+function drawShops(shops, dark, ctx, W, H) {
     ctx.fillStyle = dark ? '#000' : '#6b5a4a';
     ctx.fillRect(0, 0, W, H);
     shops.forEach(({ name, cloth, wide = 11 }, i) => {
@@ -124,7 +124,49 @@ function sheetOf(shops, dark) {
       }
       ctx.restore();
     });
+}
+const sheetOf = (shops, dark) => canvasTexture(2048, 1024, (ctx, W, H) => drawShops(shops, dark, ctx, W, H));
+
+// The trim sheet of a whole street: the shops on its upper half, and under them the two styles of windows upstairs
+const SIDE = 2048;
+const [TILE_W, TILE_H] = [512, 448]; // px of one bay of windows by day
+const share = ([x, y, w, h]) => [x / SIDE, 1 - (y + h) / SIDE, w / SIDE, h / SIDE];
+const TILES = [0, 1].map((k) => [share([k * 1024 + 256, 1024 + 224, TILE_W, TILE_H]), share([k * 1024, 1024, 1024, 896]), 8]);
+
+/**
+ * One picture for everything on a street but the glass. windows: draws one bay by day (ctx, style, w, h); lights: eight by
+ * eight of them at night. Returns { material, glass(mesh) }: glass() gives the shop windows theirs from the same picture.
+ */
+export function trimSheet(shops, windows, lights) {
+  const shared = { value: null };
+  const draw = (dark) => canvasTexture(SIDE, SIDE, (ctx) => {
+    drawShops(shops, dark, ctx, SIDE, SIDE / 2);
+    for (const k of [0, 1]) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(k * 1024, 1024, 1024, 896);
+      ctx.clip();
+      ctx.translate(k * 1024, 1024);
+      if (dark) lights(ctx, k, 1024, 896);
+      else for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) { // its neighbors all round, so that it can repeat
+        ctx.save();
+        ctx.translate(256 + x * TILE_W, 224 + y * TILE_H);
+        windows(ctx, k, TILE_W, TILE_H);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
   });
+  const day = draw(false);
+  shared.value = day;
+  const [dark, darkness] = [{ value: day }, { value: 0 }];
+  const lit = () => { if (dark.value === day) dark.value = draw(true); return dark.value; };
+  whenNight((on) => { darkness.value = on ? 1 : 0; if (on) lit(); });
+  return {
+    material: streetwork({ day: shared, dark, darkness }, TILES), day, lit,
+    /** From a place on the shops' own picture to one on this. */
+    uv: ([u0, v0, u1, v1]) => [u0, 0.5 + v0 / 2, u1, 0.5 + v1 / 2],
+  };
 }
 
 /** Glass by day: the goods behind it, and the sky in it. */
@@ -160,6 +202,33 @@ export class Batch {
   }
 }
 const tones = new Map();
+
+const PLOT = 180; // m
+/** Quads for streetwork() in squares of a town, so that only those in view are drawn. */
+export class Blocks {
+  constructor() { this.plots = new Map(); }
+
+  /** Something to give to Storefronts or to call face() on. wear: of WEAR; place: moves its uv. */
+  as(wear, place = (uv) => uv) {
+    return { face: (corners, n, uv = [0, 0, 1, 1], tint = '#ffffff') => {
+      const [x, z] = [0, 2].map((k) => Math.floor((corners[0][k] + corners[2][k]) / 2 / PLOT));
+      const key = `${x}|${z}`;
+      if (!this.plots.has(key)) this.plots.set(key, Object.assign(new Batch(), { wear: [] }));
+      const plot = this.plots.get(key);
+      plot.face(corners, n, place(uv), tint);
+      plot.wear.push(wear, wear, wear, wear);
+    } };
+  }
+
+  meshes(material) {
+    return [...this.plots.values()].map((plot) => {
+      const mesh = plot.mesh(material);
+      mesh.geometry.setAttribute('sheetUv', mesh.geometry.attributes.uv);
+      mesh.geometry.setAttribute('wear', new THREE.Float32BufferAttribute(plot.wear, 1));
+      return mesh;
+    });
+  }
+}
 
 /**
  * A wall to build on: from a to b [x, z] at height base, n facing out [x, z]. Its helpers take u (m along the wall, to
@@ -223,19 +292,25 @@ class Wall {
 const HEAD = 2.75; // m to the top of the windows
 export const SHOP_H = 4.2;
 
-/** Every shop of a scene. shops: { name, wide }, sixteen at most; wide: m across the sign. */
+/**
+ * Every shop of a scene. shops: { name, wide }, sixteen at most; wide: m across the sign. On a street with a trim sheet of
+ * its own, street(shops): { blocks, sheet }, everything but the glass goes there.
+ */
 export class Storefronts {
-  constructor(shops) {
+  constructor(shops, street = null) {
     this.shops = shops.map((s, i) => ({ cloth: CLOTH[(i * 5 + 1) % CLOTH.length], ...s }));
-    this.walls = new Batch();
+    const { blocks, sheet } = street?.(this.shops) ?? {};
+    this.sheet = sheet;
+    this.walls = blocks?.as(WEAR.stucco) ?? new Batch();
     this.glass = new Batch();
-    this.signs = new Batch();
+    this.signs = blocks?.as(WEAR.sheet) ?? new Batch();
   }
 
   uv(i, part) {
     const [x, y, w, h] = TILE[part];
     const [a, b] = [(i % 4) * 512, Math.floor(i / 4) * 256];
-    return [(a + x) / 2048, 1 - (b + y + h) / 1024, (a + x + w) / 2048, 1 - (b + y) / 1024];
+    const own = [(a + x) / 2048, 1 - (b + y + h) / 1024, (a + x + w) / 2048, 1 - (b + y) / 1024];
+    return this.sheet?.uv(own) ?? own;
   }
 
   /**
@@ -275,10 +350,12 @@ export class Storefronts {
   }
 
   finish(scene) {
-    const day = sheetOf(this.shops, false);
+    const { sheet } = this;
+    const day = sheet?.day ?? sheetOf(this.shops, false);
     let dark = null;
-    const lit = () => (dark ??= lambert('#ffffff', { map: day, emissive: '#ffffff', emissiveMap: sheetOf(this.shops, true), emissiveIntensity: 0.8 }));
+    const lit = () => (dark ??= lambert('#ffffff', { map: day, emissive: '#ffffff', emissiveMap: sheet?.lit() ?? sheetOf(this.shops, true), emissiveIntensity: 0.8 }));
     const glass = this.glass.mesh(pane(day));
+    if (sheet) { litAtNight(glass, lit); scene.add(glass); return; }
     const signs = this.signs.mesh(lambert('#ffffff', { map: day }));
     for (const mesh of [glass, signs]) litAtNight(mesh, lit);
     scene.add(this.walls.mesh(walls('stucco', '#ffffff', { vertexColors: true })), glass, signs);

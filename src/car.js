@@ -1,6 +1,8 @@
 // The student's car, whichever of the ten it is: its bodywork, working lamps and a dashboard.
 // Model axes match the physics chassis: +x forward, +y up, +z right.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { sidesOf } from './batching.js';
 import { REACH } from './night.js';
 import { isNight, lightBeams, night } from './nightview.js';
 import { Cabin, GLASS } from './cabin.js';
@@ -153,29 +155,32 @@ export class CarModel {
         Object.assign(m, { transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       }
     }
-    const add = (type, parent, at, halo, kind) => {
-      const [, , d, x, y, z] = at;
-      const mesh = new THREE.Mesh(at.geometry ?? lampShape(CAR, at, kind), type.off);
+    /** Lamps that always light up together, as one mesh. halos: how large each one's glow is. */
+    const add = (type, parent, all, halos, kind) => {
+      const mesh = new THREE.Mesh(mergeGeometries(all.map((at) => { const g = at.geometry ?? lampShape(CAR, at, kind); return g.index ? g.toNonIndexed() : g; })), type.off);
       parent.add(mesh);
       mesh.visible = !custom; // a loaded model has lamps of its own, which these light up
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.glow, color: type.on.color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.75,
-      }));
-      sprite.position.set(x + Math.sign(x) * 0.12, y, z);
-      sprite.scale.set(halo + Math.max(0, d - 0.5), halo, 1);
-      sprite.visible = false;
-      parent.add(sprite);
+      const shine = new THREE.SpriteMaterial({ map: this.glow, color: type.on.color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.75 });
+      const sprites = all.flatMap((at, i) => {
+        if (at.none) return [];
+        const [, , d, x, y, z] = at;
+        const sprite = new THREE.Sprite(shine);
+        sprite.position.set(x + Math.sign(x) * 0.12, y, z);
+        sprite.scale.set(halos(i) + Math.max(0, d - 0.5), halos(i), 1);
+        sprite.visible = false;
+        parent.add(sprite);
+        return [sprite];
+      });
       return (on, dim = false) => { // dim: a tail light
         mesh.material = on ? type.on : dim ? tail : type.off;
         mesh.visible = !custom || on || dim;
-        sprite.visible = (on || dim) && !at.none;
-        sprite.material.opacity = on ? 0.75 : 0.3;
+        for (const sprite of sprites) sprite.visible = on || dim;
+        shine.opacity = on ? 0.75 : 0.3;
       };
     };
     const lamps = glassy ? modelLamps(custom, CAR) : lampBoxes(CAR);
-    this.brakeLamps = lamps.brake.map((at, i) => add(red, body, at, i < 2 ? 0.95 : 0.5));
-    this.brakeLamps.push(add(red, this.cabin, lamps.high, 0.5, 'high'));
-    this.reverseLamps = lamps.reverse.map((at) => add(white, body, at, 0.4));
+    this.brakeLamps = [add(red, body, lamps.brake, (i) => (i < 2 ? 0.95 : 0.5)), add(red, this.cabin, [lamps.high], () => 0.5, 'high')];
+    this.reverseLamps = [add(white, body, lamps.reverse, () => 0.4)];
     // At night they light the road behind the car a little
     this.reverseGlow = new THREE.Mesh(new THREE.PlaneGeometry(7, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
       map: this.glow, color: '#6d6f70', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -183,8 +188,8 @@ export class CarModel {
     this.reverseGlow.position.set(-L - 2.35, 0.05, 0);
     this.reverseGlow.visible = false;
     body.add(this.reverseGlow);
-    this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, lamps[side][0], 0.75), add(amber, this.nose, lamps[side][1], 0.7)]]));
-    this.headLamps = lamps.head.map((at, i) => add(head, this.nose, at, i < 2 ? 1.1 : 0.45, 'head'));
+    this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, [lamps[side][0]], () => 0.75), add(amber, this.nose, [lamps[side][1]], () => 0.7)]]));
+    this.headLamps = [add(head, this.nose, lamps.head, (i) => (i < 2 ? 1.1 : 0.45), 'head')];
 
     const [, , , , high, apart] = lamps.head.find(([, , , , , z]) => z > 0);
     this.beams = lightBeams({ high, apart });
@@ -243,7 +248,8 @@ export class CarModel {
     map.colorSpace = THREE.SRGBColorSpace;
     const face = mat('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.45 });
     const edge = mat('#ffd21f', { emissive: '#6b5500' });
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.96), [face, face, edge, edge, edge, edge]);
+    const block = new THREE.BoxGeometry(0.16, 0.24, 0.96);
+    const sign = new THREE.Mesh(mergeGeometries([sidesOf(block, [0, 1]), sidesOf(block, [2, 3, 4, 5])], true), [face, edge]);
     sign.position.set(x, y, 0);
     sign.castShadow = true;
     return sign;

@@ -402,7 +402,7 @@ function buildCotton(scene, net) {
     for (let i = 0; i < 900; i++) { ctx.fillStyle = i % 3 ? 'rgba(60,48,30,0.25)' : 'rgba(244,240,228,0.75)'; ctx.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 3, 2 + rnd() * 3); }
   }) });
   earth.map.wrapS = earth.map.wrapT = THREE.RepeatWrapping;
-  const [near, far, gap, piece] = [FIELD.near, FIELD.far, 1.8, 54];
+  const [near, far, gap, piece] = [FIELD.near, FIELD.far, 1.8, 162];
   for (const { road, side, from, to } of net.land.fields) {
     for (let s0 = from; s0 < to; s0 += piece) {
       const s1 = Math.min(to, s0 + piece);
@@ -420,7 +420,7 @@ function buildCotton(scene, net) {
         }
       }
       const mid = spot((s0 + s1) / 2, (near + far) / 2);
-      const still = { x: mid.x, z: mid.z, r: 45 };
+      const still = { x: mid.x, z: mid.z, r: 90 };
       const lay = (material, position_, uv_, normal_, index_) => {
         const g = new THREE.BufferGeometry();
         for (const [name, data, size] of [['position', position_, 3], ['uv', uv_, 2], ['normal', normal_, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));

@@ -322,23 +322,10 @@ export function lawn(color, extra = {}) {
 /** What a wall is laid of: [across, up] in metres for one brick or board, how far its shades differ, and how dark its joints are. */
 const LAID = { brick: [0.42, 0.14, 0.34, 0.45], siding: [40, 0.2, 0.05, 0.5], planks: [0.24, 40, 0.24, 0.5], stucco: [40, 40, 0, 0], stone: [0.95, 0.46, 0.42, 0.55] };
 
-/**
- * A wall of brick, siding, planks, stone or stucco, streaked by the weather. With a map, only what is of the color wall in it
- * is laid that way, not its doors and windows. Walls run along the x or z axis of what they belong to.
- */
-export function walls(kind, color, extra = {}, wall = null) {
-  const material = lambert(color, extra);
-  const [across, up, shades, joints] = LAID[kind];
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { wearMap: { value: wearMap() }, laid: { value: new THREE.Vector4(across, up, shades, joints) }, wallTone: { value: new THREE.Color(wall ?? '#000000') }, masked: { value: wall ? 1 : 0 } });
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWall;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = vec3(abs(normal.x) > abs(normal.z) ? position.z : position.x, position.y, abs(normal.y));');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D wearMap;\nuniform vec4 laid;\nuniform vec3 wallTone;\nuniform float masked;\nvarying vec3 vWall;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat isWall = (1.0 - masked * smoothstep(0.02, 0.08, distance(diffuseColor.rgb, wallTone))) * step(vWall.z, 0.7);')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        if (isWall > 0.0) {
+/** Where on a wall a fragment is, for LAYING: [declarations, statement] for the vertex shader. */
+const PLACE = ['varying vec3 vWall;', 'vWall = vec3(abs(normal.x) > abs(normal.z) ? position.z : position.x, position.y, abs(normal.y));'];
+/** Lays bricks or boards over diffuseColor, as laid says, where isWall is not 0. */
+const LAYING = `if (isWall > 0.0) {
           vec2 q = vWall.xy / laid.xy;
           vec2 blur = fwidth(q);
           q.x += 0.5 * mod(floor(q.y), 2.0);
@@ -350,7 +337,71 @@ export function walls(kind, color, extra = {}, wall = null) {
           float aged = texture2D(wearMap, vWall.xy / vec2(17.0, 29.0)).g;
           float stones = texture2D(wearMap, vWall.xy / 6.0).b;
           diffuseColor.rgb *= mix(1.0, (1.0 + (tone - 0.5) * laid.z * sharp) * (1.0 - joint) * (0.76 + 0.44 * aged) * (0.94 + 0.12 * stones), isWall);
-        }`);
+        }`;
+
+/**
+ * A wall of brick, siding, planks, stone or stucco, streaked by the weather. With a map, only what is of the color wall in it
+ * is laid that way, not its doors and windows. Walls run along the x or z axis of what they belong to.
+ */
+export function walls(kind, color, extra = {}, wall = null) {
+  const material = lambert(color, extra);
+  const [across, up, shades, joints] = LAID[kind];
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { wearMap: { value: wearMap() }, laid: { value: new THREE.Vector4(across, up, shades, joints) }, wallTone: { value: new THREE.Color(wall ?? '#000000') }, masked: { value: wall ? 1 : 0 } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${PLACE[0]}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE[1]}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D wearMap;\nuniform vec4 laid;\nuniform vec3 wallTone;\nuniform float masked;\nvarying vec3 vWall;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat isWall = (1.0 - masked * smoothstep(0.02, 0.08, distance(diffuseColor.rgb, wallTone))) * step(vWall.z, 0.7);')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        ${LAYING}`);
+  };
+  return material;
+}
+
+/** What a face in a street of shops wears, for streetwork(). Tiles are a bay of a floor upstairs, in two styles. */
+export const WEAR = { stucco: 0, brick: 1, tileA: 2, tileB: 3, sheet: 4 };
+
+/**
+ * Everything on a street of shops in one material and one picture, the trim sheet: walls, bricks, windows upstairs, awnings
+ * and signs, told apart by the attribute wear. sheets: { day, dark } as uniforms, dark being what shines at night, and
+ * tiles: [[u, v, w, h] by day, [u, v, w, h] at night, bays each way at night] of both styles, since those repeat.
+ */
+export function streetwork(sheets, tiles) {
+  const material = lambert('#ffffff', { vertexColors: true });
+  const rect = (r) => `vec4(${r.map((n) => n.toFixed(6)).join(', ')})`;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { wearMap: { value: wearMap() }, day: sheets.day, dark: sheets.dark, darkness: sheets.darkness });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float wear;\nattribute vec2 sheetUv;\nvarying float vWear;\nvarying vec2 vSheet;\n${PLACE[0]}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWear = wear;\nvSheet = sheetUv;\n${PLACE[1]}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D wearMap, day, dark;
+        uniform float darkness;
+        varying float vWear;
+        varying vec2 vSheet;
+        ${PLACE[0]}
+        vec4 tile(sampler2D sheet, vec4 r, vec2 at) { return textureGrad(sheet, r.xy + fract(at) * r.zw, dFdx(at) * r.zw, dFdy(at) * r.zw); }`)
+      .replace('#include <map_fragment>', `
+        int wearing = int(vWear + 0.5);
+        bool upstairs = wearing == 2 || wearing == 3;
+        vec4 laid = wearing == 1 || upstairs ? vec4(${LAID.brick.join(', ')}) : vec4(40.0, 40.0, 0.0, 0.0);
+        float isWall = step(vWall.z, 0.7);
+        vec3 shines = vec3(0.0);
+        if (upstairs) {
+          vec3 wall = tile(day, wearing == 2 ? ${rect(tiles[0][0])} : ${rect(tiles[1][0])}, vSheet).rgb;
+          isWall *= (1.0 - smoothstep(0.02, 0.08, distance(wall, vec3(1.0)))) * (1.0 - darkness);
+          diffuseColor.rgb *= wall;
+          if (darkness > 0.0) shines = tile(dark, wearing == 2 ? ${rect(tiles[0][1])} : ${rect(tiles[1][1])}, vSheet / ${tiles[0][2].toFixed(1)}).rgb;
+        } else if (wearing == 4) {
+          isWall = 0.0;
+          diffuseColor.rgb *= texture2D(day, vSheet).rgb;
+          if (darkness > 0.0) shines = texture2D(dark, vSheet).rgb;
+        }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${LAYING}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += 0.8 * darkness * shines;');
   };
   return material;
 }
@@ -378,6 +429,49 @@ export function trimwork(extra = {}) {
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = finish > 0.3 && finish < 0.8 ? 0.95 : 0.0;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (finish > 0.8) material.specularColorBlended = vec3(0.24);');
   };
+  return material;
+}
+
+/** What a vertex of a whole vehicle belongs to, in the alpha of its color: a finish of its trim (up to 1), the paint, or a lamp. */
+export const PART = { paint: 2, head: 3, brake: 4, left: 5, right: 6 };
+export const SPARE_FROM = 80; // m beyond which a vehicle is drawn without its small parts
+
+/**
+ * A whole vehicle in one material: paint, trim and lamps, told apart by PART. For instanced vehicles, whose instance
+ * color is their paint and whose attribute lamps says what is lit: [head, brake, left, right], 0 off, 1 on; a brake
+ * lamp at 0.5 is a tail light. standing: for parked ones baked into one mesh instead, each vertex with the spot of its
+ * vehicle; those nearer to eye than SPARE_FROM or farther than far are folded away.
+ */
+export function fleetwork(standing = null) {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true });
+  const tint = (hex) => { const c = new THREE.Color(hex); return `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(5)).join(', ')})`; };
+  material.onBeforeCompile = (shader) => {
+    if (standing) Object.assign(shader.uniforms, { eye: standing.eye });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying float vLit;\n${standing ? 'attribute vec2 spot;\nuniform vec2 eye;' : 'attribute vec4 lamps;'}`)
+      .replace('#include <color_vertex>', `
+        vColor = color;
+        vLit = 0.0;
+        ${standing ? '' : `if (color.a > 1.5 && color.a < 2.5) vColor.rgb = instanceColor;
+        else if (color.a > 2.5) {
+          float on = color.a < 3.5 ? lamps.x : color.a < 4.5 ? lamps.y : color.a < 5.5 ? lamps.z : lamps.w;
+          vColor.a = 0.0;
+          if (color.a < 3.5) { vColor.rgb = on > 0.5 ? vec3(1.0) : ${tint('#aeb6ba')}; vLit = 1.0; }
+          else if (color.a < 4.5) { vColor.rgb = on > 0.75 ? ${tint('#ff2418')} : on > 0.25 ? ${tint('#8f1610')} : ${tint('#5e1014')}; vLit = on > 0.75 ? 2.0 : on > 0.25 ? 1.0 : 0.0; }
+          else { vColor.rgb = on > 0.5 ? ${tint('#ffa412')} : ${tint('#7c4a12')}; vLit = on > 0.5 ? 2.0 : 0.0; }
+        }`}`);
+    if (standing) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float gap = distance(spot, eye);
+        if (gap < ${SPARE_FROM.toFixed(1)} || gap > ${standing.far.toFixed(1)}) transformed = vec3(spot.x, -100.0, spot.y);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLit;')
+      .replace('#include <roughnessmap_fragment>', 'float finish = vColor.a;\nbool coat = finish > 1.5;\nfloat roughnessFactor = coat ? 0.14 : finish > 0.8 ? 0.05 : finish > 0.3 ? 0.18 : 0.92;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = coat ? 0.08 : finish > 0.3 && finish < 0.8 ? 0.95 : 0.0;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (coat) material.specularColorBlended += 0.085; else if (finish > 0.8) material.specularColorBlended = vec3(0.24);')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (vLit > 0.5) gl_FragColor.rgb = vColor.rgb; // a lamp needs no light')
+      .replace('#include <tonemapping_fragment>', 'vec3 bare = gl_FragColor.rgb;\n#include <tonemapping_fragment>\nif (vLit > 1.5) gl_FragColor.rgb = bare; // and a bright one keeps its color');
+  };
+  material.customProgramCacheKey = () => `fleet ${standing?.far ?? ''}`;
   return material;
 }
 

@@ -1,6 +1,7 @@
 // What stands along the highways: guardrails, overhead interstate signs, mile markers and billboards.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { inSquares } from './batching.js';
 import { DEER_ZONES } from './hazards.js';
 import { CROSSOVER } from './stops.js';
 import { canvasTexture, edgeShade, lambert, random } from './surfaces.js';
@@ -9,7 +10,8 @@ import { paint } from './vehicles.js';
 
 const GAP = 3.81; // m from post to post
 const RAIL = 0.95; // m from the pavement to a guardrail's face
-const PIECE = 52; // posts drawn or skipped together, about 200 m
+const PIECE = 52; // posts in one piece
+const SECTION = 400; // m, squares of them drawn or skipped together
 
 /** A canvas texture as part of something bigger: 0..1 of a plane onto cell [x, y] of a grid. */
 function cell(g, [x, y], [cols, rows]) {
@@ -107,6 +109,7 @@ const BEAM = [[0, 0.79], [0.015, 0.765], [0.085, 0.72], [0.085, 0.69], [0, 0.64]
 export function buildRails(scene, net, solids) {
   const material = new THREE.MeshStandardMaterial({ map: steel(false), roughnessMap: steel(true), vertexColors: true, metalness: 0.78, side: THREE.DoubleSide });
   const tone = new THREE.Color();
+  const [rails, darks] = [[], []];
   for (const { road, side, from, to } of railRuns(net)) {
     const posts = Math.floor((to - from) / GAP);
     const lat = (s) => (side > 0 ? net.pavedRight(road, s) + RAIL : side < 0 ? -road.paved - RAIL : 0);
@@ -162,21 +165,27 @@ export function buildRails(scene, net, solids) {
       for (const [name, data, size] of [['position', position, 3], ['uv', uv, 2], ['color', color, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
       g.setIndex(index);
       g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      g.computeBoundingSphere();
-      const { center, radius } = g.boundingSphere;
-      scene.add(still(mesh, center.x, center.z, radius));
+      rails.push(g);
       const under = new THREE.BufferGeometry();
       under.setAttribute('position', new THREE.Float32BufferAttribute(dark.position, 3));
       under.setAttribute('uv', new THREE.Float32BufferAttribute(dark.uv, 2));
       under.setIndex(dark.index);
-      scene.add(still(new THREE.Mesh(under, edgeShade()), center.x, center.z, radius));
+      darks.push(under);
     }
     for (let n = 0; n < posts; n++) {
       const s = from + (n + 0.5) * GAP;
       const at = pose(net, road, s, lat(s) + side * 0.08);
       solids.push({ x: at.x, z: at.z, hx: GAP / 2, hz: 0.1, yaw: at.along, height: 0.8, what: 'a guardrail' });
+    }
+  }
+  if (!rails.length) return;
+  // All of them in a few big sections
+  for (const [list, wear, solid] of [[rails, material, true], [darks, edgeShade(), false]]) {
+    for (const g of inSquares(mergeGeometries(list), SECTION)) {
+      const mesh = new THREE.Mesh(g, wear);
+      mesh.castShadow = mesh.receiveShadow = solid;
+      const { center, radius } = g.boundingSphere;
+      scene.add(still(mesh, center.x, center.z, radius));
     }
   }
 }

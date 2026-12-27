@@ -705,3 +705,28 @@ Same driving, physics, scoring, phone controls and Milestones 1–30; seven step
 - The shade under trees is drawn within 80 m of the car.
 - Lane lines are semi-gloss by day only: at night the moon's reflection would make yellow lines look white.
 - Guardrails, trees, signs and lamps stand exactly where they did.
+
+## Mobile performance pass (after Milestone 30)
+Same look, physics, controls and Milestones 1–30; less work for the phone's graphics chip.
+1. **Trim sheet for downtown:** Shop signs, window displays, doors and both styles of upstairs windows share one picture, with a second one for the light in them at night. Everything on a street of shops but its glass is one material.
+2. **Batching:** Road signs, guardrails, utility poles, wires and the parts of the railroad crossing are drawn in a few goes instead of one or more for each.
+3. **Level of detail and billboards:** Vehicles lose their small parts beyond 80 m. Trees beyond 130 m and the rocket beyond 360 m are flat pictures of themselves that turn to the viewer.
+4. **Pooling:** Raindrops, tire spray and dust are all made before the drive begins and used over and over.
+
+| Per frame, shadows included | Draw calls before | after | Triangles before | after |
+|---|---|---|---|---|
+| Downtown, noon | 337 | 118 | 761,000 | 465,000 |
+| Mississippi highway, noon | 242 | 156 | 311,000 | 232,000 |
+| Mississippi highway, night | 197 | 129 | 232,000 | 152,000 |
+| Downtown, night | 283 | 88 | 472,000 | 318,000 |
+
+### Mobile performance pass decisions
+- Measured in chase view, 640 × 360, standing still, with the same random numbers before and after. Traffic still differs a little from run to run.
+- Brick, stucco and awnings were never pictures: a shader draws them from their place on the wall. They keep that look and moved into the one shared material instead.
+- Curbs were already one mesh for each level, so nothing changed there.
+- Traffic is grouped by model: every Camry at the same distance is one draw, whatever its color and whichever lamps are lit.
+- Downtown's shops and parked cars are cut into squares, so that streets out of view cost nothing.
+- The pictures of trees are taken when the game starts, from four sides, with the direction of every surface. That way they take the light like the real ones at any time of day.
+- The Atlanta skyline stays a real shape. It is one draw of about 600 triangles, and it is seen from too many sides for one picture.
+- Rain was already one fixed set of drops. Spray and dust used to make small objects while driving, and no longer do.
+- The road lookups of the physics still use a little short-lived memory. They were left alone so that driving stays exactly the same.

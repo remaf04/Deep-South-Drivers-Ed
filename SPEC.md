@@ -755,3 +755,15 @@ How far the front wheels turn at full lock depends on the speed, so that the car
 - **Up to 30 mph:** full lock asks the tires for 7.0 to 7.4 m/s² sideways (`cornerLateral` in `src/vehicles.config.js`), close to what a real car holds. A pickup turns 90° within 82 ft at 30 mph, where it needed 121 ft.
 - **From 55 mph:** as before (`maxLateral`), so that small movements of the wheel stay small on a highway. In between, one fades into the other.
 - Rain lowers both by the same share as the grip. Faster is never tighter, and nothing changes when parking.
+
+## Fixes of December 27, 2026 (after the vehicle loader)
+- **Mirrors and hood:** The rear-view mirror, both side mirrors and the hood seen from the driver's seat are back. They still read the driver's height by the name it had before the vehicle loader. A test now checks that every value the game reads from a vehicle exists.
+- **Scrolling:** The list of vehicles at a stop scrolls with a finger; it used to stay locked as it is while driving. Every menu and card also scrolls wherever a swipe starts: on the tabs, on the bar below a list or in the margin beside it. A swipe across a button does not press it.
+- **Wheels of other drivers:** The wheels of cars and log trucks in traffic turn as far as the vehicle travels, and stand when it stands. Between 9 and 31 mph their spokes run together into a blur, and they never turn so far in one frame that they seem to stand still or run backwards.
+- **Strip below the game on iPhones:** Opened from the Home Screen and held upright, an iPhone can report a height that is short by the status bar. The picture then reaches down over that strip, and the page behind the game is dark, so that a strip that can't be drawn on is not pale.
+
+### Decisions
+- Buttons, pedals and menus stay within the height the iPhone reports, where a touch is sure to arrive.
+- The front wheels of other drivers turn as they roll, but do not steer into a corner.
+- Vehicles beyond 80 m keep plain wheels without spokes, as before.
+- The strip and the scrolling were tested in a simulated phone browser, not on an iPhone.

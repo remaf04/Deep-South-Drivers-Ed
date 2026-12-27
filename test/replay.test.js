@@ -2,6 +2,7 @@
 // whether practicing it really brings the same situation back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { readFileSync } from 'node:fs';
 import { CAR, MPH, STEP } from '../src/physics.js';
 import { RoadNetwork } from '../src/network.js';

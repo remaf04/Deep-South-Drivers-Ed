@@ -5,14 +5,29 @@ import { bar, beveled, box, buildBody, DARK, GLASS, lampBoxes, lampShape, paint 
 import { VEHICLES, vehicleOf } from './garage.js';
 import { fleetwork, PART, shade, shadePlane, SPARE_FROM } from './surfaces.js';
 import { TRUCK } from './traffic.js';
+import { TRAFFIC_TRIANGLES, trafficShape, trianglesOf } from './traffickit.js';
 
 export { bar, box, paint };
 
 /** Bodies loaded from public/models for the student's car, by vehicle: { parts, wheels, lamps }, see glb.js. */
 const loaded = new Map();
 export const bodyOf = (slug) => loaded.get(slug) ?? null;
-/** Traffic and parked cars keep the drawn bodies: a street shows dozens at once. */
-export function useBody(slug, body) { loaded.set(slug, body); }
+/**
+ * Traffic and parked cars keep the drawn bodies, as a street shows dozens at once: unless the vehicle is marked isTraffic and
+ * its model is light enough.
+ */
+export function useBody(slug, body) {
+  loaded.set(slug, body);
+  const v = vehicleOf(slug);
+  if (!v.isTraffic) return;
+  const triangles = trianglesOf(body);
+  if (triangles > TRAFFIC_TRIANGLES) {
+    console.warn(`${v.name} has ${triangles} triangles, too many for traffic (${TRAFFIC_TRIANGLES}): others keep the drawn one`);
+    return;
+  }
+  const shape = whole(trafficShape(v, body));
+  for (const look of ['fine', 'plain']) wholes.set(`${slug}|${look}`, shape); // from afar it stays the drawn one
+}
 
 const models = new Map();
 /**
@@ -187,9 +202,10 @@ export class Fleet {
   row(slug, look, room = 6) {
     const key = `${slug}|${look}`;
     const old = this.rows.get(key);
-    if (old && old.room >= room) return old;
-    if (old) { old.mesh.removeFromParent(); old.mesh.dispose(); }
     const shape = wholeOf(slug, look);
+    if (old && old.room >= room && old.shape === shape) return old;
+    if (old) room = Math.max(room, old.room);
+    if (old) { old.mesh.removeFromParent(); old.mesh.dispose(); }
     const g = new THREE.BufferGeometry();
     for (const [name, attribute] of Object.entries(shape.attributes)) g.setAttribute(name, attribute);
     const lamps = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -204,7 +220,7 @@ export class Fleet {
     mesh.count = 0;
     mesh.visible = false;
     this.scene.add(mesh);
-    const row = { mesh, lamps, room };
+    const row = { mesh, lamps, room, shape };
     if (old) { // what was already added in this round
       mesh.instanceMatrix.array.set(old.mesh.instanceMatrix.array);
       mesh.instanceColor.array.set(old.mesh.instanceColor.array);

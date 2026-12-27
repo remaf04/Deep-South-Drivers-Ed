@@ -1,6 +1,7 @@
 // The parking lot course, driven by a robot with the real car.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { CAR, STEP, Vehicle } from '../src/physics.js';
 import { BARS, BAY, CURB, ISLANDS, LotHazards, LotNetwork, LotTraffic, LotTrip, lotScenario, SLALOM, STALLS } from '../src/lot.js';
 import { Exam } from '../src/rules.js';

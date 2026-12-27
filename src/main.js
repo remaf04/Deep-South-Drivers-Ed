@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { keepModel, setUpInstall } from './install.js';
 import { CAR, Vehicle, TurnSignals, Glance, HeadSpring, STEP } from './physics.js';
-import { DEFAULT, useVehicle } from './garage.js';
+import { DEFAULT, useVehicle, vehicleOf, VEHICLES } from './garage.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
 import { CityNetwork, CityHazards } from './city.js';
 import { buildDowntown, DowntownEffects } from './downtown.js';
@@ -216,14 +216,14 @@ const fetched = new Set();
 function fetchBody(slug) {
   if (fetched.has(slug) || !models.some((m) => m.slug === slug)) return;
   fetched.add(slug);
-  const url = `${import.meta.env.BASE_URL}models/${slug}.glb`;
+  const url = `${import.meta.env.BASE_URL}${vehicleOf(slug).filePath}`;
   loader().then(({ loadBody }) => loadBody(url, slug)).then((body) => {
     useBody(slug, body);
     keepModel(url);
     if (slug === CAR.slug) redraw();
   }).catch((error) => {
     fetched.delete(slug); // offline, perhaps: try again next time
-    console.warn(`models/${slug}.glb could not be used; the drawn ${slug} stays`, error);
+    console.warn(`${vehicleOf(slug).filePath} could not be used; the drawn ${slug} stays`, error);
   });
 }
 
@@ -996,6 +996,7 @@ placeCar(new Trip(net, scenarios[0]).startPose);
 garageOpen = true;
 show(settings.values.vehicle);
 fetchBody(CAR.slug);
+for (const v of VEHICLES) if (v.isTraffic) fetchBody(v.slug); // others drive it too
 ui.showMenu();
 chooseView();
 renderer.setAnimationLoop(frame);

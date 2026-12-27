@@ -1,6 +1,7 @@
 // Builds the real scenery in Node, with a stand-in canvas, to check what is solid.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import * as THREE from 'three';
 import { RoadNetwork, LANE } from '../src/network.js';
 import { Traffic } from '../src/traffic.js';

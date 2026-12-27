@@ -47,3 +47,34 @@ export function modelLamps({ parts, lamps: { tail, head, high } }, { front }) {
     high: high ? pick(-1, [-high[0], high[0], high[1], high[2]], 0.3) : pick(-1, [0, 0, 0, 0]),
   };
 }
+
+/**
+ * For a model without lights that we know of: those of the drawn body, like lampBoxes(), each moved forward or back until it
+ * lies on the model, as a small flat lamp. parts: the model's.
+ */
+export function skinLamps({ parts }, boxes) {
+  const onto = ([, tall, wide, x, y, z]) => {
+    const end = Math.sign(x);
+    const [half, high] = [Math.min(0.14, wide / 2), Math.min(0.045, tall / 2)];
+    let tip = -Infinity;
+    for (const { geometry: { attributes: { position }, index } } of parts) {
+      for (let i = 0; i < index.count; i += 3) {
+        const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+        if (position.getX(a) * end < 0.3) continue;
+        const [az, ay, bz, by, cz, cy] = [position.getZ(a), position.getY(a), position.getZ(b), position.getY(b), position.getZ(c), position.getY(c)];
+        const area = (bz - az) * (cy - ay) - (by - ay) * (cz - az);
+        if (Math.abs(area) < 1e-9) continue;
+        const v = ((z - az) * (cy - ay) - (y - ay) * (cz - az)) / area;
+        const w = ((bz - az) * (y - ay) - (by - ay) * (z - az)) / area;
+        if (v < 0 || w < 0 || v + w > 1) continue;
+        tip = Math.max(tip, (position.getX(a) * (1 - v - w) + position.getX(b) * v + position.getX(c) * w) * end);
+      }
+    }
+    const none = tip === -Infinity;
+    const at = [0.03, high * 2, half * 2, none ? x : end * tip, y, z];
+    const geometry = new THREE.BoxGeometry(0.03, high * 2, half * 2).translate(at[3], y, z).toNonIndexed().deleteAttribute('uv');
+    if (none) for (const name of ['position', 'normal']) geometry.setAttribute(name, new THREE.Float32BufferAttribute([], 3));
+    return Object.assign(at, { none, geometry });
+  };
+  return Object.fromEntries(Object.entries(boxes).map(([k, v]) => [k, k === 'high' ? onto(v) : v.map(onto)]));
+}

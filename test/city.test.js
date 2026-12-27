@@ -1,6 +1,7 @@
 // Drives the downtown exam on the real physics, then breaks each city rule on purpose.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { BRAKE_CURVE, Vehicle, STEP, MPH, CAR } from '../src/physics.js';
 import { LANE } from '../src/network.js';
 import { CityNetwork, CityHazards, PAVED } from '../src/city.js';
@@ -110,7 +111,7 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
       const here = line[i];
       signal = here.blink;
       worst = Math.max(worst, Math.hypot(here.x - x, here.z - z));
-      const brakeTo = (mph, d) => Math.sqrt((mph / MPH) ** 2 + 2 * (CAR.brakes < 0.7 ? 1.6 : 2.2) * Math.max(0, d)) * MPH; // a heavy pickup, a little sooner
+      const brakeTo = (mph, d) => Math.sqrt((mph / MPH) ** 2 + 2 * ((CAR.maxBrakeForce / CAR.mass / 9.81) < 0.7 ? 1.6 : 2.2) * Math.max(0, d)) * MPH; // a heavy pickup, a little sooner
       const end = line.at(-1);
       let want = trip.leg === 13 ? brakeTo(0, end.s - trip.s - 0.2) : 40;
       for (let j = i, d = 0; j < line.length && d < 70; j++) {
@@ -152,7 +153,7 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
       const alpha = Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz);
       const angle = Math.atan2(2 * CAR.wheelbase * Math.sin(alpha), Math.hypot(dx, dz));
       const err = want - car.mph;
-      input = { gas: err > 0 && want > 0 ? clamp(err / 3, 0, 1) : 0, brake: (want < 0.5 ? 0.6 : err < -0.5 ? clamp((-err / 5) * (0.75 / CAR.brakes), 0, 1) : 0) ** (1 / BRAKE_CURVE), pedal: true, steer: clamp(angle / CAR.lock, -1, 1) };
+      input = { gas: err > 0 && want > 0 ? clamp(err / 3, 0, 1) : 0, brake: (want < 0.5 ? 0.6 : err < -0.5 ? clamp((-err / 5) * (0.75 / (CAR.maxBrakeForce / CAR.mass / 9.81)), 0, 1) : 0) ** (1 / BRAKE_CURVE), pedal: true, steer: clamp(angle / CAR.maxSteerAngle, -1, 1) };
     } else {
       // Main St runs due east here: s grows with x, lateral with z.
       const o = net.bay.road.points[0];
@@ -168,10 +169,10 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
         const e = lat - backwards(s);
         // Going back, the tail swings right when the nose points left of the road.
         const target = -(wantYaw - 0.9 * e);
-        steer = clamp(((yaw - target) * 3) / CAR.lock, -1, 1);
+        steer = clamp(((yaw - target) * 3) / CAR.maxSteerAngle, -1, 1);
         if (s < REST.s + 0.05) stage = 'settle';
       }
-      if (stage === 'settle') steer = clamp((-yaw * 3) / CAR.lock, -1, 1);
+      if (stage === 'settle') steer = clamp((-yaw * 3) / CAR.maxSteerAngle, -1, 1);
       input = stage === 'back' ? { gas: 0, brake: car.speed > -0.7 && (t * 60 | 0) % 20 ? 1 : 0, steer }
         : stage === 'settle' ? { gas: car.speed < -0.05 ? 1 : 0, brake: 0, steer }
           : { gas: car.mph < 10 ? 0.5 : 0, brake: 0, steer: 0 };

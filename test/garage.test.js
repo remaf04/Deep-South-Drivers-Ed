@@ -1,8 +1,9 @@
-// The ten vehicles: sizes, how they turn and stop, their parking spaces, and who drives what where.
+// The vehicles of the garage: sizes, how they turn and stop, their parking spaces, and who drives what where.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CAR, CLASS_NAMES, DEFAULT, longer, pickVehicle, useVehicle, VEHICLES, vehicleOf } from '../src/garage.js';
 import { MPH, STEP, Vehicle } from '../src/physics.js';
+import { TEN } from './ten.js';
 import { CityNetwork } from '../src/city.js';
 import { BAY as LOT_BAY, LotNetwork } from '../src/lot.js';
 import { BAY as DMV_BAY, DmvNetwork } from '../src/dmv.js';
@@ -14,14 +15,14 @@ import { backPath } from '../src/rearview.js';
 const own = CAR.slug;
 const each = (act) => { for (const v of VEHICLES) { useVehicle(v.slug); act(v); } useVehicle(own); };
 
-test('ten vehicles in three classes, the Camry first', () => {
-  assert.equal(VEHICLES.length, 10);
-  assert.deepEqual(Object.keys(CLASS_NAMES).map((k) => VEHICLES.filter((v) => v.class === k).length), [3, 4, 3]);
+test('ten vehicles in three classes or more, the Camry first', () => {
+  assert.ok(TEN.every((slug) => vehicleOf(slug)));
+  assert.deepEqual(Object.keys(CLASS_NAMES).map((k) => TEN.filter((slug) => vehicleOf(slug).class === k).length), [3, 4, 3]);
   assert.equal(vehicleOf(DEFAULT).name, 'Toyota Camry');
   assert.equal(vehicleOf('nothing'), null);
   for (const v of VEHICLES) {
     assert.ok(v.wheelbase < v.length - 1.5 && v.height > v.shape.hood[1] && v.shape.cabin[1][1] <= v.height, v.name);
-    if (v.class === 'pickup') assert.ok(Math.abs(v.length - 5.8) < 0.1 && Math.abs(v.wheelbase - 3.7) < 0.1 && v.mass > 2000, v.name);
+    if (v.class === 'pickup' && TEN.includes(v.slug)) assert.ok(Math.abs(v.length - 5.8) < 0.1 && Math.abs(v.wheelbase - 3.7) < 0.1 && v.mass > 2000, v.name);
   }
   assert.equal(vehicleOf('honda-civic').length, 4.6);
 });

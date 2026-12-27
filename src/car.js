@@ -9,13 +9,30 @@ import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
 import { buildBody, lampBoxes, lampShape } from './bodies.js';
-import { modelLamps } from './modellamps.js';
+import { modelLamps, skinLamps } from './modellamps.js';
 import { bodyOf, smooth, wheel } from './vehicles.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
 
 const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
 const PAINT = '#e9ebe8';
+const LIT = 1.8; // how brightly a lamp of a loaded model shines
+const NOTHING = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3)).setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
+
+/** Where the lamps of a loaded model are, like lampBoxes() in bodies.js, for their glow. One mesh often holds both sides. */
+const spotsOf = (list) => list.flatMap(({ geometry }) => {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const { position } = geometry.attributes;
+  const both = min.z < -0.3 && max.z > 0.3;
+  return (both ? [min.z, max.z] : [0]).map((edge) => { // of a pair, only what is well out to its side
+    const box = new THREE.Box3();
+    const p = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) if (p.fromBufferAttribute(position, i).z * Math.sign(edge) >= Math.abs(edge) * 0.5) box.expandByPoint(p);
+    const { x, y, z } = box.getCenter(new THREE.Vector3());
+    return Object.assign([0, 0, 0.3, x > 0 ? box.max.x - 0.1 : box.min.x + 0.1, y, z], { geometry: NOTHING });
+  });
+});
 
 /** Two wipers and the raindrops they clear, on a windshield plane. */
 class Windshield {
@@ -124,14 +141,13 @@ export class CarModel {
     this.cabin = new THREE.Group(); // hidden from the driver's seat too
     body.add(this.nose, this.cabin);
 
+    const shaded = (mesh) => Object.assign(mesh, { castShadow: CAR.castShadow, receiveShadow: CAR.receiveShadow });
     // Every car of the school is white, with a green stripe and the sign on its roof.
     const parts = buildBody(CAR);
     const [coat, shades] = [paintwork(PAINT), trimwork()];
     if (custom) {
       for (const { geometry, material, tinted } of custom.parts) {
-        const mesh = new THREE.Mesh(geometry.clone(), Object.assign(material.clone(), tinted ? { color: new THREE.Color(PAINT) } : {}));
-        mesh.castShadow = true;
-        this.nose.add(mesh);
+        this.nose.add(shaded(new THREE.Mesh(geometry.clone(), Object.assign(material.clone(), tinted ? { color: new THREE.Color(PAINT) } : {}))));
       }
     } else {
       this.nose.add(merged(parts.painted, coat), merged(parts.trim, shades));
@@ -155,8 +171,24 @@ export class CarModel {
         Object.assign(m, { transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       }
     }
-    /** Lamps that always light up together, as one mesh. halos: how large each one's glow is. */
-    const add = (type, parent, all, halos, kind) => {
+    /** The lamps that a loaded model has itself: each kind with materials of its own, so that one never lights another. */
+    const lights = custom?.lights ?? {};
+    const own = (list = []) => {
+      const materials = new Map();
+      const glows = [];
+      for (const { geometry, material, glow } of list) {
+        if (!materials.has(material)) materials.set(material, material.clone());
+        const mesh = shaded(new THREE.Mesh(geometry.clone(), materials.get(material)));
+        this.nose.add(mesh);
+        if (glow) { mesh.castShadow = mesh.receiveShadow = mesh.visible = false; glows.push(mesh); } // only there while it shines
+      }
+      return (on, dim) => {
+        for (const m of materials.values()) m.emissiveIntensity = on ? LIT : dim ? LIT * 0.3 : 0;
+        for (const mesh of glows) mesh.visible = on || dim;
+      };
+    };
+    /** Lamps that always light up together, as one mesh. halos: how large each one's glow is. mine: from own(). */
+    const add = (type, parent, all, halos, kind, mine = null) => {
       const mesh = new THREE.Mesh(mergeGeometries(all.map((at) => { const g = at.geometry ?? lampShape(CAR, at, kind); return g.index ? g.toNonIndexed() : g; })), type.off);
       parent.add(mesh);
       mesh.visible = !custom; // a loaded model has lamps of its own, which these light up
@@ -176,11 +208,17 @@ export class CarModel {
         mesh.visible = !custom || on || dim;
         for (const sprite of sprites) sprite.visible = on || dim;
         shine.opacity = on ? 0.75 : 0.3;
+        mine?.(on, dim);
       };
     };
-    const lamps = glassy ? modelLamps(custom, CAR) : lampBoxes(CAR);
-    this.brakeLamps = [add(red, body, lamps.brake, (i) => (i < 2 ? 0.95 : 0.5)), add(red, this.cabin, [lamps.high], () => 0.5, 'high')];
-    this.reverseLamps = [add(white, body, lamps.reverse, () => 0.4)];
+    const lamps = glassy ? modelLamps(custom, CAR) : custom ? skinLamps(custom, lampBoxes(CAR)) : lampBoxes(CAR);
+    const stops = lights.brake ?? lights.tail; // without brake lights of their own, the tail lights get brighter
+    for (const [kind, list] of [['brake', stops], ['reverse', lights.reverse], ['head', lights.head]]) if (list) lamps[kind] = spotsOf(list);
+    for (const side of ['left', 'right']) if (lights[side]) lamps[side] = lamps[side].map((at, i) => spotsOf(lights[side]).find(([, , , x]) => (i ? x > 0 : x < 0)) ?? at); // the back, the front
+    this.brakeLamps = [add(red, body, lamps.brake, (i) => (i < 2 ? 0.95 : 0.5), undefined, own(stops))];
+    if (!stops) this.brakeLamps.push(add(red, this.cabin, [lamps.high], () => 0.5, 'high'));
+    this.tailLamps = own(lights.brake && lights.tail);
+    this.reverseLamps = [add(white, body, lamps.reverse, () => 0.4, undefined, own(lights.reverse))];
     // At night they light the road behind the car a little
     this.reverseGlow = new THREE.Mesh(new THREE.PlaneGeometry(7, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
       map: this.glow, color: '#6d6f70', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -188,10 +226,10 @@ export class CarModel {
     this.reverseGlow.position.set(-L - 2.35, 0.05, 0);
     this.reverseGlow.visible = false;
     body.add(this.reverseGlow);
-    this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, [lamps[side][0]], () => 0.75), add(amber, this.nose, [lamps[side][1]], () => 0.7)]]));
-    this.headLamps = [add(head, this.nose, lamps.head, (i) => (i < 2 ? 1.1 : 0.45), 'head')];
+    this.blinkers = Object.fromEntries(['left', 'right'].map((side) => [side, [add(amber, body, [lamps[side][0]], () => 0.75, undefined, own(lights[side])), add(amber, this.nose, [lamps[side][1]], () => 0.7)]]));
+    this.headLamps = [add(head, this.nose, lamps.head, (i) => (i < 2 ? 1.1 : 0.45), 'head', own(lights.head))];
 
-    const [, , , , high, apart] = lamps.head.find(([, , , , , z]) => z > 0);
+    const [, , , , high, apart] = lamps.head.find(([, , , , , z]) => z > 0) ?? lampBoxes(CAR).head[1];
     this.beams = lightBeams({ high, apart });
     this.beams.position.set(L, high, 0);
     body.add(this.beams);
@@ -201,8 +239,9 @@ export class CarModel {
       const steer = new THREE.Group();
       const spin = new THREE.Group();
       if (custom?.wheels) {
-        for (const { geometry, material } of custom.wheels[i]) spin.add(new THREE.Mesh(geometry.clone(), material.clone()));
-        for (const mesh of spin.children) mesh.castShadow = true;
+        for (const [group, list] of [[spin, custom.wheels[i]], [steer, custom.calipers?.[i] ?? []]]) { // calipers steer, but don't turn
+          for (const { geometry, material } of list) group.add(shaded(new THREE.Mesh(geometry.clone(), material.clone())));
+        }
       } else if (!custom) {
         const mesh = new THREE.Mesh(smooth([wheel(r, 0.24, i % 2 ? 1 : -1)]), shades);
         mesh.castShadow = true;
@@ -313,6 +352,7 @@ export class CarModel {
     night.beamReach.value = lightsOn ? reach : 0;
 
     for (const set of this.brakeLamps) set(car.braking, dark && lightsOn);
+    this.tailLamps(false, dark && lightsOn);
     for (const set of this.reverseLamps) set(car.reversing);
     this.reverseGlow.visible = dark && car.reversing;
     for (const side of ['left', 'right']) {

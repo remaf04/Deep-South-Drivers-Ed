@@ -2,6 +2,7 @@
 // a driver who watches can always stop in time.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { MPH, STEP } from '../src/physics.js';
 import { RoadNetwork } from '../src/network.js';
 import { CityNetwork } from '../src/city.js';

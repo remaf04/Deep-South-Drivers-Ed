@@ -21,7 +21,9 @@ It then runs full screen and without a connection. New versions download by them
 
 | Module | Role |
 | --- | --- |
-| `src/garage.js` | The ten vehicles: sizes, handling and body shapes, and who drives what in each state (pure data) |
+| `src/vehicles.config.js` | Every vehicle: its size, its model and how it drives, with presets for sedans, SUVs and pickups |
+| `src/garage.js` | Makes the entries of `vehicles.config.js` ready for the game; the student's vehicle, and who drives what in each state |
+| `src/looks.js` | The shapes of the bodies that the game draws itself |
 | `src/physics.js` | cannon-es car, pedals, steering, turn-signal stalk |
 | `src/network.js` | Route data, hills, lane lookup, traffic-light timing (no rendering) |
 | `src/route.js` | Exam scenarios, trip progress, driving instructions |
@@ -42,7 +44,8 @@ It then runs full screen and without a connection. New versions download by them
 | `src/railroad.js` | Draws the railroad crossing, its gates and the train |
 | `src/bodies.js` | The shapes of the ten vehicles: curved bodies, glass, grilles, mirrors and lamps |
 | `src/vehicles.js` | Whole vehicles put together at three levels of detail, the log truck, and traffic drawn by model |
-| `src/glb.js`, `src/modellamps.js`, `src/modelfile.js` | Turn a `.glb` file into the body of the student's car, light its lamps, and read who made it |
+| `src/glb.js`, `src/modelshape.js`, `src/nodenames.js` | Turn any `.glb` car into a body for the game: size, direction, wheels, calipers, lights and glass, by the names of its parts |
+| `src/modellamps.js`, `src/traffickit.js`, `src/modelfile.js` | Light a model's lamps, make a light version of it for traffic, and read who made it |
 | `src/surfaces.js` | Textures and materials: asphalt, ground, walls, car paint, dashboard grain, and the soft dark where things meet the ground |
 | `src/sky.js` | Sky dome, clouds, haze, sun and moon, the sky's reflection in shiny things, and the color grade |
 | `src/trees.js` | Trees and bushes, for near and far |
@@ -106,11 +109,37 @@ All were simplified, repainted and fitted to the game, and the maker's emblems a
 
 **The five CC BY-NC-SA models are for non-commercial use only.** The game may use them while it is free, shows no ads and promotes no business. If that changes, delete those five files from `public/models` first; the game then draws those cars itself. The changed files in this repository keep the same license, CC BY-NC-SA 4.0, and so must anything made from them.
 
-To add a model, put it in `public/models` under the vehicle's name in `src/garage.js`, for example `public/models/ford-f150.glb`, and build again. It is fetched the first time someone chooses that vehicle, and from then on it is also there without a connection. The rest of the game is there offline from the first visit.
+### Add a vehicle
 
-- The file may be Draco-compressed. It should face +Z with +Y up, as glTF asks. Its size does not matter: it is scaled to the vehicle's real length, so grading stays the same.
-- Its `asset.extras` must hold `author` and `license`, as files from Sketchfab do, and `changes`. The Credits page is filled in from them, and the build stops without an artist or a license.
+1. Put its `.glb` into `public/models`, for example `public/models/nissan-altima.glb`.
+2. Add one entry to `VEHICLES` in `src/vehicles.config.js`:
+
+```js
+{ id: 'nissan-altima', name: 'Nissan Altima', class: 'sedan' },
+```
+
+3. Start or build the game again. The vehicle is in the menu, on the roads, and fetched the first time someone chooses it. From then on it is also there without a connection.
+
+Whatever the entry leaves out comes from its class: `sedan`, `suv` or `pickup`. The top of `vehicles.config.js` explains every number. These are the ones you will want most:
+
+| Setting | What it does |
+|---|---|
+| `length`, `width`, `height`, `wheelbase` | The real size in metres. Grading, parking spaces and collisions go by it |
+| `mass`, `maxEngineForce`, `enginePower`, `maxBrakeForce` | How heavy it feels, how it pulls away and how long it takes to stop |
+| `maxSpeedMph` | Where the engine stops pulling |
+| `suspensionStiffness`, `suspensionRestLength`, `frictionSlip`, `maxSteerAngle` | Springs, grip and turning circle |
+| `targetLength`, `wheelRadius`, `trackWidth`, `turn` | Put a model right that comes out too long, with the wrong wheels, or facing backward |
+| `glass` | `'clear'` or, for a model with nothing inside, `'dark'` |
+| `isTraffic` | `true`: other drivers use this model too, if it has 32,000 triangles at most. They get it without calipers, interior and pictures |
+| `castShadow`, `receiveShadow` | `false` to leave the model out of the shadows |
+
+**What the game does with the file.** It finds out which way is up and which end is the front, and scales the model to its real length. It finds wheels, calipers, lights and glass by their names, such as `WheelFL_tires`, `front_left`, `bone_caliper_BR`, `lights_brakes_glows` or `windiws`. Wheels turn and steer; front calipers only steer. If something is missing, the browser's console says so. Without separate wheels, the car drives as one solid piece. Without lights, the game puts its own small ones on the body. If the file can't be read at all, the game draws the vehicle itself.
+
+**What the file needs**
+
+- `asset.extras` with `author` and `license`, as files from Sketchfab have. The Credits page is filled in from them, and the build stops without them. `changes` says what you changed.
 - A material with `paint` or `body` in its name takes the car's color.
-- Parts with `wheel`, `tire` or `rim` in their names, or in a parent's name, turn and steer if there are some at each of the four corners.
-- `asset.extras.lamps` says where the lamps are, so that the model's own glass lights up (see `src/modellamps.js`). `asset.extras.picture` is the picture for the menu, as a `data:` address. Both may be left out.
-- Use only models that anyone may share, from the person who made them (part names from another game are a bad sign), without manufacturer logos or badges. `npm test` checks the license (CC BY 4.0, CC0 or CC BY-NC-SA 4.0), the size and the number of triangles.
+- Optional, in `asset.extras`: `lamps` says where the lamps are if the model has no lights with names (see `src/modellamps.js`), and `picture` is the picture for the menu, as a `data:` address.
+- Draco compression is fine.
+
+**Before you make it public**, use only models that anyone may share, from the person who made them (part names from another game are a bad sign), without manufacturer logos or badges. `npm test` checks the license (CC BY 4.0, CC0 or CC BY-NC-SA 4.0), the size and the number of triangles. Most files straight from Sketchfab fail it, because they are too heavy for a phone.

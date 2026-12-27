@@ -1,6 +1,7 @@
 // Watches AI traffic on its own and checks that every driver keeps to the rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { STEP } from '../src/physics.js';
 import { RoadNetwork } from '../src/network.js';
 import { Hazards } from '../src/hazards.js';

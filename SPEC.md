@@ -686,6 +686,24 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 - A model is fetched the first time its car is chosen. Until it arrives, or if it can't be loaded, the drawn car is used. Once driven, it also works offline; the rest of the game works offline from the first visit.
 - Size, handling, physics and grading don't change.
 
+## Vehicle loader and registry (after Milestone 30)
+Adding a vehicle takes a `.glb` in `public/models` and one entry in `src/vehicles.config.js`.
+1. **Registry:** Each entry has an id, a class, and any numbers that differ from the class: size, mass, engine, brakes, top speed, springs, grip and steering. The physics reads them from there.
+2. **Size and direction:** A model is turned upright and nose forward, scaled to its real length and put on the ground, whatever program it comes from.
+3. **Parts by name:** Wheels, brake calipers, lights and windows are found by the usual ways of naming them. Wheels spin and steer, front calipers only steer, and the model's own lights light up.
+4. **Glass:** Windows are plain see-through material, without the extra drawing pass that transmission costs.
+5. **Traffic:** A model marked `isTraffic` is also used by other drivers, without calipers, interior and pictures.
+6. **Fallbacks:** Whatever a model lacks is said in the browser's console, and the rest of it still drives.
+
+### Vehicle loader decisions
+- The ten vehicles drive as before: their old handling numbers became forces, rounded to 10 N. New are a top speed (sedans 120 mph, SUVs 115, pickups 105) and a little less tire grip for SUVs and pickups than for sedans.
+- The engine fades out over the last 3 mph below the top speed. Rolling downhill, a vehicle can still go faster.
+- The nine models in the game keep dark windows, because nothing is left inside them. New models get clear ones unless the entry says otherwise.
+- None of the nine is marked `isTraffic`. Each has 30,000 to 70,000 triangles, against at most 14,000 for a drawn body up close and 2,600 further off, and only those up to 32,000 are allowed in traffic.
+- A traffic model is one shape in one draw, however many cars use it. Beyond 80 m it is the drawn body, which casts no shadow.
+- Wheels that are all in one mesh are cut apart by where they are. If one of the four can't be found, all four stay still.
+- The front is told by the names of wheels, lights, hood or tailgate. A file without any such names is taken to face +z, as glTF asks; `turn` corrects it.
+
 ## Realism pass (after Milestone 30)
 Same driving, physics, scoring, phone controls and Milestones 1–30; seven steps toward a more lifelike look.
 1. **Relief:** Asphalt grain, tar cracks, gravel, soil and grass catch the light as if they stood out. Downtown streets have wheel tracks.

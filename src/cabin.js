@@ -17,7 +17,7 @@ const EYE_HEIGHT = 1.18;
 /** How much wider the cab is than the one that the sizes below are for. */
 export const wide = () => CAR.width / 1.8;
 /** The driver's eye, from the chassis origin. It moves with the vehicle. */
-export const EYE = { get x() { return -0.22 + CAR.ahead; }, get y() { return EYE_HEIGHT + CAR.lift - CAR.rideHeight; }, get z() { return SEAT * wide(); } };
+export const EYE = { get x() { return -0.22 + CAR.ahead; }, get y() { return EYE_HEIGHT + CAR.seatHeight - CAR.rideHeight; }, get z() { return SEAT * wide(); } };
 
 // The room is drawn for a sedan 1.8 m wide, and then moved up, forward and out to fit.
 // The windshield runs from the back edge of the hood up to the header.
@@ -154,7 +154,7 @@ export class Cabin {
   constructor() {
     this.root = new THREE.Group();
     this.room = new THREE.Group();
-    this.room.position.set(CAR.ahead, CAR.lift, 0);
+    this.room.position.set(CAR.ahead, CAR.seatHeight, 0);
     this.root.add(this.room);
     this.wide = wide();
     this.trim = TRIM[CAR.class];
@@ -167,7 +167,7 @@ export class Cabin {
     outside.geometry = smooth([outside.geometry]);
     this.root.add(outside);
     // One plain block throws the car's shadow.
-    const shadow = new THREE.Mesh(block(CAR.length * 0.67, 1.05, CAR.width - 0.1, CAR.ahead - 0.3, 0.8 + CAR.lift, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    const shadow = new THREE.Mesh(block(CAR.length * 0.67, 1.05, CAR.width - 0.1, CAR.ahead - 0.3, 0.8 + CAR.seatHeight, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     shadow.castShadow = true;
     this.root.add(shadow);
     const wall = 0.8 * this.wide;

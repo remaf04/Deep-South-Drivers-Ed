@@ -1,6 +1,7 @@
 // The DMV road test: the safety check, and the drive with the real car.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { CAR } from '../src/physics.js';
 import { LotTrip } from '../src/lot.js';
 import { BARS, BAY, checkScenario, DmvHazards, DmvNetwork, DmvTraffic, dmvScenario, LANES, NARROW, PULL, REVERSE, STREETS, WIDE } from '../src/dmv.js';
@@ -9,7 +10,7 @@ import { Exam } from '../src/rules.js';
 import { AXLE, before, driveCourse, R, rounded } from './robot.js';
 
 const { maple, oak } = STREETS;
-const HALF_LOCK = CAR.lock;
+const HALF_LOCK = CAR.maxSteerAngle;
 
 /** Backwards along Commerce St into the space, as the rear axle goes. */
 function sCurve() {

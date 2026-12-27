@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { defineConfig } from 'vite';
+import { VEHICLES } from './src/garage.js';
 import { describe } from './src/modelfile.js';
 
 /** Writes dist/sw.js with the list of every built file, and a version that changes when any of them does. */
@@ -31,21 +32,25 @@ function offlineCopy() {
 }
 
 /**
- * 'virtual:models' names the .glb files in public/models and their artists. Without any, the loader is left out of the
+ * 'virtual:models' names the vehicles of src/vehicles.config.js whose .glb file is there, and its artist. Without any, the loader is left out of the
  * build and nothing is asked for that is not there.
  */
 function vehicleModels() {
   const ID = 'virtual:models';
   let folder;
+  let root;
   return {
     name: 'vehicle-models',
-    configResolved(config) { folder = join(config.publicDir, 'models'); },
+    configResolved(config) { root = config.publicDir; folder = join(root, 'models'); },
     resolveId(id) { return id === ID ? `\0${ID}` : null; },
     load(id) {
       if (id !== `\0${ID}`) return null;
-      const slugs = existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).sort() : [];
-      const models = slugs.map((slug) => describe(slug, readFileSync(join(folder, `${slug}.glb`))));
-      return `export const models = ${JSON.stringify(models)};\nexport const loader = ${slugs.length ? "() => import('/src/glb.js')" : 'null'};`;
+      const there = VEHICLES.filter((v) => existsSync(join(root, v.filePath)));
+      for (const f of existsSync(folder) ? readdirSync(folder) : []) {
+        if (f.endsWith('.glb') && !there.some((v) => v.filePath === `models/${f}`)) this.warn(`public/models/${f} has no entry in src/vehicles.config.js`);
+      }
+      const models = there.map((v) => describe(v.slug, readFileSync(join(root, v.filePath)))).sort((a, b) => (a.slug < b.slug ? -1 : 1));
+      return `export const models = ${JSON.stringify(models)};\nexport const loader = ${models.length ? "() => import('/src/glb.js')" : 'null'};`;
     },
     configureServer(server) {
       const changed = (file) => {

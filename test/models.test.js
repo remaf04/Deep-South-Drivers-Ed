@@ -10,7 +10,7 @@ const files = existsSync(folder) ? readdirSync(folder) : [];
 const read = (file) => new Uint8Array(readFileSync(new URL(file, folder)));
 
 test('only vehicles of the garage have a model', () => {
-  for (const file of files) assert.ok(VEHICLES.some((v) => `${v.slug}.glb` === file), file);
+  for (const file of files) assert.ok(VEHICLES.some((v) => v.filePath === `models/${file}`), file);
 });
 
 // CC BY-NC-SA is fine as long as the game is free, has no ads and promotes no business.

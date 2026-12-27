@@ -1,6 +1,7 @@
 // Drives the real car physics around the real road network, with no browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { CAR, Vehicle, TurnSignals, Glance, STEP } from '../src/physics.js';
 import { Exam, turnDirection } from '../src/rules.js';
 

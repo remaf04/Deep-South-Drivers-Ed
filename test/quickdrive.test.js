@@ -1,6 +1,7 @@
 // Quick Drive: starts, weather, times of day, cameras, and what the device remembers of them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { RoadNetwork } from '../src/network.js';
 import { Traffic } from '../src/traffic.js';
 import { Hazards } from '../src/hazards.js';

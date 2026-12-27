@@ -1,6 +1,7 @@
 // Free Cruise: where the pull-offs are, what lies ahead, the way back to the road, and an examiner who only gives tips.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './ten.js';
 import { CruiseTrip, cruiseScenario } from '../src/cruise.js';
 import { Hazards } from '../src/hazards.js';
 import { RoadNetwork, stateAt } from '../src/network.js';

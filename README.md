@@ -84,6 +84,8 @@ It then runs full screen and without a connection. New versions download by them
 | `src/swipe.js` | Lets menus and cards scroll wherever a finger starts |
 | `src/shadows.js` | The sun's shadows: where they are drawn, how finely, and when not |
 | `src/puddles.js` | What shows in the puddles of a wet road |
+| `src/interiors.js` | The rooms behind the windows downtown |
+| `src/post.js` | Motion blur and light bloom, if switched on |
 | `src/screen.js` | Fills the strip an iPhone can leave below a game opened from the Home Screen |
 | `src/install.js`, `src/sw.js` | Install button, offline copy, automatic updates |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |

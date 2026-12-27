@@ -767,3 +767,20 @@ How far the front wheels turn at full lock depends on the speed, so that the car
 - The front wheels of other drivers turn as they roll, but do not steer into a corner.
 - Vehicles beyond 80 m keep plain wheels without spokes, as before.
 - The strip and the scrolling were tested in a simulated phone browser, not on an iPhone.
+
+## Visual polish pass 2 (after the fixes of December 27)
+Same physics, scoring, cockpit and controls. Items 1 to 4 are always on; 5 and 6 are switches in Settings under `Picture`, and off until the player turns them on.
+1. **Shadows:** The sun's shadow map covers 45 m each way round the student's car, with 2048 × 2048 px on a computer and 1024 × 1024 on a phone. It moves by whole pixels so that edges don't crawl, and shadows fade out towards its rim. At night it is frozen and no surface looks it up.
+2. **Puddle reflections:** On a wet road, in rain and `After rain`, puddles show the sky, clouds, trees, cars and lights that stand over them. The scene is drawn once more, mirrored in the road's level, at 50% of the screen's width and height (40% and every second frame on phones). Drops make rings in them. A dry road costs nothing. A phone that can't keep up drops the reflections first, for the rest of the visit, and puddles go back to a plain picture of the sky.
+3. **Clear coat paint:** The game's own cars wear `MeshPhysicalMaterial` with `clearcoat` 1 and `clearcoatRoughness` 0.06. Nearby traffic does too on computers; phones keep the lighter paint there. Loaded `.glb` models keep the materials they came with, unless a vehicle says `lacquer: true` in `src/vehicles.config.js`.
+4. **Rooms behind windows (downtown Georgia):** Shop windows and windows upstairs show a room with floor, ceiling, side walls, and shelves, pictures or blinds, that shifts as the car drives past. By day they are dim; at night the lit ones shine.
+5. **Motion Blur:** None up to 30 mph, then gently more up to 70, towards the edges of the picture only. The middle 60% is never touched, and neither are the dashboard, the mirrors and everything else inside the car.
+6. **Light Bloom:** Lamps, signals, brake lights and lit signs glow. It starts from the lamps alone, so sky and lane lines never glow, however bright they are.
+
+### Visual polish pass 2 decisions
+- `PCFSoftShadowMap` no longer exists in this version of three.js: asking for it gives a warning and `PCFShadowMap`, which is now the soft one. The game asks for that by name.
+- The reflections go into the puddles that the road's shader already draws, not onto extra planes. They fade where a road bends away from the level of the water, so hills and dips show less of them.
+- Land that doesn't rise above the water, road surfaces, rain and the shadow map are left out of the mirrored drawing.
+- The rooms are worked out inside the two materials that downtown's streets and glass already had, so there are no more draw calls. Shop doors, and shops outside downtown Georgia, keep their flat pictures.
+- Blur and bloom work on a copy of the finished frame. While both are off nothing is copied and nothing changes. The soft halos round lamps stay in both cases.
+- Lamps mark themselves in the frame's alpha, which nothing else uses, so bloom doesn't need the scene drawn again.

@@ -36,6 +36,7 @@ import { TrafficView, useBody } from './vehicles.js';
 import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
+import { blurAt, Post } from './post.js';
 import { Puddles } from './puddles.js';
 import { measure, picture } from './screen.js';
 import { restShadows, setUpShadows } from './shadows.js';
@@ -47,7 +48,7 @@ import { NightWatch } from './night.js';
 import { Glows, isNight } from './nightview.js';
 import { loader, models } from 'virtual:models';
 
-const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true, stencil: true });
 const phone = matchMedia('(pointer: coarse)').matches;
 renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); // phones: fewer pixels, steadier frame rate
 setUpShadows(renderer, phone);
@@ -706,6 +707,7 @@ let parkView = 0;
 
 const mirrors = new Mirrors(phone);
 const puddles = new Puddles(renderer, phone);
+const post = new Post(renderer, phone);
 model.interior.add(mirrors.root);
 
 // A phone held upright is too narrow to show the mirror at the top of the windshield, so the same
@@ -995,7 +997,10 @@ function frame(now) {
   }
   if (ui.pages.showsCars) portraits.update(scene.environment);
   puddles.update(scene, camera, { wet: weather.wet, rain: weather.rain, dt: moved, height: (x, z) => net.height(x, z), hide: [mirror, bigRear, effects.rain?.lines, cockpit ? model.root : null].filter(Boolean) });
+  const { blur, bloom } = settings.values;
+  post.before({ blur: blur && running ? blurAt(car.mph) * Math.max(0, Math.cos(glance.angle)) : 0, bloom, inside: cockpit ? [model.root, mirror, bigRear] : null });
   renderer.render(scene, camera);
+  post.after();
   puddles.rest();
 }
 
@@ -1011,4 +1016,4 @@ renderer.setAnimationLoop(frame);
 setUpInstall({ isDriving: () => running });
 setUpSwipes();
 
-if (import.meta.env.DEV) window.sim = { orbit, turnTo, chooseView, get view() { return camView; }, stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, puddles, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { orbit, turnTo, chooseView, get view() { return camView; }, stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, puddles, post, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

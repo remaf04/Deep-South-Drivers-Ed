@@ -12,7 +12,7 @@ import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } fr
 import { box, Fleet, paint, wholeOf } from './vehicles.js';
 import { PAINTS, trafficKind, VEHICLES, vehicleOf } from './garage.js';
 import { Blocks, SHOP_H, Storefronts, trimSheet } from './storefronts.js';
-import { lightPools, reflective, whenNight } from './nightview.js';
+import { glowing, lightPools, reflective, whenNight } from './nightview.js';
 
 const HALF = 13;
 const EDGE = HALF + STUB; // where the closed-off streets end
@@ -530,7 +530,7 @@ function buildSignals(scene, net, solids) {
   }
   addMesh(scene, mergeGeometries(steel), lambert('#ffffff', { vertexColors: true })).castShadow = true;
 
-  const discs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.21, 16), new THREE.MeshBasicMaterial({ toneMapped: false }), lamps.length);
+  const discs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.21, 16), glowing(new THREE.MeshBasicMaterial({ toneMapped: false })), lamps.length);
   lamps.forEach((l, i) => { discs.setMatrixAt(i, l.matrix); discs.setColorAt(i, DARK); });
   discs.computeBoundingSphere();
   scene.add(discs);
@@ -542,7 +542,7 @@ function buildSignals(scene, net, solids) {
       ctx.fillStyle = color;
       lines.forEach((t, i) => signText(ctx, t, w / 2, (h * (i + 1)) / (lines.length + 1) + 4, 68, w * 0.92));
     });
-    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.72, 0.5), new THREE.MeshBasicMaterial({ map, toneMapped: false }), signs.length);
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.72, 0.5), glowing(new THREE.MeshBasicMaterial({ map, toneMapped: false })), signs.length);
     signs.forEach((s, i) => mesh.setMatrixAt(i, s.matrix));
     mesh.computeBoundingSphere();
     scene.add(mesh);
@@ -664,7 +664,7 @@ export class DowntownEffects {
     this.limb = new THREE.Object3D();
     this.body.add(this.limb);
 
-    this.amber = { off: lambert('#7c4a12'), on: new THREE.MeshBasicMaterial({ color: '#ffb020', toneMapped: false }) };
+    this.amber = { off: lambert('#7c4a12'), on: glowing(new THREE.MeshBasicMaterial({ color: '#ffb020', toneMapped: false })) };
     const van = buildVan();
     const flash = mergeGeometries([-1, 1].flatMap((z) => [new THREE.BoxGeometry(0.06, 0.28, 0.18).translate(-VAN.length / 2 - 0.02, 0.95, z * 0.9), new THREE.BoxGeometry(0.06, 0.16, 0.2).translate(VAN.length / 2 - 0.08, 0.95, z * 0.88)]));
     this.hazard = hazards.vans.map((v) => {

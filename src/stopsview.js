@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { geometry, plate, signKit, signText, WHITE, YELLOW } from './world.js';
 import { canvasTexture, DECAL, lambert, random, roadway } from './surfaces.js';
-import { lightPools, litAtNight, reflective } from './nightview.js';
+import { glowing, lightPools, litAtNight, reflective } from './nightview.js';
 import { Batch, Storefronts } from './storefronts.js';
 import { foliage, TREES } from './trees.js';
 import { buildParked } from './downtown.js';
@@ -326,7 +326,7 @@ export function buildStops(scene, net, solids) {
   fronts.finish(scene);
   const map = boards(stops);
   const face = board.mesh(reflective(lambert('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.12 })));
-  litAtNight(face, () => lambert('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.75 }));
+  litAtNight(face, () => glowing(lambert('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.75 })));
   scene.add(face);
 
   const trees = new THREE.InstancedMesh(TREES.oak(), foliage(), oaks.length);

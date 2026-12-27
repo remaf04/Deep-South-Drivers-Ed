@@ -1,7 +1,8 @@
 // What everything is made of: textures drawn in the browser (asphalt wear, grass, soil, leaves, steel)
 // and the materials that use them.
 import * as THREE from 'three';
-import { night, PAINT, sunlight } from './nightview.js';
+import { LOOKING, ROOM, upstairsRooms } from './interiors.js';
+import { lampMark, night, PAINT, sunlight } from './nightview.js';
 
 // ---------------------------------------------------------------- helpers
 
@@ -405,18 +406,20 @@ export const WEAR = { stucco: 0, brick: 1, tileA: 2, tileB: 3, sheet: 4 };
 export function streetwork(sheets, tiles) {
   const material = lambert('#ffffff', { vertexColors: true });
   const rect = (r) => `vec4(${r.map((n) => n.toFixed(6)).join(', ')})`;
+  const lights = (at) => `tile(dark, wearing == 2 ? ${rect(tiles[0][1])} : ${rect(tiles[1][1])}, (${at}) / ${tiles[0][2].toFixed(1)}).rgb`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { wearMap: { value: wearMap() }, day: sheets.day, dark: sheets.dark, darkness: sheets.darkness });
+    Object.assign(shader.uniforms, { wearMap: { value: wearMap() }, day: sheets.day, dark: sheets.dark, darkness: sheets.darkness, lampMark });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float wear;\nattribute vec2 sheetUv;\nvarying float vWear;\nvarying vec2 vSheet;\n${PLACE[0]}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWear = wear;\nvSheet = sheetUv;\n${PLACE[1]}`);
+      .replace('#include <common>', `#include <common>\nattribute float wear;\nattribute vec2 sheetUv;\nvarying float vWear;\nvarying vec2 vSheet;\n${PLACE[0]}\n${LOOKING[0]}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWear = wear;\nvSheet = sheetUv;\n${PLACE[1]}\n${LOOKING[1]}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D wearMap, day, dark;
-        uniform float darkness;
+        uniform float darkness, lampMark;
         varying float vWear;
         varying vec2 vSheet;
         ${PLACE[0]}
+        ${ROOM}
         vec4 tile(sampler2D sheet, vec4 r, vec2 at) { return textureGrad(sheet, r.xy + fract(at) * r.zw, dFdx(at) * r.zw, dFdy(at) * r.zw); }`)
       .replace('#include <map_fragment>', `
         int wearing = int(vWear + 0.5);
@@ -427,15 +430,17 @@ export function streetwork(sheets, tiles) {
         if (upstairs) {
           vec3 wall = tile(day, wearing == 2 ? ${rect(tiles[0][0])} : ${rect(tiles[1][0])}, vSheet).rgb;
           isWall *= (1.0 - smoothstep(0.02, 0.08, distance(wall, vec3(1.0)))) * (1.0 - darkness);
+          if (darkness > 0.0) shines = ${lights('vSheet')};
+          ${upstairsRooms(lights)}
           diffuseColor.rgb *= wall;
-          if (darkness > 0.0) shines = tile(dark, wearing == 2 ? ${rect(tiles[0][1])} : ${rect(tiles[1][1])}, vSheet / ${tiles[0][2].toFixed(1)}).rgb;
         } else if (wearing == 4) {
           isWall = 0.0;
           diffuseColor.rgb *= texture2D(day, vSheet).rgb;
           if (darkness > 0.0) shines = texture2D(dark, vSheet).rgb;
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${LAYING}`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += 0.8 * darkness * shines;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += 0.8 * darkness * shines;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (wearing == 4) gl_FragColor.a = 1.0 - lampMark * darkness * min(1.0, 1.5 * shines.r); // the signs');
   };
   return material;
 }
@@ -445,14 +450,20 @@ export function streetwork(sheets, tiles) {
 /** How a vehicle's parts take the light, kept in the alpha of their vertex colors: matte rubber and plastic, chrome or glass. */
 export const FINISH = { matte: 0, chrome: 0.6, glass: 1 };
 
-/** Car paint under a clear coat: the sky and the horizon show in it, most of all where it turns away. */
+/** Car paint: a base with a little metal in it, and the lacquer over that, where the sky and the horizon show. */
+const LACQUER = { clearcoat: 1, clearcoatRoughness: 0.06 };
+const BASE = { roughness: 0.32, metalness: 0.18 };
+const POLISHED = 'material.clearcoatF0 = vec3(0.1);'; // more of a mirror than plain lacquer, which this soft sky would leave dull
 export function paintwork(color, extra = {}) {
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.14, metalness: 0.08, ...extra });
-  material.onBeforeCompile = (shader) => { // the clear coat over it
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColorBlended += 0.085;');
+  const material = new THREE.MeshPhysicalMaterial({ color, ...BASE, ...LACQUER, ...extra });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${POLISHED}`);
   };
   return material;
 }
+
+/** Do cars of other drivers get the lacquer too? It is a second look at the sky for each pixel, too much for many phones. */
+const lacquered = !globalThis.matchMedia?.('(pointer: coarse)').matches;
 
 /** Everything on a vehicle that is not painted, colored by vertex. */
 export function trimwork(extra = {}) {
@@ -476,11 +487,11 @@ export const SPARE_FROM = 80; // m beyond which a vehicle is drawn without its s
  * lamp at 0.5 is a tail light. standing: for parked ones baked into one mesh instead, each vertex with the spot of its
  * vehicle; those nearer to eye than SPARE_FROM or farther than far are folded away.
  */
-export function fleetwork(standing = null) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true });
+export function fleetwork(standing = null, fine = lacquered && !standing) {
+  const material = fine ? new THREE.MeshPhysicalMaterial({ vertexColors: true, ...LACQUER }) : new THREE.MeshStandardMaterial({ vertexColors: true });
   const tint = (hex) => { const c = new THREE.Color(hex); return `vec3(${[c.r, c.g, c.b].map((v) => v.toFixed(5)).join(', ')})`; };
   material.onBeforeCompile = (shader) => {
-    if (standing) Object.assign(shader.uniforms, { eye: standing.eye });
+    Object.assign(shader.uniforms, { lampMark }, standing ? { eye: standing.eye } : {});
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying float vLit;\n${standing ? 'attribute vec2 spot;\nuniform vec2 eye;' : 'attribute vec4 lamps;\nattribute vec2 hub, roll;\nvec2 rolled(vec2 p) { float s = sin(roll.x), c = cos(roll.x); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }'}`)
       .replace('#include <color_vertex>', `
@@ -507,14 +518,14 @@ export function fleetwork(standing = null) {
         float gap = distance(spot, eye);
         if (gap < ${SPARE_FROM.toFixed(1)} || gap > ${standing.far.toFixed(1)}) transformed = vec3(spot.x, -100.0, spot.y);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLit;')
-      .replace('#include <roughnessmap_fragment>', 'float finish = vColor.a;\nbool coat = finish > 1.5;\nfloat roughnessFactor = coat ? 0.14 : finish > 0.8 ? 0.05 : finish > 0.3 ? 0.18 : 0.92;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = coat ? 0.08 : finish > 0.3 && finish < 0.8 ? 0.95 : 0.0;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nif (coat) material.specularColorBlended += 0.085; else if (finish > 0.8) material.specularColorBlended = vec3(0.24);')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (vLit > 0.5) gl_FragColor.rgb = vColor.rgb; // a lamp needs no light')
+      .replace('#include <common>', '#include <common>\nvarying float vLit;\nuniform float lampMark;')
+      .replace('#include <roughnessmap_fragment>', `float finish = vColor.a;\nbool coat = finish > 1.5;\nfloat roughnessFactor = coat ? ${fine ? BASE.roughness.toFixed(2) : '0.14'} : finish > 0.8 ? 0.05 : finish > 0.3 ? 0.18 : 0.92;`)
+      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = coat ? ${fine ? BASE.metalness.toFixed(2) : '0.08'} : finish > 0.3 && finish < 0.8 ? 0.95 : 0.0;`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nif (coat) ${fine ? POLISHED : 'material.specularColorBlended += 0.085;'} else ${fine ? 'material.clearcoat = 0.0;\n' : ''}if (finish > 0.8) material.specularColorBlended = vec3(0.24);`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (vLit > 0.5) gl_FragColor.rgb = vColor.rgb; // a lamp needs no light\nif (vLit > 1.5 || (vLit > 0.5 && vColor.r > 0.99)) gl_FragColor.a = 1.0 - lampMark;')
       .replace('#include <tonemapping_fragment>', 'vec3 bare = gl_FragColor.rgb;\n#include <tonemapping_fragment>\nif (vLit > 1.5) gl_FragColor.rgb = bare; // and a bright one keeps its color');
   };
-  material.customProgramCacheKey = () => `fleet ${standing?.far ?? ''}`;
+  material.customProgramCacheKey = () => `fleet ${standing?.far ?? ''} ${fine}`;
   return material;
 }
 

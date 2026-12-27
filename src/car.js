@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sidesOf } from './batching.js';
 import { REACH } from './night.js';
-import { isNight, lightBeams, night } from './nightview.js';
+import { ADDED, glowing, glowingGlass, isNight, lightBeams, night } from './nightview.js';
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
@@ -147,7 +147,8 @@ export class CarModel {
     const [coat, shades] = [paintwork(PAINT), trimwork()];
     if (custom) {
       for (const { geometry, material, tinted } of custom.parts) {
-        this.nose.add(shaded(new THREE.Mesh(geometry.clone(), Object.assign(material.clone(), tinted ? { color: new THREE.Color(PAINT) } : {}))));
+        const own = () => Object.assign(material.clone(), tinted ? { color: new THREE.Color(PAINT) } : {}); // as its maker had it
+        this.nose.add(shaded(new THREE.Mesh(geometry.clone(), tinted && CAR.lacquer ? paintwork(PAINT) : own())));
       }
     } else {
       this.nose.add(merged(parts.painted, coat), merged(parts.trim, shades));
@@ -159,7 +160,7 @@ export class CarModel {
     this.cabin.add(this.roofSign(parts.door - 0.05, parts.roof + 0.12));
 
     // Lamps. Each has an unlit and a lit material that we swap between.
-    const lamp = (off, on) => ({ off: mat(off), on: new THREE.MeshBasicMaterial({ color: on, toneMapped: false }) });
+    const lamp = (off, on) => ({ off: mat(off), on: glowing(new THREE.MeshBasicMaterial({ color: on, toneMapped: false })) });
     const red = lamp('#6b1014', '#ff2418');
     const amber = lamp('#8a5312', '#ffa412');
     const white = lamp('#8d9296', '#ffffff');
@@ -169,6 +170,7 @@ export class CarModel {
     if (glassy) {
       for (const [m, opacity] of [[red.on, 0.8], [amber.on, 0.9], [white.on, 0.75], [head.on, 0.55], [tail, 0.6]]) {
         Object.assign(m, { transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        if (m !== tail) glowingGlass(m);
       }
     }
     /** The lamps that a loaded model has itself: each kind with materials of its own, so that one never lights another. */
@@ -177,7 +179,7 @@ export class CarModel {
       const materials = new Map();
       const glows = [];
       for (const { geometry, material, glow } of list) {
-        if (!materials.has(material)) materials.set(material, material.clone());
+        if (!materials.has(material)) materials.set(material, glowing(material.clone()));
         const mesh = shaded(new THREE.Mesh(geometry.clone(), materials.get(material)));
         this.nose.add(mesh);
         if (glow) { mesh.castShadow = mesh.receiveShadow = mesh.visible = false; glows.push(mesh); } // only there while it shines
@@ -192,7 +194,7 @@ export class CarModel {
       const mesh = new THREE.Mesh(mergeGeometries(all.map((at) => { const g = at.geometry ?? lampShape(CAR, at, kind); return g.index ? g.toNonIndexed() : g; })), type.off);
       parent.add(mesh);
       mesh.visible = !custom; // a loaded model has lamps of its own, which these light up
-      const shine = new THREE.SpriteMaterial({ map: this.glow, color: type.on.color, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.75 });
+      const shine = new THREE.SpriteMaterial({ map: this.glow, color: type.on.color, ...ADDED, depthWrite: false, opacity: 0.75 });
       const sprites = all.flatMap((at, i) => {
         if (at.none) return [];
         const [, , d, x, y, z] = at;
@@ -221,7 +223,7 @@ export class CarModel {
     this.reverseLamps = [add(white, body, lamps.reverse, () => 0.4, undefined, own(lights.reverse))];
     // At night they light the road behind the car a little
     this.reverseGlow = new THREE.Mesh(new THREE.PlaneGeometry(7, 5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-      map: this.glow, color: '#6d6f70', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      map: this.glow, color: '#6d6f70', transparent: true, ...ADDED, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }));
     this.reverseGlow.position.set(-L - 2.35, 0.05, 0);
     this.reverseGlow.visible = false;

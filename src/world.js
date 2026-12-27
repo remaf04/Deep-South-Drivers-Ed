@@ -10,7 +10,7 @@ import { IMPOSTOR_FROM, Treeline } from './impostors.js';
 import { LANE, BAY, VERGE, STATES, STATE_NAMES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
 import { CROSSOVER } from './stops.js';
 import { buildTrack } from './railroad.js';
-import { litAtNight, reflective, whenNight } from './nightview.js';
+import { glowing, litAtNight, reflective, whenNight } from './nightview.js';
 import { buildRails, buildRoadside } from './roadside.js';
 import { buildSky } from './sky.js';
 import { paint } from './vehicles.js';
@@ -949,7 +949,7 @@ function buildSignals(scene, net, solids) {
     for (const [x, y] of [[8, 32], [32, 10], [32, 24], [56, 24], [56, 40], [32, 40], [32, 54]]) ctx.lineTo(x, y);
     ctx.fill();
   });
-  const lamp = (color, map = null) => new THREE.MeshBasicMaterial({ color, map, toneMapped: false });
+  const lamp = (color, map = null) => glowing(new THREE.MeshBasicMaterial({ color, map, toneMapped: false }));
   const lit = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, { through: lamp(c), left: lamp(c, arrowMap) }]));
   const dark = lamp('#171a1c');
   const housing = [];

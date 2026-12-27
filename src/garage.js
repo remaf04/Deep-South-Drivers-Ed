@@ -12,7 +12,7 @@ export function resolve(entry) {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id ?? '')) throw new Error(`vehicles.config.js: "${id}" can't be an id. Use small letters, digits and hyphens`);
   if (!Object.hasOwn(CLASSES, kind)) throw new Error(`vehicles.config.js: ${id} has no class out of ${Object.keys(CLASSES).join(', ')}`);
   const v = {
-    name: id, blurb: '', filePath: `models/${id}.glb`, isTraffic: false, turn: 0, glass: 'clear', castShadow: true, receiveShadow: true,
+    name: id, blurb: '', filePath: `models/${id}.glb`, isTraffic: false, turn: 0, glass: 'clear', lacquer: false, castShadow: true, receiveShadow: true,
     ...CLASSES[kind], ...entry,
   };
   for (const key of Object.keys(CLASSES[kind])) if (!(v[key] >= 0 && v[key] < Infinity)) throw new Error(`vehicles.config.js: ${key} of ${id} is ${v[key]}, not a number`);

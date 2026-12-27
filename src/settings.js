@@ -1,5 +1,5 @@
 // What the player has set, kept on the device: voice, volumes, steering feel, text size, day or night, the car, the radio
-// station, the camera, and where, when and in what weather a Free Cruise starts.
+// station, the camera, motion blur and light bloom, and where, when and in what weather a Free Cruise starts.
 // Pure logic; storage is anything with getItem, setItem and removeItem, such as localStorage.
 import { HOURS } from './daylight.js';
 import { DEFAULT, vehicleOf } from './garage.js';
@@ -10,7 +10,7 @@ import { DIAL, OFF } from './songs.js';
 const KEY = 'settings';
 const OLD_FPS = 'show-frame-rate'; // where the frame rate choice was kept before there were settings
 
-export const DEFAULTS = Object.freeze({ voice: true, sounds: 1, speech: 1, steering: 'normal', text: 'normal', fps: false, night: false, vehicle: DEFAULT, radio: OFF, road: 'us82', heading: 1, place: 'ms-welcome', time: 'noon', weather: 'changing', view: 'chase' });
+export const DEFAULTS = Object.freeze({ voice: true, sounds: 1, speech: 1, steering: 'normal', text: 'normal', fps: false, blur: false, bloom: false, night: false, vehicle: DEFAULT, radio: OFF, road: 'us82', heading: 1, place: 'ms-welcome', time: 'noon', weather: 'changing', view: 'chase' });
 
 /** keys: how fast the arrow keys turn the wheels; curve: how the on-screen wheel answers near its middle. Full lock is the same for all. */
 export const STEERING = {
@@ -21,7 +21,7 @@ export const STEERING = {
 
 const share = (v) => typeof v === 'number' && v >= 0 && v <= 1;
 const flag = (v) => typeof v === 'boolean';
-const VALID = { voice: flag, sounds: share, speech: share, steering: (v) => Object.hasOwn(STEERING, v), text: (v) => v === 'normal' || v === 'large', fps: flag, night: flag, vehicle: (v) => typeof v === 'string' && !!vehicleOf(v), radio: (v) => DIAL.includes(v),
+const VALID = { voice: flag, sounds: share, speech: share, steering: (v) => Object.hasOwn(STEERING, v), text: (v) => v === 'normal' || v === 'large', fps: flag, blur: flag, bloom: flag, night: flag, vehicle: (v) => typeof v === 'string' && !!vehicleOf(v), radio: (v) => DIAL.includes(v),
   road: (v) => Object.hasOwn(ROADS, v), heading: (v) => v === 1 || v === -1, place: (v) => typeof v === 'string', time: (v) => HOURS.includes(v), weather: (v) => Object.hasOwn(SKIES, v), view: (v) => Object.hasOwn(VIEWS, v) };
 
 export class Settings {

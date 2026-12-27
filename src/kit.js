@@ -2,7 +2,7 @@
 // builder that gathers the parts of one sight into a few meshes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { night } from './nightview.js';
+import { lampMark, night } from './nightview.js';
 import { canvasTexture, lambert, once, walls } from './surfaces.js';
 
 const tone = new THREE.Color();
@@ -21,11 +21,12 @@ export function tint(g, color, lit = 0) {
 /** Adds its own light to a material whose vertex colors say in their alpha how much of it. */
 export function shining(material, power = 1.7) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { night: night.night, power: { value: power } });
+    Object.assign(shader.uniforms, { night: night.night, power: { value: power }, lampMark });
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float night, power;')
+      .replace('#include <common>', '#include <common>\nuniform float night, power, lampMark;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb; // its alpha is light, not transparency')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vColor.a * power * night;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vColor.a * power * night;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - lampMark * night * smoothstep(0.6, 0.9, vColor.a);');
   };
   return material;
 }

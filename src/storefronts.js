@@ -1,7 +1,8 @@
 // Shops at street level: windows set back in the wall with goods behind the glass, awnings and canopies over the
 // sidewalk, and a sign that stands out. All shops of a scene share two pictures and a handful of meshes.
 import * as THREE from 'three';
-import { litAtNight, whenNight } from './nightview.js';
+import { measureWindows, shopRooms } from './interiors.js';
+import { glowing, litAtNight, whenNight } from './nightview.js';
 import { signText } from './world.js';
 import { canvasTexture, lambert, random, streetwork, walls, WEAR } from './surfaces.js';
 
@@ -14,8 +15,8 @@ const KINDS = { DINER: 'tables', COFFEE: 'tables', BBQ: 'tables', BAKERY: 'shelv
 /** Where a shop's pictures are in its tile of 512 x 256 px: [x, y, w, h]. */
 const TILE = { sign: [0, 0, 512, 62], left: [0, 66, 214, 190], door: [218, 66, 76, 190], right: [298, 66, 214, 190] };
 
-/** The inside of a shop as it shows through one window. */
-function display(ctx, [x, y, w, h], kind, pick, dark) {
+/** The inside of a shop as it shows through one window. bare: for a back wall, without frame and glass. */
+function display(ctx, [x, y, w, h], kind, pick, dark, bare = false) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
@@ -80,11 +81,12 @@ function display(ctx, [x, y, w, h], kind, pick, dark) {
     }
   }
   ctx.globalAlpha = 1;
-  if (!dark) { // the bright street in the glass
+  if (!dark && !bare) { // the bright street in the glass
     ctx.fillStyle = 'rgba(226,240,250,0.13)';
     for (const [a, b] of [[0.05, 0.22], [0.3, 0.07], [0.62, 0.16]]) { ctx.beginPath(); ctx.moveTo(x + w * (a + 0.2), y); ctx.lineTo(x + w * (a + b + 0.2), y); ctx.lineTo(x + w * (a + b - 0.12), y + h); ctx.lineTo(x + w * (a - 0.12), y + h); ctx.fill(); }
   }
   ctx.restore();
+  if (bare) return;
   // Frame and glazing bars
   ctx.strokeStyle = dark ? '#000' : '#e6dcc8';
   ctx.lineWidth = 5;
@@ -96,8 +98,8 @@ function display(ctx, [x, y, w, h], kind, pick, dark) {
   ctx.stroke();
 }
 
-/** The pictures of up to sixteen shops on 2048 x 1024 px. */
-function drawShops(shops, dark, ctx, W, H) {
+/** The pictures of up to sixteen shops on 2048 x 1024 px. rooms: their windows are back walls, see interiors.js. */
+function drawShops(shops, dark, ctx, W, H, rooms = false) {
     ctx.fillStyle = dark ? '#000' : '#6b5a4a';
     ctx.fillRect(0, 0, W, H);
     shops.forEach(({ name, cloth, wide = 11 }, i) => {
@@ -114,7 +116,7 @@ function drawShops(shops, dark, ctx, W, H) {
       ctx.restore();
       const closed = dark && i % 5 === 3;
       if (closed) ctx.globalAlpha = 0.25;
-      for (const part of ['left', 'right', 'door']) display(ctx, TILE[part], part === 'door' ? 'none' : KINDS[name] ?? 'shelves', pick, dark);
+      for (const part of ['left', 'right', 'door']) display(ctx, TILE[part], part === 'door' ? 'none' : KINDS[name] ?? 'shelves', pick, dark, rooms && part !== 'door');
       if (!dark) { // the door's own frame, panel and handle
         const [x, y, a, b] = TILE.door;
         ctx.fillStyle = WOOD[i % WOOD.length];
@@ -140,7 +142,7 @@ const TILES = [0, 1].map((k) => [share([k * 1024 + 256, 1024 + 224, TILE_W, TILE
 export function trimSheet(shops, windows, lights) {
   const shared = { value: null };
   const draw = (dark) => canvasTexture(SIDE, SIDE, (ctx) => {
-    drawShops(shops, dark, ctx, SIDE, SIDE / 2);
+    drawShops(shops, dark, ctx, SIDE, SIDE / 2, true);
     for (const k of [0, 1]) {
       ctx.save();
       ctx.beginPath();
@@ -355,9 +357,17 @@ export class Storefronts {
     let dark = null;
     const lit = () => (dark ??= lambert('#ffffff', { map: day, emissive: '#ffffff', emissiveMap: sheet?.lit() ?? sheetOf(this.shops, true), emissiveIntensity: 0.8 }));
     const glass = this.glass.mesh(pane(day));
-    if (sheet) { litAtNight(glass, lit); scene.add(glass); return; }
+    if (sheet) {
+      const door = (TILE.door[2] + 1) / SIDE;
+      measureWindows(glass.geometry, ([u0, , u1]) => u1 - u0 > door);
+      shopRooms(glass.material, 'map');
+      litAtNight(glass, () => shopRooms(lit(), 'emissiveMap'));
+      scene.add(glass);
+      return;
+    }
     const signs = this.signs.mesh(lambert('#ffffff', { map: day }));
-    for (const mesh of [glass, signs]) litAtNight(mesh, lit);
+    litAtNight(glass, lit);
+    litAtNight(signs, () => glowing(lit().clone()));
     scene.add(this.walls.mesh(walls('stucco', '#ffffff', { vertexColors: true })), glass, signs);
   }
 }

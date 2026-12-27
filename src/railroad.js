@@ -1,7 +1,7 @@
 // Draws the Mississippi railroad crossing: track, gates, warning lights and the train.
 // When any of it moves is decided in hazards.js.
 import * as THREE from 'three';
-import { reflective } from './nightview.js';
+import { glowing, reflective } from './nightview.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTexture, lambert } from './surfaces.js';
 import { addMesh, signText } from './world.js';
@@ -106,7 +106,7 @@ export class CrossingView {
       ...Array.from({ length: stripes }, (_, i) => box(0.05, 0.13, arm / stripes, 0, 0, -((i + 0.5) * arm) / stripes, i % 2 ? '#ffffff' : '#c81e1e')),
     ]);
     const disc = new THREE.CircleGeometry(0.21, 18);
-    this.lit = new THREE.MeshBasicMaterial({ color: '#ff2a1c', toneMapped: false });
+    this.lit = glowing(new THREE.MeshBasicMaterial({ color: '#ff2a1c', toneMapped: false }));
     this.dark = new THREE.MeshBasicMaterial({ color: '#3a1210', toneMapped: false });
     this.lamps = []; // { at, i, small }: all that flash together are one mesh
     const [standing, signs] = [[], []];

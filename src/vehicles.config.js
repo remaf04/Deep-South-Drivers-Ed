@@ -35,6 +35,8 @@
 //   maxLateral            the same from 55 mph on: less, so that small movements of the wheel stay small there
 //   steeringRate          how fast a held key turns the wheel, 1 for the usual
 //   seatHeight            m that the driver sits higher than in a sedan
+// How it looks
+//   lacquer               true: a loaded model gets the game's own clear-coat paint in place of its own (false: kept as made)
 
 export const CLASSES = {
   sedan: {

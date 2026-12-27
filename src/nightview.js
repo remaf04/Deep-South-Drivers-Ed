@@ -74,6 +74,45 @@ export function reflective(material, gain = 0.9) {
 /** The same for the painted lines on a road, for a shader of its own: [declarations, statement]. */
 export const PAINT = [BEAM, `if (night > 0.0) gl_FragColor.rgb += diffuseColor.rgb * smoothstep(0.3, 0.6, max(diffuseColor.r, diffuseColor.g)) * 0.5 * beamAt(${HERE});`];
 
+// ---------------------------------------------------------------- what can bloom
+
+/**
+ * 1 while the frame is drawn for light that blooms (see post.js), else 0. Lamps then leave the frame's alpha, which nothing
+ * else uses, below 1 where they shine; so one drawing gives both the picture and where its lights are.
+ */
+export const lampMark = { value: 0 };
+const glassLamps = new Set();
+export function markLamps(on) {
+  lampMark.value = on ? 1 : 0;
+  for (const m of glassLamps) m.blendDstAlpha = on ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
+}
+
+/** A material that shines of itself: all over, or as far as it has emissive light. */
+export function glowing(material) {
+  const [before, key] = [material.onBeforeCompile, material.customProgramCacheKey()];
+  const share = material.emissive ? 'min(1.0, 1.5 * max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)))' : '1.0';
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, { lampMark });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float lampMark;')
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n#ifdef OPAQUE\ngl_FragColor.a = 1.0 - lampMark * ${share};\n#endif`);
+  };
+  material.customProgramCacheKey = () => `glowing ${key}`;
+  return material;
+}
+
+/** The same for a lit glass that something shows through. */
+export function glowingGlass(material) {
+  Object.assign(material, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  glassLamps.add(material);
+  material.addEventListener('dispose', () => glassLamps.delete(material));
+  return material;
+}
+
+/** Additive blending that adds light and leaves such marks as they are. */
+export const ADDED = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+
 // ---------------------------------------------------------------- lit windows
 
 /** Swap a mesh's material for one with light in it while it is dark. make() runs the first time. index: in a list of materials. */
@@ -108,7 +147,7 @@ export class Glows {
     this.mist = 0; // 0 dry air .. 1 pouring rain, which scatters more light
     this.uniforms = { tall: { value: 500 } };
     const material = new THREE.ShaderMaterial({
-      uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: this.uniforms, transparent: true, depthWrite: false, ...ADDED,
       vertexShader: `
         attribute vec3 tint, face;
         attribute float size;
@@ -206,7 +245,7 @@ export function lightPools(scene, spots, tint = '#ffd9a0', strength = 0.13) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 128, 128);
   const material = new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(canvas), color: new THREE.Color(tint).multiplyScalar(strength), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false,
+    map: new THREE.CanvasTexture(canvas), color: new THREE.Color(tint).multiplyScalar(strength), ...ADDED, transparent: true, depthWrite: false, fog: false,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, spots.length);
@@ -227,7 +266,7 @@ export function lightPools(scene, spots, tint = '#ffd9a0', strength = 0.13) {
 export function lightBeams({ high, apart }) {
   const uniforms = { reach: { value: 60 }, level: { value: 0 }, thick: { value: 0 }, lamps: { value: new THREE.Vector2(high, apart) } };
   const material = new THREE.ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms, transparent: true, depthWrite: false, ...ADDED,
     vertexShader: `
       uniform float reach;
       uniform vec2 lamps;
@@ -296,7 +335,7 @@ export function buildStars(scene) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
-  const stars = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  const stars = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, fog: false, ...ADDED }));
   stars.frustumCulled = false;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;

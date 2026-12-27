@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BRINK, FIELD, FOOT, VALLEY } from './landmarks.js';
 import { geometry, groundTone, signText, plate } from './world.js';
 import { beam, box, cutout, Lettering, pole, Sight } from './kit.js';
-import { night, reflective } from './nightview.js';
+import { glowing, night, reflective } from './nightview.js';
 import { canvasTexture, lambert, random } from './surfaces.js';
 
 const STEEL = '#8b9a9e';
@@ -273,7 +273,7 @@ function buildTunnel(scene, net, material, sheet, trees) {
       lamps.pool(x, p.h - lamps.y + 0.06, z, 6.5);
     }
   }
-  const strip = new THREE.Mesh(merge(lamps.lit), new THREE.MeshBasicMaterial({ color: '#ffefcc', toneMapped: false }));
+  const strip = new THREE.Mesh(merge(lamps.lit), glowing(new THREE.MeshBasicMaterial({ color: '#ffefcc', toneMapped: false })));
   strip.position.set(lamps.x, lamps.y, lamps.z);
   strip.rotation.y = lamps.yaw;
   strip.userData.still = still;

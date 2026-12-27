@@ -13,11 +13,14 @@ test('only vehicles of the garage have a model', () => {
   for (const file of files) assert.ok(VEHICLES.some((v) => `${v.slug}.glb` === file), file);
 });
 
-test('every model names its artist and has a license that lets anyone share it', () => {
+// CC BY-NC-SA is fine as long as the game is free, has no ads and promotes no business.
+const SHARED = /^(CC-BY-4\.0|CC0-1\.0|CC-BY-NC-SA-4\.0)$/;
+
+test('every model names its artist and has a license that lets a free game share it', () => {
   for (const file of files) {
     const { author, license, source, changes } = describe(file.slice(0, -4), read(file));
     assert.ok(author.name && author.url && source, `${file}: artist and source`);
-    assert.match(license.name, /^(CC-BY-4\.0|CC0-1\.0)$/, `${file}: ${license.name} is not free to share`);
+    assert.match(license.name, SHARED, `${file}: ${license.name} is not free to share`);
     assert.ok(license.url, `${file}: license link`);
     assert.ok(changes, `${file}: CC-BY asks to say what was changed`);
     assert.match(changes, /emblems and lettering removed/, `${file}: no emblems`);

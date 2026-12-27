@@ -678,9 +678,10 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 - The keyboard controls moved to `Settings`, which also opens from the pause card.
 
 ## Car models by other artists (after Milestone 30)
-- When you drive the Honda Accord, Honda Civic, Honda CR-V or Toyota Corolla, the game uses a detailed model by another artist, in all views and in the menu.
-- These four files are the only exception to the "zero external assets" rule. Everything else, including the other six vehicles, is still drawn by the game.
-- Only models that anyone may share (CC BY 4.0 or CC0) are allowed, with the maker's emblems and lettering removed. The Credits page names each model, artist and license, and what was changed. A test refuses any other license.
+- When you drive any of the ten vehicles but the Ram 1500, the game uses a detailed model by another artist, in all views and in the menu.
+- These nine files are the only exception to the "zero external assets" rule. Everything else, including the Ram 1500, is still drawn by the game.
+- Only models that a free game may share (CC BY 4.0, CC0 or CC BY-NC-SA 4.0) are allowed, with the maker's emblems and lettering removed. The Credits page names each model, artist and license, and what was changed. A test refuses any other license.
+- The Camry, RAV4, Equinox, F-150 and Silverado are CC BY-NC-SA 4.0: the game must stay free, without ads and without promoting a business. If that changes, those five files come out first.
 - Traffic and parked cars keep the drawn bodies, so that busy streets stay smooth.
 - A model is fetched the first time its car is chosen. Until it arrives, or if it can't be loaded, the drawn car is used. Once driven, it also works offline; the rest of the game works offline from the first visit.
 - Size, handling, physics and grading don't change.

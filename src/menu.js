@@ -136,6 +136,9 @@ export class Menu {
       list.append(make('li', {}, make('b', {}, link({ name: title, url: source })), make('span', {}, 'by ', link(author), '. License: ', link(license), '.', changes ? ` Changes: ${changes}.` : '')));
     }
     $('credits-models').after(list);
+    if (models.some((m) => m.license.name.includes('NC'))) {
+      list.after(make('p', { textContent: 'Models under CC BY-NC-SA are not for commercial use. That is also the license of the versions changed for this game.' }));
+    }
   }
 
   // -------------------------------------------------------------- road

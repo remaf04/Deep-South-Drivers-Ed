@@ -9,7 +9,7 @@ import { canvasTexture, DECAL, lambert, paintwork, random, roadway, shade, shade
 import { foliage, TREES } from './trees.js';
 import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
-import { bodyOf, box, buildModel, paint } from './vehicles.js';
+import { box, buildModel, paint } from './vehicles.js';
 import { PAINTS, trafficKind, VEHICLES } from './garage.js';
 import { Batch, SHOP_H, Storefronts } from './storefronts.js';
 import { lightPools, litAtNight, reflective, whenNight } from './nightview.js';
@@ -51,11 +51,6 @@ export function buildParked(scene, parked) {
     if (!poses.length) continue;
     const plain = poses.map(({ color, ...p }) => p);
     instances(scene, shadePlane(vehicle.length, vehicle.width), shade(), plain).castShadow = false;
-    const body = bodyOf(vehicle.slug);
-    if (body) {
-      for (const { geometry, material, tinted } of body.whole) instances(scene, geometry, material, tinted ? poses : plain);
-      continue;
-    }
     const copies = (fine) => {
       const { shell, fixed, brake, head } = buildModel(vehicle, fine);
       return [instances(scene, shell, paintwork('#ffffff'), poses), instances(scene, mergeGeometries([fixed, paint(brake.clone(), '#5e1014'), paint(head.clone(), '#aeb6ba')]), trimwork(), plain)];

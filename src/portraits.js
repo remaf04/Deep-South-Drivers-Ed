@@ -9,9 +9,9 @@ const COLORS = ['#971d22', '#b9bdc1', '#1f3c6b', '#f2f2ee', '#454b51'];
 const BACKDROP = '#c9d8d6';
 
 export class Portraits {
-  /** onPicture(slug, canvas) is told of each one. */
-  constructor(renderer, onPicture) {
-    Object.assign(this, { renderer, onPicture, left: [...VEHICLES] });
+  /** onPicture(slug, canvas) is told of each one. ready: vehicles that have a picture already. */
+  constructor(renderer, onPicture, ready = []) {
+    Object.assign(this, { renderer, onPicture, left: VEHICLES.filter((v) => !ready.includes(v.slug)) });
   }
 
   /** Take the next one, if any is missing, just before a frame is drawn over it. sky: the picture that shows in the paint. */
@@ -22,7 +22,7 @@ export class Portraits {
     this.set ??= this.build();
     const { scene, camera, trim, lamp, ground } = this.set;
     const model = buildModel(v);
-    const paint = paintwork(COLORS[(VEHICLES.length - this.left.length) % COLORS.length]);
+    const paint = paintwork(COLORS[(VEHICLES.indexOf(v) + 1) % COLORS.length]);
     const meshes = [[model.shell, paint], [model.fixed, trim], [model.head, lamp]].map(([g, m]) => new THREE.Mesh(g, m));
     scene.add(...meshes);
     scene.environment = sky;

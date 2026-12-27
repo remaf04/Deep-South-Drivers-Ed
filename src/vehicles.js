@@ -8,10 +8,10 @@ import { TRUCK } from './traffic.js';
 
 export { bar, box, paint };
 
-/** Bodies loaded from public/models, by vehicle: { whole, parts, wheels }, see glb.js. */
+/** Bodies loaded from public/models for the student's car, by vehicle: { parts, wheels, lamps }, see glb.js. */
 const loaded = new Map();
 export const bodyOf = (slug) => loaded.get(slug) ?? null;
-/** Everything drawn from now on uses it, and so does the traffic already on the road. */
+/** Traffic and parked cars keep the drawn bodies: a street shows dozens at once. */
 export function useBody(slug, body) { loaded.set(slug, body); }
 
 const models = new Map();
@@ -132,7 +132,6 @@ export class TrafficView {
   constructor(scene) {
     this.scene = scene;
     this.truck = buildTruck(TRUCK);
-    this.loaded = loaded.size;
     this.trim = trimwork();
     this.paints = new Map();
     const lamp = (off, on) => ({ off: new THREE.MeshLambertMaterial({ color: off }), on: new THREE.MeshBasicMaterial({ color: on, toneMapped: false }) });
@@ -153,33 +152,21 @@ export class TrafficView {
     return this.paints.get(color);
   }
 
-  /** A loaded model's paint, in a car's color. */
-  tint(material, color) {
-    const key = `${material.uuid}${color}`;
-    if (!this.paints.has(key)) this.paints.set(key, Object.assign(material.clone(), { color: new THREE.Color(color) }));
-    return this.paints.get(key);
-  }
-
   create(car) {
     // Two sets of shapes: with every curve for close by, and a plain one for far off
     const looks = car.kind === 'truck' ? [this.truck, this.truck] : [buildModel(vehicleOf(car.kind)), buildModel(vehicleOf(car.kind), false)];
     const [, model] = looks;
     const parts = {};
-    const body = bodyOf(car.kind);
     const group = new THREE.Group();
     const add = (g, material) => {
       const mesh = new THREE.Mesh(g, material);
       group.add(mesh);
       return mesh;
     };
-    if (body) for (const { geometry, material, tinted } of body.whole) {
-      add(geometry, tinted ? this.tint(material, car.paint) : material).castShadow = true;
-    } else {
-      parts.shell = add(model.shell, this.paint(car.paint));
-      parts.fixed = add(model.fixed, this.trim);
-      parts.shell.castShadow = parts.fixed.castShadow = true;
-      parts.head = add(model.head, this.head);
-    }
+    parts.shell = add(model.shell, this.paint(car.paint));
+    parts.fixed = add(model.fixed, this.trim);
+    parts.shell.castShadow = parts.fixed.castShadow = true;
+    parts.head = add(model.head, this.head);
     Object.assign(parts, { brake: add(model.brake, this.red.off), left: add(model.left, this.amber.off), right: add(model.right, this.amber.off) });
     group.rotation.order = 'YZX';
     this.scene.add(group);
@@ -190,11 +177,6 @@ export class TrafficView {
   update(cars, alpha, dt, headlights, eye) {
     this.head.color.set(headlights ? '#ffffff' : '#aeb6ba');
     this.clock += dt;
-    if (this.loaded !== loaded.size) {
-      this.loaded = loaded.size;
-      for (const { group } of this.meshes.values()) this.scene.remove(group);
-      this.meshes.clear();
-    }
     const seen = new Set();
     for (const car of cars) {
       seen.add(car.id);

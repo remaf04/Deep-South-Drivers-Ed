@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { defineConfig } from 'vite';
+import { describe } from './src/modelfile.js';
 
 /** Writes dist/sw.js with the list of every built file, and a version that changes when any of them does. */
 function offlineCopy() {
@@ -12,7 +13,7 @@ function offlineCopy() {
     configResolved(config) { root = config.root; },
     writeBundle({ dir }) {
       const files = readdirSync(dir, { recursive: true, withFileTypes: true })
-        .filter((f) => f.isFile() && f.name !== 'sw.js')
+        .filter((f) => f.isFile() && f.name !== 'sw.js' && !f.name.startsWith('draco_')) // Draco: only for compressed models
         .map((f) => join(f.parentPath, f.name).slice(join(dir, sep).length).split(sep).join('/'))
         .sort();
       const source = readFileSync(join(root, 'src/sw.js'), 'utf8');
@@ -27,7 +28,7 @@ function offlineCopy() {
 }
 
 /**
- * 'virtual:models' names the .glb files in public/models. Without any, the loader is left out of the
+ * 'virtual:models' names the .glb files in public/models and their artists. Without any, the loader is left out of the
  * build and nothing is asked for that is not there.
  */
 function vehicleModels() {
@@ -40,7 +41,8 @@ function vehicleModels() {
     load(id) {
       if (id !== `\0${ID}`) return null;
       const slugs = existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)).sort() : [];
-      return `export const slugs = ${JSON.stringify(slugs)};\nexport const loader = ${slugs.length ? "() => import('/src/glb.js')" : 'null'};`;
+      const models = slugs.map((slug) => describe(slug, readFileSync(join(folder, `${slug}.glb`))));
+      return `export const models = ${JSON.stringify(models)};\nexport const loader = ${slugs.length ? "() => import('/src/glb.js')" : 'null'};`;
     },
     configureServer(server) {
       const changed = (file) => {

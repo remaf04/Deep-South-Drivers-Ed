@@ -126,6 +126,18 @@ export class Menu {
   /** A picture that has just been taken. */
   picture(slug, canvas) { $('quick-cars').querySelector(`[value="${slug}"] + span .photo`).replaceChildren(canvas); }
 
+  /** Names the artists of the loaded cars. */
+  credit(models) {
+    if (!models.length) return;
+    $('credits-models').textContent = 'These cars, when you drive them, are models by other artists:';
+    const link = ({ name, url }) => (url ? make('a', { href: url, textContent: name, target: '_blank', rel: 'noopener' }) : name);
+    const list = make('ul');
+    for (const { title, author, license, source, changes } of models) {
+      list.append(make('li', {}, make('b', {}, link({ name: title, url: source })), make('span', {}, 'by ', link(author), '. License: ', link(license), '.', changes ? ` Changes: ${changes}.` : '')));
+    }
+    $('credits-models').after(list);
+  }
+
   // -------------------------------------------------------------- road
 
   /** Another road or direction; the place stays if it is on the way. */

@@ -735,6 +735,7 @@ body:not(.night) #touch-aux [data-command="beams"] { display: none; }
 
 #quick-cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 10px; }
 #quick-cars span { display: block; height: 100%; padding: 6px 6px 9px; border-radius: 11px; background: #06351f; line-height: 1.25; }
+#quick-cars .photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 #quick-cars .photo { display: block; aspect-ratio: 300 / 132; margin-bottom: 7px; border-radius: 7px; background: #c9d8d6; overflow: hidden; }
 #quick-cars canvas { display: block; width: 100%; height: 100%; }
 #quick-cars b { display: block; padding: 0 6px; font-size: 16px; }
@@ -791,6 +792,7 @@ body:not(.night) #touch-aux [data-command="beams"] { display: none; }
 #tab-credits h2:first-child { margin-top: 0; }
 #tab-credits ul { list-style: none; padding: 0; display: grid; gap: 8px; }
 #tab-credits li b { display: block; }
+#tab-credits a { color: inherit; text-underline-offset: 3px; }
 #tab-credits details { margin-top: 12px; }
 #tab-credits summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 #tab-credits summary:focus-visible { outline: 3px solid var(--amber); }

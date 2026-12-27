@@ -41,7 +41,7 @@ import { Sound } from './audio.js';
 import { hit, nextStation, Tuner } from './tuner.js';
 import { NightWatch } from './night.js';
 import { Glows, isNight } from './nightview.js';
-import { loader, slugs } from 'virtual:models';
+import { loader, models } from 'virtual:models';
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
 const phone = matchMedia('(pointer: coarse)').matches;
@@ -132,7 +132,10 @@ const speaker = new Speaker(undefined, () => applySettings());
 const narrator = new Narrator(speaker, (on) => sound.duck(on));
 const quick = new QuickDrive(country.net);
 const ui = new UI({ net, scenarios, quick, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onCruise: () => startExam(cruiseScenario(quick.start(settings.values))), onTab: applySettings, onGarageClosed: () => { if (paused === 'garage') keepDriving(); }, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
-const portraits = new Portraits(renderer, (slug, canvas) => ui.pages.picture(slug, canvas));
+const pictured = models.filter((m) => m.picture);
+const portraits = new Portraits(renderer, (slug, canvas) => ui.pages.picture(slug, canvas), pictured.map((m) => m.slug));
+for (const { slug, picture } of pictured) ui.pages.picture(slug, Object.assign(new Image(), { src: picture, alt: '' }));
+ui.pages.credit(models);
 let running = false;
 let paused = null; // 'part' between two places in Story Mode, 'drive' in the middle of one, 'garage' while another car is chosen
 ready = true;
@@ -208,6 +211,20 @@ function menuTime() {
 
 // ---------------------------------------------------------------- the student's vehicle
 
+const fetched = new Set();
+/** The finer body of a vehicle that has a file in public/models, the first time it is chosen. */
+function fetchBody(slug) {
+  if (fetched.has(slug) || !models.some((m) => m.slug === slug)) return;
+  fetched.add(slug);
+  loader().then(({ loadBody }) => loadBody(`${import.meta.env.BASE_URL}models/${slug}.glb`, slug)).then((body) => {
+    useBody(slug, body);
+    if (slug === CAR.slug) redraw();
+  }).catch((error) => {
+    fetched.delete(slug); // offline, perhaps: try again next time
+    console.warn(`models/${slug}.glb could not be used; the drawn ${slug} stays`, error);
+  });
+}
+
 /** Everything that is made to its measure: the physics, the model and what hangs in it. */
 function ride(slug) {
   if (CAR.slug === slug) return;
@@ -215,6 +232,7 @@ function ride(slug) {
   car.fit();
   mirrors.fit();
   redraw();
+  fetchBody(slug);
 }
 
 /** The car's model again, for another vehicle or another body. */
@@ -960,13 +978,7 @@ traffic.populate(new Trip(net, scenarios[0]).startPose);
 placeCar(new Trip(net, scenarios[0]).startPose);
 garageOpen = true;
 show(settings.values.vehicle);
-// Finer bodies for the vehicles that have a file in public/models
-for (const slug of slugs) {
-  loader().then(({ loadBody }) => loadBody(`${import.meta.env.BASE_URL}models/${slug}.glb`, slug)).then((body) => {
-    useBody(slug, body);
-    if (slug === CAR.slug) redraw();
-  }).catch((error) => console.warn(`models/${slug}.glb could not be used; the drawn ${slug} stays`, error));
-}
+fetchBody(CAR.slug);
 ui.showMenu();
 chooseView();
 renderer.setAnimationLoop(frame);

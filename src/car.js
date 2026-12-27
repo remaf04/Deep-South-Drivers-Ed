@@ -7,6 +7,7 @@ import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
 import { buildBody, lampBoxes, lampShape } from './bodies.js';
+import { modelLamps } from './modellamps.js';
 import { bodyOf, smooth, wheel } from './vehicles.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
 
@@ -146,9 +147,15 @@ export class CarModel {
     const white = lamp('#8d9296', '#ffffff');
     const head = lamp('#dfe5e8', '#ffffff');
     const tail = new THREE.MeshBasicMaterial({ color: '#a01812' });
+    const glassy = custom?.lamps; // the lamps of the model itself light up
+    if (glassy) {
+      for (const [m, opacity] of [[red.on, 0.8], [amber.on, 0.9], [white.on, 0.75], [head.on, 0.55], [tail, 0.6]]) {
+        Object.assign(m, { transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      }
+    }
     const add = (type, parent, at, halo, kind) => {
       const [, , d, x, y, z] = at;
-      const mesh = new THREE.Mesh(lampShape(CAR, at, kind), type.off);
+      const mesh = new THREE.Mesh(at.geometry ?? lampShape(CAR, at, kind), type.off);
       parent.add(mesh);
       mesh.visible = !custom; // a loaded model has lamps of its own, which these light up
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -161,11 +168,11 @@ export class CarModel {
       return (on, dim = false) => { // dim: a tail light
         mesh.material = on ? type.on : dim ? tail : type.off;
         mesh.visible = !custom || on || dim;
-        sprite.visible = on || dim;
+        sprite.visible = (on || dim) && !at.none;
         sprite.material.opacity = on ? 0.75 : 0.3;
       };
     };
-    const lamps = lampBoxes(CAR);
+    const lamps = glassy ? modelLamps(custom, CAR) : lampBoxes(CAR);
     this.brakeLamps = lamps.brake.map((at, i) => add(red, body, at, i < 2 ? 0.95 : 0.5));
     this.brakeLamps.push(add(red, this.cabin, lamps.high, 0.5, 'high'));
     this.reverseLamps = lamps.reverse.map((at) => add(white, body, at, 0.4));
@@ -282,7 +289,7 @@ export class CarModel {
 
     this.wheels.forEach(({ steer, spin }, i) => {
       const info = car.vehicle.wheelInfos[i];
-      steer.position.y = info.chassisConnectionPointLocal.y - info.suspensionLength;
+      steer.position.y = info.suspensionLength ? info.chassisConnectionPointLocal.y - info.suspensionLength : CAR.wheelRadius - CAR.rideHeight; // at rest, before the first step
       steer.rotation.y = i < 2 ? -car.steerAngle : 0;
       spin.rotation.z = -car.wheelSpin;
     });

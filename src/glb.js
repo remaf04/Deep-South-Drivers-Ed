@@ -1,11 +1,13 @@
-// Turns a .glb file from public/models into a vehicle's body. Loaded only when there is such a file.
+// Turns a .glb file from public/models into the body of the student's car. Loaded only when there is such a file.
 // glTF cars face +Z with +Y up; ours face +x. Size and place come from the garage, not from the file.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { vehicleOf } from './garage.js';
 
-const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader());
+const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader())
+  // Pictures inside the file as plain images: a page with strict rules may not fetch() them
+  .register((parser) => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'plain-images' }; });
 const PAINTED = /paint|body/i; // materials that take the car's color
 const WHEEL = /wheel|tire|tyre|rim/i;
 
@@ -21,7 +23,7 @@ function plain(m) {
 
 const named = (o, root) => { for (let p = o; p && p !== root; p = p.parent) if (WHEEL.test(p.name)) return true; return false; };
 
-/** { whole, parts, wheels }: every part; those without the wheels; and front left, front right, rear left, rear right, round their hubs. */
+/** { parts, wheels }: every part but the wheels, or all if wheels is null; and front left, front right, rear left, rear right, round their hubs. */
 export function shape(scene, slug) {
   const { length, axle, track, wheelRadius } = vehicleOf(slug);
   scene.updateMatrixWorld(true);
@@ -56,9 +58,9 @@ export function shape(scene, slug) {
     const near = Math.abs(Math.abs(c.x) - axle) < 0.5 && Math.abs(Math.abs(c.z) - track / 2) < 0.4 && Math.abs(c.y - wheelRadius) < 0.3;
     if (part.wheel && near) wheels[(c.x > 0 ? 0 : 2) + (c.z > 0 ? 1 : 0)].push(part); else rest.push(part);
   }
-  if (!wheels.every((w) => w.length)) return { whole: all, parts: all, wheels: null };
+  if (!wheels.every((w) => w.length)) return { parts: all, wheels: null };
   return {
-    whole: all, parts: rest,
+    parts: rest,
     wheels: wheels.map((parts) => {
       const hub = parts.reduce((b, p) => b.union(p.geometry.boundingBox), new THREE.Box3()).getCenter(new THREE.Vector3());
       return parts.map((p) => ({ ...p, geometry: p.geometry.clone().translate(-hub.x, -hub.y, -hub.z) }));
@@ -67,6 +69,6 @@ export function shape(scene, slug) {
 }
 
 export async function loadBody(url, slug) {
-  const { scene } = await loader.loadAsync(url);
-  return shape(scene, slug);
+  const { scene, asset } = await loader.loadAsync(url);
+  return { ...shape(scene, slug), lamps: asset.extras?.lamps ?? null };
 }

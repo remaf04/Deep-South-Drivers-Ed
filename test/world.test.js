@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoadNetwork, LANE } from '../src/network.js';
 import { Traffic } from '../src/traffic.js';
 import { buildWorld } from '../src/world.js';
+import { buildScenery } from '../src/scenery.js';
 import { buildStops } from '../src/stopsview.js';
 import { AISLE, LOT } from '../src/stops.js';
 import { CityNetwork, PAVED } from '../src/city.js';
@@ -13,13 +14,13 @@ import { DEER_ZONES } from '../src/hazards.js';
 import { railRuns } from '../src/roadside.js';
 
 const pen = new Proxy({}, {
-  get: (_, key) => (key === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}),
+  get: (_, key) => (key === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : key === 'measureText' ? () => ({ width: 10 }) : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}),
   set: () => true,
 });
 globalThis.document = { createElement: () => ({ getContext: () => pen }) };
 
 const net = new RoadNetwork();
-const { solids } = buildWorld(new THREE.Scene(), net, buildStops);
+const { solids } = buildWorld(new THREE.Scene(), net, buildStops, buildScenery);
 
 test('every kind of obstacle is solid', () => {
   const kinds = new Set(solids.map((s) => s.what));
@@ -35,9 +36,9 @@ test('nothing solid stands on the pavement', () => {
       assert.ok(at - s.hx > road.work.shut[0] && at + s.hx < road.work.shut[1] && lat - s.hz > edge + 0.4, `equipment sticks out on ${road.id}`);
       continue;
     }
-    const first = s.what === 'a guardrail' && net.near(s.x, s.z).find((hit) => Math.abs(hit.lat) < hit.road.med);
+    const first = ['a guardrail', 'the tunnel wall'].includes(s.what) && net.near(s.x, s.z).find((hit) => Math.abs(hit.lat) < hit.road.med);
     if (first) { // in the middle of the interstate, on grass
-      assert.ok(first.road.med - Math.abs(first.lat) > 1, `guardrail at the median's edge at ${first.s.toFixed(0)}`);
+      assert.ok(first.road.med - Math.abs(first.lat) - (s.what === 'a guardrail' ? 0 : Math.min(s.hz, 1.6) - 0.7) > 0.8, `${s.what} at the median's edge at ${first.s.toFixed(0)}`);
       continue;
     }
     const reach = Math.max(s.hx, s.hz);

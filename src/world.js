@@ -166,6 +166,13 @@ function buildTerrain(scene, net, material) {
   }
 }
 
+/** The ground's looks at a point, for other meshes made of it: { grass, soil: [r, g, b], bare }. */
+export function groundTone(x, z, out, slope) {
+  const c = new THREE.Color();
+  const bare = groundColor(c, x, z, out, slope);
+  return { grass: [c.r, c.g, c.b], soil: [dirt.r, dirt.g, dirt.b], bare };
+}
+
 /** Gravel edge and graded strip beside every road, and the skirt round each intersection. */
 function buildVerges(scene, net, material) {
   const parts = [];
@@ -202,7 +209,7 @@ function buildVerges(scene, net, material) {
           const { r, g, b } = gravel ? color : dirt;
           soil.push(r, g, b, bare);
         }
-        if (i) {
+        if (i && !net.land?.spanAt(road, s - road.length / rows / 2)) { // no verge beside a bridge
           for (let c = 0; c < columns.length - 1; c++) {
             const b = i * columns.length + c;
             const a = b - columns.length;
@@ -723,8 +730,8 @@ function reducedAheadSign(mph) {
   };
 }
 
-const WELCOME = {
-  MS: { fill: '#16407a', motto: "Birthplace of America's Music", art: magnolia },
+export const WELCOME = {
+  MS: { fill: '#16407a', motto: 'The Magnolia State', art: magnolia },
   AL: { fill: '#9c1c2b', motto: 'Sweet Home Alabama', art: star(1) },
   TN: { fill: '#1d4a86', motto: 'The Volunteer State', art: star(3) },
   GA: { fill: '#1c6b45', motto: 'The Peach State', art: peach },
@@ -773,20 +780,6 @@ function peach(ctx, x, y, r) {
   ctx.beginPath();
   ctx.ellipse(x + r * 0.35, y - r * 0.62, r * 0.42, r * 0.17, -0.4, 0, 7);
   ctx.fill();
-}
-function welcomeSign(state) {
-  const { fill, motto, art } = WELCOME[state];
-  return {
-    w: 6, h: 3, y: 3.2, posts: 2,
-    draw(ctx, w, h) {
-      plate(ctx, w, h, fill, '#fff');
-      art(ctx, w * 0.155, h * 0.5, h * 0.27);
-      ctx.fillStyle = '#fff';
-      signText(ctx, 'Welcome to', w * 0.62, h * 0.24, h * 0.15, w * 0.6);
-      signText(ctx, STATE_NAMES[state], w * 0.62, h * 0.5, h * 0.29, w * 0.66);
-      signText(ctx, motto, w * 0.62, h * 0.77, h * 0.12, w * 0.64);
-    },
-  };
 }
 const guideSign = (lines) => ({
   w: 3.6, h: 0.5 + lines.length * 0.62, y: 2.7, posts: 2,
@@ -841,7 +834,8 @@ export function signKit(scene, net, solids) {
     group.userData.still = { x, z, r: main.w };
     scene.add(group);
   };
-  const beside = (road, s, dir, extra = 1.5) => {
+  const beside = (road, at, dir, extra = 1.5) => {
+    const s = net.land?.clearOf(road, at, dir) ?? at;
     const p = net.sample(road, s);
     const lat = dir > 0 ? net.pavedRight(road, s) + extra : -road.paved - extra;
     return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, dx: p.dx * dir, dz: p.dz * dir };
@@ -932,11 +926,6 @@ function buildSigns(scene, net, solids) {
   add([guideSign(['Foothills', 'Parkway'])], beside(interstate, 1172, 1, 3));
   add([guideSign(['Interstate East'])], beside(net.road['county-12'], 560, 1, 2.5));
 
-  net.borders.forEach(({ state, from, road: id, s }) => {
-    const road = net.road[id];
-    add([welcomeSign(state)], beside(road, s, 1, 4.6));
-    if (!road.oneWay) add([welcomeSign(from)], beside(road, s, -1, 4.6));
-  });
   finish();
 }
 
@@ -1028,10 +1017,10 @@ const FORESTS = {
 };
 
 /** Trunk radius at bumper height; bushes give way. */
-const TRUNKS = { pine: 0.3, oak: 0.4, hickory: 0.32, cedar: 0.3, myrtle: 0.16 };
+const TRUNKS = { pine: 0.3, oak: 0.4, hickory: 0.32, cedar: 0.3, myrtle: 0.16, kudzu: 0.4 };
 
-/** blocked(x, z): taken by a building; hides(x, z): in front of a billboard. */
-function buildTrees(scene, net, blocked, hides, solids) {
+/** blocked(x, z): taken by a building; hides(x, z): in front of a billboard; planted: more of them, each in its place; aloft: over the road, on the tunnel's ridge. */
+function buildTrees(scene, net, blocked, hides, solids, planted = []) {
   const rnd = random(42);
   const { minX, minZ, nx, nz, step, out } = net.terrain;
   const chunks = new Map();
@@ -1073,6 +1062,12 @@ function buildTrees(scene, net, blocked, hides, solids) {
       if (TRUNKS[kind]) solids.push({ x, z, hx: TRUNKS[kind] * scale, hz: TRUNKS[kind] * scale, what: 'a tree' });
       chunks.get(key).push({ x, z, y: net.terrainHeight(x, z), scale, turn, tint });
     }
+  }
+  for (const { kind, aloft, ...spot } of planted) {
+    const key = `${kind}|${Math.floor(spot.x / CHUNK)}|${Math.floor(spot.z / CHUNK)}`;
+    if (!chunks.has(key)) chunks.set(key, []);
+    chunks.get(key).push(spot);
+    if (TRUNKS[kind] && !aloft) solids.push({ x: spot.x, z: spot.z, hx: TRUNKS[kind] * spot.scale, hz: TRUNKS[kind] * spot.scale, what: 'a tree' });
   }
   // Every square of forest twice, for close by and for far off, where fewer corners will do
   const leaves = foliage({ extend: rising });
@@ -1139,7 +1134,7 @@ function buildPoles(scene, net, solids) {
       const lat = -road.paved - 7.5;
       const x = p.x - p.dz * lat;
       const z = p.z + p.dx * lat;
-      const crowded = net.stops.some((o) => o.distance(x, z) < 2) || net.near(x, z).some((hit) => hit.road !== road && hit.out < 4) || Math.abs(z - net.rail.z) < 9
+      const crowded = net.land.spanAt(road, s) || net.land.taken(x, z) && !net.land.fields.some((f) => f.road === road) || net.stops.some((o) => o.distance(x, z) < 2) || net.near(x, z).some((hit) => hit.road !== road && hit.out < 4) || Math.abs(z - net.rail.z) < 9
         || solids.some((o) => Math.hypot(o.x - x, o.z - z) < Math.max(o.hx, o.hz) + 1.5);
       line.push(crowded ? null : { x, z, y: net.height(x, z), yaw: -Math.atan2(p.dz, p.dx) });
     }
@@ -1193,7 +1188,10 @@ const BUILDINGS = [
   ['county-12', 100, 1, 13, 12, 9, 4, 'house'],
   ['county-12', 110, -1, 13, 12, 9, 4, 'house'],
   ['county-12', 150, 1, 14, 12, 9, 4, 'house'],
-  ['interstate', 1950, -1, 45, 16, 11, 6, 'barn'],
+  ['us82', 58, 1, 11, 14, 12, 6, 'brick', 'BOOKS'],
+  ['us82', 204, 1, 11, 15, 12, 5.5, 'cream', 'PEACH CAFE'],
+  ['us82', 100, -1, 13, 15, 12, 5.5, 'cream', 'FLORIST'],
+  ['us82', 160, -1, 13, 14, 12, 6.5, 'brick', 'RECORDS'],
   ['peach-pkwy', 130, 1, 32, 60, 22, 6.5, 'mall', 'PEACH PLAZA'],
   ['peach-pkwy', 270, -1, 32, 46, 22, 7, 'mall', 'FURNITURE'],
   ['peach-pkwy', 290, 1, 30, 40, 20, 6, 'mall', 'GROCERY'],
@@ -1319,7 +1317,7 @@ function buildBuildings(scene, net, solids) {
 }
 
 /** Sheet between two lateral offsets that hugs the ground. */
-function drape(net, road, s0, s1, side, a, b, lift = 0.06) {
+export function drape(net, road, s0, s1, side, a, b, lift = 0.06) {
   const rows = Math.max(1, Math.ceil((s1 - s0) / 4));
   const cols = Math.max(1, Math.ceil((b - a) / 4));
   const position = [];
@@ -1424,13 +1422,18 @@ export function freeze(scene) {
 }
 
 /** Build all scenery; update(carPosition, weather) each frame moves the sun and refreshes the lights. */
-export function buildWorld(scene, net, drawStops = () => null) {
+export function buildWorld(scene, net, drawStops = () => null, drawScenery = () => null) {
   const { update: updateSky, stars } = buildSky(scene);
   const earth = ground();
   buildTerrain(scene, net, earth);
   buildVerges(scene, net, earth);
-  const plain = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), lambert('#8b9458'));
-  plain.position.set(1500, -0.6, -1000);
+  // Flat land all round the hills, but not under them, where water lies deeper
+  const { minX, minZ, nx, nz, step } = net.terrain;
+  const square = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector2(x, -z));
+  const outside = new THREE.Shape(square(-3000, -5500, 6000, 3500));
+  outside.holes.push(new THREE.Path(square(minX + 4, minZ + 4, minX + (nx - 1) * step - 4, minZ + (nz - 1) * step - 4)));
+  const plain = new THREE.Mesh(new THREE.ShapeGeometry(outside).rotateX(-Math.PI / 2), lambert('#8b9458'));
+  plain.position.y = -0.6;
   scene.add(plain);
   buildPavement(scene, net);
   const solids = []; // everything a car can hit, for the physics
@@ -1439,7 +1442,8 @@ export function buildWorld(scene, net, drawStops = () => null) {
   const blocked = buildBuildings(scene, net, solids);
   const stops = drawStops(scene, net, solids);
   const views = buildRoadside(scene, net, solids); // nor may trees hide a stop or grow in it
-  buildTrees(scene, net, blocked, (x, z) => views(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids);
+  const south = drawScenery(scene, net, solids, earth);
+  buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, south?.trees);
   buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
   buildPoles(scene, net, solids);
@@ -1451,7 +1455,7 @@ export function buildWorld(scene, net, drawStops = () => null) {
 
   return {
     solids, stars,
-    glow(glows, eye) { signals.glow(glows, eye); stops?.glow(glows, eye); },
+    glow(glows, eye) { signals.glow(glows, eye); stops?.glow(glows, eye); south?.glow(glows, eye); },
     /** weather: { cloud, wet }, both 0..1. */
     update(position, weather) {
       updateSky(position, weather);
@@ -1464,6 +1468,7 @@ export function buildWorld(scene, net, drawStops = () => null) {
         o.visible = away < DETAIL_DISTANCE && (close === undefined || close === away < CLOSE);
       }
       moveMountains(position, weather.cloud);
+      south?.update(position, scene.fog.color, weather.cloud);
     },
   };
 }

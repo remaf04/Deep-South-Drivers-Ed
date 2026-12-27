@@ -39,6 +39,7 @@ export function railRuns(net) {
         || DEER_ZONES.some((zone) => zone.road === road.id && s > zone.from - 70 && s < zone.to + 90)
         || (road.rail && Math.abs(s - road.rail.s) < 45)
         || (!side && road.id === CROSSOVER.road && s > CROSSOVER.from - 4 && s < CROSSOVER.to + 4)
+        || [...net.land.spans, net.land.tunnel].some((o) => o.road === road && s > o.from - 5 && s < o.to + 5)
         || net.stops.some((o) => o.road === road && o.side === side && Math.abs(s - o.s) < o.half + 34);
       const { x, z } = pose(net, road, s, side && (side > 0 ? net.pavedRight(road, s) + 1.2 : -road.paved - 1.2));
       const crowded = side && net.near(x, z).some((hit) => hit.road !== road && hit.out < 5.5);
@@ -262,7 +263,7 @@ function buildMarkers(scene, net, solids) {
     const road = net.road[id];
     const found = [];
     for (let k = 1; k * TENTH < road.length - 60; k++) {
-      const s = k * TENTH;
+      const s = net.land.clearOf(road, k * TENTH, 1);
       const { work } = road;
       if (!(work && s > work.from && s < work.end + 60)) found.push({ road, s, mile: (start + k * 0.2).toFixed(1) });
     }
@@ -375,7 +376,7 @@ const ADS = [
   },
 ];
 /** [road, distance along it, which ad]. Always on the right, for drivers on the route. */
-const BILLBOARDS = [['us82', 760, 3], ['us82', 1540, 1], ['delta-hwy', 468, 0], ['red-clay-rd', 520, 4], ['county-12', 330, 2], ['interstate', 420, 5], ['interstate', 1392, 2], ['interstate', 1965, 1]];
+const BILLBOARDS = [['us82', 760, 3], ['us82', 1540, 1], ['delta-hwy', 468, 0], ['pine-rd', 560, 4], ['county-12', 330, 2], ['interstate', 420, 5], ['interstate', 1392, 2], ['interstate', 1762, 1]];
 
 /** Returns blocked(x, z): is this in front of one, where trees would hide it? */
 function buildBillboards(scene, net, solids) {

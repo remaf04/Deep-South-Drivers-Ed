@@ -633,7 +633,6 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 - To make room, one billboard moved in Alabama and one in Tennessee, and the "Foothills Parkway" sign moved 53 m. The stops are there in the tests too, but nobody has to use them.
 
 ## Milestone 29 (Deep South landmarks)
-Status: not built yet.
 - **Shared Deep South Roadside Sights:** Add kudzu-draped trees/embankments, yellow-block roadside diners (`WAFFLE DINER`), gas station canopies, highway mile markers, and overhead green Interstate gantries (`I-55`, `I-20`, `I-65`, `I-75`, `I-85`).
 - **State-Specific Landmarks (Night-Glow Lit & Culled Beyond 400m):**
   - **Mississippi:** Steel truss Mississippi River bridge crossing, Delta cotton fields with grain silos, a wooden juke joint with glowing neon blues signage, and a `"Welcome to Mississippi: The Magnolia State"` highway monument.
@@ -643,3 +642,10 @@ Status: not built yet.
 
 ### Milestone 29 decisions
 - All landmarks use lightweight procedural geometry, instancing where repeated, and glow materials at night (no extra dynamic point lights) so mobile frame rates stay smooth.
+- The bridges and the tunnel are part of the road you drive, not scenery: US-82 crosses the river on a steel truss, Red Clay Road crosses a creek through the covered bridge, and the interstate runs through `Smoky Gap Tunnel` with a tube for each direction. The ground is really dug out for the water and the cuts, and raised over the tunnel. No rain falls inside the tunnel or the covered bridge.
+- No route, lane, sign lesson or point deduction changed. Where a speed or curve sign would have stood on a bridge or in the tunnel, it stands just before it.
+- The scenic overlook is a ninth pull-off stop (`Foothills Overlook`), so you can park there in Free Cruise, switch vehicles and change day to night.
+- Every landmark is hidden beyond 400 m except the two meant to be seen from afar: the rocket and the Atlanta skyline, which fade into the haze instead.
+- Each state border has one monument for each direction. They replace the older small welcome signs.
+- Four small shops stand around the courthouse square. The older plain barn on the interstate is now the `SEE ROCK CITY` barn, and two billboards moved to make room.
+- Lamps, neon and lit windows are glow materials and soft light spots painted on the ground. No light source was added to the scene.

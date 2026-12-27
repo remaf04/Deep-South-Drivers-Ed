@@ -352,6 +352,7 @@ const ahead = new THREE.Vector3();
 
 export class Effects {
   constructor(scene, net, hazards) {
+    this.net = net;
     this.hazards = hazards;
     this.rain = buildRain(scene);
     this.spray = buildSpray(scene);
@@ -380,7 +381,7 @@ export class Effects {
   /** velocity: the car's, as a THREE.Vector3; dt is 0 while paused; root: its model. */
   update(alpha, dt, velocity, root) {
     const { rain, wet } = this.hazards.weather;
-    this.rain(rain, dt, velocity);
+    this.rain(rain && this.net.land?.under(root.position.x, root.position.z) ? 0 : rain, dt, velocity); // none under a roof
     this.spray(wet, dt, wet > 0.15 ? this.wheels(root, velocity) : []);
     this.deer.update(this.hazards, alpha, dt);
     this.work.update(dt || 1);

@@ -303,10 +303,10 @@ export function lawn(color, extra = {}) {
 // ---------------------------------------------------------------- walls and roofs
 
 /** What a wall is laid of: [across, up] in metres for one brick or board, how far its shades differ, and how dark its joints are. */
-const LAID = { brick: [0.42, 0.14, 0.34, 0.45], siding: [40, 0.2, 0.05, 0.5], planks: [0.24, 40, 0.24, 0.5], stucco: [40, 40, 0, 0] };
+const LAID = { brick: [0.42, 0.14, 0.34, 0.45], siding: [40, 0.2, 0.05, 0.5], planks: [0.24, 40, 0.24, 0.5], stucco: [40, 40, 0, 0], stone: [0.95, 0.46, 0.42, 0.55] };
 
 /**
- * A wall of brick, siding, planks or stucco, streaked by the weather. With a map, only what is of the color wall in it
+ * A wall of brick, siding, planks, stone or stucco, streaked by the weather. With a map, only what is of the color wall in it
  * is laid that way, not its doors and windows. Walls run along the x or z axis of what they belong to.
  */
 export function walls(kind, color, extra = {}, wall = null) {

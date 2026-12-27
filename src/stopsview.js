@@ -9,7 +9,7 @@ import { foliage, TREES } from './trees.js';
 import { buildParked } from './downtown.js';
 import { paint } from './vehicles.js';
 import { PAINTS, vehicleOf } from './garage.js';
-import { CROSSOVER, LOT, PUMPS, SHOP, STALL } from './stops.js';
+import { CROSSOVER, LOT, PUMPS, SHOP, STALL, WALL } from './stops.js';
 
 const SEEN = 420; // m
 const GROVE = 230; // m from which its trees are drawn
@@ -18,10 +18,11 @@ const BLUE = '#0e4d8f';
 const LOOK = {
   welcome: { wall: '#d8b894', roof: '#5b4a42', cloth: '#1f5a43', trim: '#efe5cf' },
   rest: { wall: '#cdbfa5', roof: '#4d5a52', cloth: '#5a4636', trim: '#efe5cf' },
+  overlook: { wall: '#a59a86', roof: '#5b4a42', cloth: '#5a4636', trim: '#efe5cf' },
   gas: { wall: '#e4dac4', roof: '#8d8a83', cloth: '#a3302a', trim: '#f4f1e8' },
 };
 const BRAND = { 'delta-fuel': '#1f5f8a', 'county-fuel': '#a3302a', 'peach-fuel': '#d0692c' };
-const PLATE = { 'ms-welcome': ['MISSISSIPPI', '#0b5a3c'], 'al-welcome': ['ALABAMA', '#8c1f24'], 'tn-welcome': ['TENNESSEE', '#1c4f8a'], 'ga-welcome': ['GEORGIA', '#b5562c'], 'rest-area': ['REST AREA', BLUE] };
+const PLATE = { 'ms-welcome': ['MISSISSIPPI', '#0b5a3c'], 'al-welcome': ['ALABAMA', '#8c1f24'], 'tn-welcome': ['TENNESSEE', '#1c4f8a'], 'ga-welcome': ['GEORGIA', '#b5562c'], 'rest-area': ['REST AREA', BLUE], overlook: ['FOOTHILLS', '#6b4527'] };
 const PRICES = { 'delta-fuel': '2.89', 'county-fuel': '2.95', 'peach-fuel': '3.05' };
 
 const box = (la, h, lo, a, y, o, color) => paint(new THREE.BoxGeometry(la, h, lo).translate(a, y, o), color);
@@ -72,6 +73,24 @@ function lines(stop) {
 /** Underside of a gas station's canopy, over the ground in the middle. */
 const canopyTop = (stop) => Math.max(...PUMPS.canopy.slice(0, 2).map((a) => stop.level(a)), stop.level(0)) - stop.level(0) + 4.9;
 
+/** A stone wall along the brink, two spyglasses and a board that names the ridges. */
+function overlook(stop, add, slope) {
+  for (let i = 0; i < 15; i++) {
+    const a = (i - 7) * 4;
+    const y = slope(a);
+    add(box(4.02, 1.7, 0.5, a, y + 0.02, WALL, i % 2 ? '#8f8674' : '#978d7a'), box(4.04, 0.14, 0.66, a, y + 0.92, WALL, '#b8ae9a'));
+    for (let k = 0; k < 6; k++) add(box(0.5 + (k % 3) * 0.12, 0.26, 0.03, a - 1.6 + k * 0.62, y + 0.18 + ((k * 2 + i) % 3) * 0.24, WALL - 0.26, ['#7b7261', '#a89e8a', '#867d6b'][(k + i) % 3]));
+  }
+  for (const a of [-11, 11]) { // for a quarter
+    const y = slope(a);
+    add(paint(new THREE.CylinderGeometry(0.09, 0.14, 1.2, 10).translate(a, y + 0.55, 24.9), '#6f777b'), paint(new THREE.CylinderGeometry(0.17, 0.2, 0.62, 12).rotateX(Math.PI / 2 - 0.1).translate(a, y + 1.36, 24.95), '#9aa3a6'), box(0.34, 0.3, 0.3, a, y + 1.3, 24.85, '#7d8689'));
+  }
+  const y = slope(0);
+  add(box(2.6, 0.08, 0.9, 0, y + 1.02, 24.7, '#6b4527'), box(2.4, 0.02, 0.76, 0, y + 1.07, 24.7, '#d9ceb0'), box(0.12, 1, 0.12, -1, y + 0.5, 24.8, '#5a4636'), box(0.12, 1, 0.12, 1, y + 0.5, 24.8, '#5a4636'));
+  for (const { a, o } of stop.lamps) add(paint(new THREE.CylinderGeometry(0.08, 0.13, 7.2, 8).translate(a, slope(a) + 3.4, o), '#5d4a38'), box(0.12, 0.1, 2.2, a, slope(a) + 6.95, o - 1, '#5d4a38'), box(0.42, 0.12, 0.8, a, slope(a) + 6.88, o - 2, '#3a4043'));
+  for (const { a } of stop.stalls) add(box(1.7, 0.13, 0.2, a, slope(a) + 0.06, LOT.to - 0.55, '#cfcbc0'));
+}
+
 /** Parts in the stop's own axes: x along, z out, y up from the ground in the middle. */
 function furniture(stop) {
   const { kind, wide } = stop;
@@ -83,6 +102,7 @@ function furniture(stop) {
   const mid = (near + far) / 2;
   const tall = kind === 'gas' ? 4.6 : 4;
   const slope = (a) => stop.level(a) - stop.level(0);
+  if (kind === 'overlook') { overlook(stop, add, slope); return { parts, tall }; }
   const low = Math.min(slope(-wide / 2), slope(wide / 2), 0) - 0.6;
   const floor = stop.floor - stop.level(0);
   const up = (...g) => add(...g.map((o) => o.translate(0, floor - 0.1, 0))); // whatever stands on the building's floor
@@ -140,9 +160,9 @@ function furniture(stop) {
   return { parts, tall };
 }
 
-/** One picture of all the big signs by the road: 4 by 2 tiles. */
+/** One picture of all the big signs by the road: 4 by 3 tiles. */
 function boards(stops) {
-  return canvasTexture(1024, 512, (ctx) => {
+  return canvasTexture(1024, 768, (ctx) => {
     stops.forEach((stop, i) => {
       ctx.save();
       ctx.translate((i % 4) * 256, Math.floor(i / 4) * 256);
@@ -160,7 +180,8 @@ function boards(stops) {
         ctx.fillStyle = '#fff';
         signText(ctx, name, 128, 76, 48, 222);
         ctx.fillRect(40, 112, 176, 4);
-        if (stop.kind === 'rest') { signText(ctx, 'RESTROOMS', 128, 152, 34, 210); signText(ctx, 'PICNIC TABLES', 128, 202, 30, 210); }
+        if (stop.kind === 'overlook') { signText(ctx, 'OVERLOOK', 128, 154, 44, 210); signText(ctx, 'SCENIC VIEW', 128, 206, 30, 210); }
+        else if (stop.kind === 'rest') { signText(ctx, 'RESTROOMS', 128, 152, 34, 210); signText(ctx, 'PICNIC TABLES', 128, 202, 30, 210); }
         else { signText(ctx, 'WELCOME', 128, 154, 44, 210); signText(ctx, 'CENTER', 128, 206, 44, 210); }
       }
       ctx.restore();
@@ -168,18 +189,18 @@ function boards(stops) {
   });
 }
 
-const advance = (what, where) => ({
+const advance = (what, where, fill = BLUE) => ({
   w: 2, h: 1.5, y: 2.6, posts: 2,
-  draw(ctx, w, h) { plate(ctx, w, h, BLUE, '#fff'); ctx.fillStyle = '#fff'; [...what, where].forEach((t, i, all) => signText(ctx, t, w / 2, (h * (i + 0.72)) / (all.length + 0.44), h * 0.25, w * 0.86)); },
+  draw(ctx, w, h) { plate(ctx, w, h, fill, '#fff'); ctx.fillStyle = '#fff'; [...what, where].forEach((t, i, all) => signText(ctx, t, w / 2, (h * (i + 0.72)) / (all.length + 0.44), h * 0.25, w * 0.86)); },
 });
-const KIND_WORDS = { welcome: ['WELCOME', 'CENTER'], gas: ['GAS · FOOD'], rest: ['REST AREA'] };
+const KIND_WORDS = { welcome: ['WELCOME', 'CENTER'], gas: ['GAS · FOOD'], rest: ['REST AREA'], overlook: ['SCENIC', 'OVERLOOK'] };
 const TURN_BACK = { w: 2, h: 1.2, y: 2.5, posts: 2, draw(ctx, w, h) { plate(ctx, w, h, '#ffc20e', '#111'); ctx.fillStyle = '#111'; ['ROAD CLOSED', 'TURN AROUND', 'AT THE GAP'].forEach((t, i) => signText(ctx, t, w / 2, (h * (i + 0.75)) / 3.5, h * 0.23, w * 0.86)); } };
 
 /** One of each sign, however many stand along the roads. */
 const made = new Map();
 function advanceFor(kind, right) {
   const key = `${kind}${right}`;
-  if (!made.has(key)) made.set(key, advance(KIND_WORDS[kind], right ? 'NEXT RIGHT' : 'ON THE LEFT'));
+  if (!made.has(key)) made.set(key, advance(KIND_WORDS[kind], right ? 'NEXT RIGHT' : 'ON THE LEFT', kind === 'overlook' ? '#6b4527' : BLUE));
   return made.get(key);
 }
 
@@ -215,6 +236,7 @@ export function buildStops(scene, net, solids) {
     scene.add(mesh);
     seen.push({ mesh, x: middle.x, z: middle.z });
 
+    if (stop.kind !== 'overlook') {
     // The front looks at the road: its left end is at the far a.
     const [p, q] = [stop.at(stop.wide / 2, SHOP.from), stop.at(-stop.wide / 2, SHOP.from)];
     fronts.add(i, [p.x, p.z], [q.x, q.z], [-stop.ox, -stop.oz], stop.floor, { tint: LOOK[stop.kind].wall, tall, ...(stop.kind === 'gas' ? { cover: 'plain' } : { cover: null, sign: null }) });
@@ -229,6 +251,7 @@ export function buildStops(scene, net, solids) {
       panel(a0 + 0.2, a1 - 0.2, o0 + 0.2, o1 - 0.2, 0, '#a9a79f');
       for (const a of [-6.4, -2.2, 2.2, 6.4]) for (const o of [9, 14]) panel(a - 0.7, a + 0.7, o - 0.35, o + 0.35, 0.02, '#ffffff');
     }
+    }
 
     // The big sign stands between the way in and the lot, square to the road
     const s = { a: -stop.half + stop.gate + 4, o: 2.9 };
@@ -237,7 +260,7 @@ export function buildStops(scene, net, solids) {
       const at = (o, y) => { const c = stop.at(s.a + side * 0.13, o); return [c.x, ground + y, c.z]; };
       const [l, r] = side < 0 ? [s.o - 1.35, s.o + 1.35] : [s.o + 1.35, s.o - 1.35];
       const [cx, cy] = [i % 4, Math.floor(i / 4)];
-      board.face([at(l, 3), at(r, 3), at(r, 5.7), at(l, 5.7)], [stop.ax * side, 0, stop.az * side], [cx / 4, 1 - (cy + 1) / 2, (cx + 1) / 4, 1 - cy / 2]);
+      board.face([at(l, 3), at(r, 3), at(r, 5.7), at(l, 5.7)], [stop.ax * side, 0, stop.az * side], [cx / 4, 1 - (cy + 1) / 3, (cx + 1) / 4, 1 - cy / 3]);
     }
     const frame = mergeGeometries([box(0.24, 2.8, 2.8, s.a, 4.35, s.o, '#4a5054'), ...[-0.8, 0.8].map((k) => box(0.16, 3.4, 0.16, s.a, 1.5, s.o + k, '#5d6468'))]);
     const posts = new THREE.Mesh(frame, wood);
@@ -258,7 +281,7 @@ export function buildStops(scene, net, solids) {
       for (const a of PUMPS.a) for (const k of [-2.6, 2.6]) { const { x, z } = stop.at(a, PUMPS.o + k); lamps.push({ x, y: stop.level(0) + canopyTop(stop) - 0.35, z, size: 1 }); }
       const { x, z } = stop.at(0, PUMPS.o);
       pools.push({ x, y: stop.level(0) + 0.07, z, r: 15 });
-    } else {
+    } else if (stop.kind !== 'overlook') {
       const { x, z } = stop.at(0, SHOP.from - 2);
       pools.push({ x, y: stop.level(0) + 0.12, z, r: 10 });
       for (const [a, o] of [[-stop.half + 3, 34], [stop.half - 3, 33], [stop.half - 14, 39], [-stop.half + 13, 40]]) oaks.push({ ...stop.at(a, o), y: stop.level(a) - 0.1, scale: 0.8 + rnd() * 0.3, turn: rnd() * 6 });

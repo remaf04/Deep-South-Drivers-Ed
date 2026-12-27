@@ -12,6 +12,7 @@ import { checkScenario, DmvHazards, DmvNetwork, DmvTraffic, dmvScenario } from '
 import { buildDmv } from './dmvview.js';
 import { buildScenarios, cityScenario, Trip } from './route.js';
 import { buildWorld } from './world.js';
+import { buildScenery } from './scenery.js';
 import { buildStops } from './stopsview.js';
 import { STALL } from './stops.js';
 import { CruiseTrip, cruiseScenario, LOT_LIMIT } from './cruise.js';
@@ -52,7 +53,7 @@ function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic)
   const hazards = new HazardsType(net, traffic);
   return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons), glows: world.glow ? new Glows(scene) : null, watch: new NightWatch(net), fits: CAR.slug };
 }
-const country = buildLevel(new RoadNetwork(), (into, roads) => buildWorld(into, roads, buildStops), Hazards, Effects);
+const country = buildLevel(new RoadNetwork(), (into, roads) => buildWorld(into, roads, buildStops, buildScenery), Hazards, Effects);
 const cityNet = new CityNetwork();
 let downtown = null; // built the first time it is picked
 let lot = null;

@@ -147,6 +147,18 @@ const KINDS = {
     from: -0.3, to: 1.5,
     tufts: [[0, 0.5, 0, 0.95, 0.75, '#7e8f58'], [0.8, 0.35, 0.4, 0.72, 0.72, '#74884f'], [-0.7, 0.32, 0.35, 0.68, 0.72, '#7a8e52'], [0.1, 0.3, -0.75, 0.68, 0.72, '#6f844c']],
   },
+  // Kudzu: a tree that has gone under it, and heaps of it on the ground
+  kudzu: {
+    wood: () => [bark(0.4, 0.3, 4, '#5a4a3c')],
+    from: 0, to: 12.5,
+    tufts: [[0, 10.8, 0, 1.7, 1.05, '#6f9a48'], [0.9, 9.0, 0.5, 2.0, 0.95, '#68934a'], [-1.0, 8.6, -0.5, 2.0, 0.95, '#6a9545'], [0.3, 7.2, -1.3, 2.1, 0.95, '#618b41'], [-0.5, 6.8, 1.4, 2.1, 0.95, '#648e44'],
+      [1.7, 5.4, 0.8, 2.0, 1.0, '#5c853d'], [-1.9, 5.2, 0.4, 2.0, 1.0, '#5e873f'], [0.4, 4.6, -2.1, 1.9, 1.0, '#577f3a'], [0.2, 3.0, 2.3, 1.9, 1.0, '#5a823c'], [2.6, 2.4, -0.7, 1.8, 1.0, '#527a37'], [-2.6, 2.3, -0.9, 1.8, 1.0, '#547b38'], [-1.4, 1.0, 2.6, 1.6, 0.8, '#4e7434'], [1.9, 0.9, 2.4, 1.6, 0.8, '#507635'], [0, 1.0, -2.8, 1.6, 0.8, '#4c7133']],
+  },
+  vines: {
+    wood: () => [],
+    from: -0.4, to: 1.9,
+    tufts: [[0, 0.5, 0, 1.6, 0.66, '#6c9646'], [1.7, 0.3, 0.6, 1.35, 0.62, '#648d41'], [-1.6, 0.35, 0.4, 1.4, 0.62, '#679043'], [0.4, 0.25, -1.6, 1.3, 0.6, '#5d853c'], [-0.6, 0.25, 1.6, 1.3, 0.6, '#5f873e'], [0.7, 0.95, 0.3, 0.9, 0.7, '#74a04c']],
+  },
   // Scrub along the edge of the woods: wax myrtle, gallberry and dead stalks
   scrub: {
     wood: () => [limb([0.3, -0.1, 0.2], [0.75, 1.25, 0.4], 0.03, '#8a7458'), limb([-0.4, -0.1, -0.1], [-0.6, 1.1, -0.45], 0.03, '#8a7458')],
@@ -162,7 +174,7 @@ function grow({ wood, tufts, from, to }, fine, loose) {
 }
 
 /** Up close, and far off without the loose leaves. */
-export const TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, spec]) => [kind, () => grow(spec, 0, kind === 'scrub' || kind === 'bush' ? 6 : 8)]));
+export const TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, spec]) => [kind, () => grow(spec, 0, kind === 'scrub' || kind === 'bush' || kind === 'vines' ? 6 : 8)]));
 export const FAR_TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, spec]) => [kind, () => grow({
   ...spec, wood: () => (kind === 'scrub' ? [] : spec.wood().slice(0, kind === 'myrtle' ? 3 : 1)), tufts: spec.tufts.map(([x, y, z, r, ...rest]) => [x, y, z, r * 1.08, ...rest]),
 }, 0, 0)]));

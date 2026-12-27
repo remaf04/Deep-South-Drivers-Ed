@@ -2,6 +2,7 @@
 // timing, hills and lookups. No rendering, so tests can run it in Node.
 // World axes: +x east, +z south, +y up; metres. Route tables below use (east, north).
 
+import { Land, levee } from './landmarks.js';
 import { layStops } from './stops.js';
 
 export const LANE = 3.7; // 12 ft
@@ -188,12 +189,16 @@ export class RoadNetwork {
     this.road = {};
     this.stops = []; // pull-offs, on the country map
     this.workZones = [];
+    this.land = null; // rivers, ridges and landmarks, on the country map
     for (const def of [...map.route, ...(map.others ?? [])]) this.addRoad(def);
     this.route = map.route.map(({ id }) => this.road[id]);
     if (map === COUNTRY) this.finishCountry();
 
     this.gradeRoads();
-    if (map === COUNTRY) this.stops = layStops(this);
+    if (map === COUNTRY) {
+      this.stops = layStops(this);
+      this.land = new Land(this);
+    }
     if (this.rail) this.rail.h = this.sample(this.rail.road, this.rail.s).h;
     this.buildIndex();
     this.buildTerrain();
@@ -307,6 +312,7 @@ export class RoadNetwork {
           }
           p.h = lerp(best.h, p.h, smoothstep(22, 130, bestD));
         }
+        if (this.map === COUNTRY) p.h += levee(road.id, p.s);
       });
     }
   }
@@ -430,6 +436,7 @@ export class RoadNetwork {
       }
     }
     this.terrain = { minX, minZ, nx, nz, step: GRID, height, out: roadOut };
+    this.land?.shape(this.terrain, out);
   }
 
   /** Height of the terrain mesh, interpolated on the same triangles it is drawn with. */
@@ -465,7 +472,7 @@ export class RoadNetwork {
       const out = Math.max(Math.abs(x - node.x), Math.abs(z - node.z)) - node.half;
       if (out < VERGE) h = Math.max(h, node.h - Math.max(0, out) * VERGE_SLOPE);
     }
-    for (const hit of this.near(x, z)) h = Math.max(h, hit.h - Math.max(0, hit.out) * VERGE_SLOPE);
+    for (const hit of this.near(x, z)) if (hit.out < 0.6 || !this.land?.spanAt(hit.road, hit.s)) h = Math.max(h, hit.h - Math.max(0, hit.out) * VERGE_SLOPE);
     for (const stop of this.stops) h = Math.max(h, stop.height(x, z) ?? h);
     return h;
   };

@@ -97,7 +97,7 @@ test('the choice is kept on the device, and nothing else gets in', () => {
 });
 
 test('bodies are as big as they say, with every lamp on them', () => {
-  for (const v of VEHICLES) for (const [fine, most] of [[true, 14000], [false, 2800]]) { // up close, and far off
+  for (const v of VEHICLES) for (const [fine, most] of [[true, 24000], [false, 2850]]) { // up close, and far off
     const { shell, fixed, brake, head } = buildModel(v, fine);
     for (const g of [shell, fixed]) g.computeBoundingBox();
     const { min, max } = shell.boundingBox.clone().union(fixed.boundingBox);

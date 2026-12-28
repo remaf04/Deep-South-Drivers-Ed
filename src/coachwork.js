@@ -1,16 +1,17 @@
 // The bodies that the game draws itself, built from the outlines in outlines.js: a skin of cross-sections from nose to
-// tail, whose rows follow the edges of the windshield, the roof and the trunk, and on it the windows, lamps and grilles,
-// cut to their outlines and laid on the metal piece by piece. What shows in lamps and grilles is on the sheet of faces.js.
-// One half is built and mirrored.
+// tail, whose rows follow the edges of the windshield, the roof and the trunk. Up close, windows, lamps, grilles and bumpers
+// are openings and panels cut into it (joinery.js), filled with solid parts (lamps.js, hardware.js); from afar they are plain
+// shapes laid on it. One half is built and mirrored.
 // All in metres: +x forward from the middle of the wheelbase, y up from the road, +z right.
 import * as THREE from 'three';
-import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bar, beveled, box, DARK, GLASS, level, paint, placed } from './bodies.js';
-import { chartOf, pictured, swatch } from './faces.js';
-import { OUTLINES } from './outlines.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bar, beveled, box, DARK, GLASS, paint, placed } from './bodies.js';
+import { HARDWARE } from './hardware.js';
+import { acrossOf, areaOf, between, carve, inset, panel, REACH, rim, spanOf, spot, sweep, towardOf, traced, turnedOut, VIEWS } from './joinery.js';
+import { joined, lampsAfar, lampsOn, openings, placesOf, plannedOn, TONES } from './lamps.js';
 import { drawnAs, footOf, keyOf, outlineOf } from './looks.js';
 
-const BLACK = '#090a0b', CHROME = '#c3c9cd', CLADDING = '#26292c', SEAM = '#2a2e31';
+const BLACK = '#090a0b', CHROME = '#c3c9cd', CLADDING = '#26292c', STEEL = '#8d9499';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -21,6 +22,18 @@ function along(line, x) {
   while (i < line.length - 1 && (up ? line[i][0] < x : line[i][0] > x)) i++;
   const [[x0, y0], [x1, y1]] = [line[i - 1], line[i]];
   return x0 === x1 ? y1 : lerp(y0, y1, clamp((x - x0) / (x1 - x0)));
+}
+/** The same without corners: a curve through the points that never swings past them. */
+function gliding(line, x) {
+  const up = line[0][0] < line.at(-1)[0] ? line : [...line].reverse();
+  if (x <= up[0][0]) return up[0][1];
+  if (x >= up.at(-1)[0]) return up.at(-1)[1];
+  const i = Math.max(1, up.findIndex(([a]) => a >= x));
+  const rise = (k) => (k > 0 && k < up.length ? (up[k][1] - up[k - 1][1]) / Math.max(1e-6, up[k][0] - up[k - 1][0]) : null);
+  const lean = (k) => { const [a, b] = [rise(k), rise(k + 1)]; return a === null || b === null ? a ?? b : a * b <= 0 ? 0 : (2 * a * b) / (a + b); };
+  const [[x0, y0], [x1, y1]] = [up[i - 1], up[i]];
+  const [w, t] = [x1 - x0, (x - x0) / (x1 - x0)];
+  return y0 * (1 + 2 * t) * (1 - t) ** 2 + y1 * t * t * (3 - 2 * t) + w * (lean(i - 1) * t * (1 - t) ** 2 + lean(i) * t * t * (t - 1));
 }
 const flip = (line) => line.map(([a, b]) => [b, a]);
 
@@ -77,6 +90,7 @@ function skinOf(v, look) {
   const ordered = (list) => { for (let i = 1; i < list.length; i++) list[i] = Math.min(list[i], list[i - 1] - 0.02); return list; };
   const middle = ordered([tip, footOf(o.top), reaches(o.top, shield[0][1]), reaches(backward, glass[0][1]), reaches(backward, lowerBack), o.top.at(-1)[0]]);
   const sides = ordered([tip - d0, footOf(o.edge), reaches(o.edge, upper), reaches(edgeBack, upperBack), sedan ? footOf(edgeBack) : reaches(edgeBack, lowerBack), pickup ? o.edge.at(-1)[0] : end + d1]);
+  if (!pickup) for (let i = 5, at = end + d1; i > 2 && sides[i] < at; i--, at += 0.02) sides[i] = at; // the tail begins where its bow ends, whatever is above it
   const stations = [];
   const put = (k, t) => stations.push({ at: k + t, m: lerp(middle[k], middle[k + 1], t), e: lerp(sides[k], sides[k + 1], t) });
   detail.runs.forEach((n, k) => { for (let i = 0; i < n; i++) put(k, k === 2 && n > 2 ? ROOF[i] : i / n); });
@@ -89,7 +103,7 @@ function skinOf(v, look) {
   };
   for (const a of [-A, A]) {
     for (let i = 0; i <= detail.arch; i++) across(a - arch * Math.cos((Math.PI * i) / detail.arch), true);
-    if (look !== 'spare') for (const e of [0.004, ...(look === 'fine' ? [0.07] : [])]) { across(a - arch - e, true); across(a + arch + e, true); }
+    if (look !== 'spare') for (const e of [0.004, ...(look === 'fine' ? [0.07, 0.16] : [])]) { across(a - arch - e, true); across(a + arch + e, true); }
   }
   if (look === 'fine') for (const s of [0.4, 0.7, 0.88]) across(tip - lerp(L - A - arch, d0, s), false);
   const gate = end + 0.07;
@@ -135,7 +149,7 @@ function skinOf(v, look) {
   const [reach, reachBack] = [tip - A - arch, -A - arch - end];
   /** How far a row has turned from straight across to the bow of the end: 0 at the wheel arch, 1 at the very end. */
   const turned = (x) => (x > 0 ? clamp((x - A - arch) / (reach - d0)) : clamp((-A - arch - x) / (reachBack - d1)));
-  const width = (x) => half * (x > 0 ? along(o.plan, tip - x) : along(o.planTail, x - end));
+  const width = (x) => half * (x > 0 ? gliding(o.plan, tip - x) : gliding(o.planTail, x - end));
   /** The flank at a row: { y, z, x } for each height, up to the edge. */
   const flankAt = ({ e: x, m }) => {
     const s = turned(x);
@@ -150,7 +164,7 @@ function skinOf(v, look) {
     const near2 = near === undefined ? Math.min(Math.abs(Math.abs(x) - A) - arch, 1) : 0;
     const zOf = (y) => {
       const h = clamp((y - base) / (high - base));
-      const share = h > 0.72 ? lerp(0.996, foot, ((h - 0.72) / 0.28) ** 1.7) : along(FLANK, h);
+      const share = h > 0.72 ? lerp(0.996, foot, ((h - 0.72) / 0.28) ** 1.7) : gliding(FLANK, h);
       const d = Math.abs(Math.hypot(Math.abs(x) - A, y - r) - arch);
       return w * share * (1 - 0.009 * ease(A - arch + 0.02, A - arch - 0.22, Math.abs(x))) + (near2 < 0.2 ? 0.02 * Math.exp(-((d / 0.055) ** 2)) * (1 - h) : 0);
     };
@@ -158,7 +172,12 @@ function skinOf(v, look) {
     const points = heights.map((h, j) => {
       const y = Math.max(low + 0.002 * j, base + (high - base) * h);
       return { y: near === undefined ? y : lerp(low, Math.max(high, low + 0.02), h), h };
-    }).map(({ y, h }) => ({ y, z: zOf(y), h }));
+    });
+    const beside = look === 'fine' && near === undefined ? ease(0.3, 0, Math.abs(Math.abs(x) - A) - arch) : 0;
+    if (beside) points.forEach((p, j) => { // the rows go on beside a wheel arch as they ran over it, and only then spread out
+      if (j) p.y = lerp(p.y, j === 1 ? (base + r) / 2 : lerp(r, high, p.h), beside);
+    });
+    for (const p of points) p.z = zOf(p.y);
     const zs = points.at(-1).z;
     const tall = ease(0.1, 0.26, crest - high) * (bed ? 0 : 1);
     const slope = (o.front.belt - o.front.roof) / Math.max(0.2, roofEdge - high);
@@ -209,7 +228,8 @@ function skinOf(v, look) {
   }
   const right = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   right.computeVertexNormals();
-  const g = toCreasedNormals(mergeGeometries([right, mirrored(right)]), 0.62);
+  const g = creased(mergeGeometries([right, mirrored(right)]), 0.62);
+  if (look !== 'spare') relax(g);
   g.userData.shaded = true;
   const half3 = positions.length;
   // One normal for each place, so that pieces on neighboring triangles are lifted alike and leave no gap
@@ -219,8 +239,59 @@ function skinOf(v, look) {
   places.forEach((place, i) => { const n = lift.get(place) ?? lift.set(place, new THREE.Vector3()).get(place); n.add(new THREE.Vector3().fromBufferAttribute(normal, i)); });
   for (const n of lift.values()) n.normalize();
   const lifts = new Float32Array(places.flatMap((place) => lift.get(place).toArray()));
-  return { lifts, g, o, arch, shoulder: S, sill: B, cabin: sides, middle, roof: Math.max(...o.top.map(([, y]) => y)), positions: position.array, normals: normal.array, detail, look, tip, end };
+  return { lifts, g, o, arch, shoulder: S, sill: B, cabin: sides, middle, roof: Math.max(...o.top.map(([, y]) => y)), positions: position.array, normals: normal.array, detail, look, tip, end, drawn: drawnAs(v)[1] };
 }
+/** Normals that go round where panels bend by less than angle and break where they bend by more. Slivers have hardly a say. */
+function creased(g, angle) {
+  const { array: P } = g.attributes.position;
+  const faces = [], around = new Map(), count = P.length / 3;
+  const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
+  const keys = Array.from({ length: count }, (_, i) => [0, 1, 2].map((k) => Math.round(P[i * 3 + k] * 1e4)).join());
+  for (let i = 0; i < count; i += 3) {
+    const o = i * 3;
+    a.set(P[o + 3] - P[o], P[o + 4] - P[o + 1], P[o + 5] - P[o + 2]);
+    b.set(P[o + 6] - P[o], P[o + 7] - P[o + 1], P[o + 8] - P[o + 2]);
+    const n = a.clone().cross(b), size = n.length() || 1e-12;
+    const long = Math.max(a.lengthSq(), b.lengthSq(), a.distanceToSquared(b));
+    const face = { n: n.divideScalar(size), size, thin: size < long * 0.08 };
+    faces.push(face);
+    for (let k = 0; k < 3; k++) { if (!around.has(keys[i + k])) around.set(keys[i + k], []); around.get(keys[i + k]).push(face); }
+  }
+  const [N, least] = [new Float32Array(P.length), Math.cos(angle)];
+  for (let i = 0; i < count; i++) {
+    const { n: own, thin } = faces[Math.floor(i / 3)];
+    const beside = around.get(keys[i]);
+    const like = thin && beside.some((f) => !f.thin && f.n.dot(own) > 0.4) ? beside.filter((f) => !f.thin).reduce((x, y) => (y.n.dot(own) > x.n.dot(own) ? y : x)).n : own; // a sliver goes by what it lies next to
+    a.set(0, 0, 0);
+    for (const { n, size } of beside) if (n.dot(like) > least) a.addScaledVector(n, size);
+    a.normalize().toArray(N, i * 3);
+  }
+  return g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+}
+/** Evens out how neighboring corners take the light, so that reflections run over the panels without a wobble. Folds stay sharp. */
+function relax(g, rounds = 3) {
+  const { position: { array: P }, normal: { array: N } } = g.attributes;
+  const nodes = [], known = new Map(), count = P.length / 3;
+  const of = new Uint32Array(count);
+  for (let i = 0; i < count; i++) {
+    const key = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]].map((c) => Math.round(c * 1e4)).join() + [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]].map((c) => Math.round(c * 200)).join('|');
+    let k = known.get(key);
+    if (k === undefined) { known.set(key, k = nodes.length); nodes.push({ n: [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]], next: new Set() }); }
+    of[i] = k;
+  }
+  for (let i = 0; i < count; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { nodes[of[i + a]].next.add(of[i + b]); nodes[of[i + b]].next.add(of[i + a]); }
+  for (let round = 0; round < rounds; round++) {
+    const fresh = nodes.map(({ n, next }) => {
+      const sum = n.map((c) => c * 2.5);
+      for (const k of next) { const m = nodes[k].n; if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] > 0.9) for (let j = 0; j < 3; j++) sum[j] += m[j]; }
+      const long = Math.hypot(...sum);
+      return sum.map((c) => c / long);
+    });
+    nodes.forEach((node, k) => { node.n = fresh[k]; });
+  }
+  for (let i = 0; i < count; i++) N.set(nodes[of[i]].n, i * 3);
+}
+
 const skins = new Map();
 /** Kept for the last few vehicles, as lamps, windows and grilles are all laid on the same one. */
 function skin(v, look) {
@@ -251,50 +322,31 @@ function cut(polygon, corners) {
   }
   return out;
 }
-const areaOf = (polygon) => polygon.reduce((sum, [u, v], i) => { const [a, b] = polygon[(i + 1) % polygon.length]; return sum + u * b - a * v; }, 0) / 2;
-/** Only what lies between two values of u (axis 0) or v (axis 1). */
-function between(polygon, axis, from, to) {
-  let out = polygon;
-  for (const [limit, sign] of [[from, 1], [to, -1]]) {
-    const next = [];
-    for (let k = 0; k < out.length; k++) {
-      const [p, q] = [out[k], out[(k + 1) % out.length]];
-      const [a, b] = [(p[axis] - limit) * sign, (q[axis] - limit) * sign];
-      if (a >= 0) next.push(p);
-      if ((a > 0 && b < 0) || (a < 0 && b > 0)) next.push([lerp(p[0], q[0], a / (a - b)), lerp(p[1], q[1], a / (a - b))]);
-    }
-    out = next;
-  }
-  return out;
-}
-
-/** How far back along the car the pieces of a view may lie; what faces the same way elsewhere is behind something. */
-const REACH = { side: () => [-9, 9], top: () => [-9, 9], front: (s) => [s.tip - 0.8, 9], back: (s) => [-9, s.end + 0.8] };
-/** How squarely a triangle has to face a view, 1 at the most, to take its pieces. */
-const FACING = { side: 0.2, top: 0.5, front: 0.24, back: 0.24 };
+const DARKER = '#3d4449'; // slats that nobody sees up close as they do the bright ones
 const SLANTED = 0.06; // enough for windshields and for lamps that reach round a corner
 /**
- * Lays polygons on the skin of the right half. from: 'side' ([x, y]), 'top' ([x, z]), 'front' or 'back' ([z, y]); layer: higher ones cover
- * lower ones; near, far: only between these x; flat: how evenly it shines, up to 1 for a pane without any curve; least: see FACING;
- * chart: where each point is on the sheet of faces.js. Every piece lies on a triangle of the skin, so that nothing sinks into it.
+ * Lays polygons on the skin of the right half. from: 'side' ([x, y]), 'top' ([x, z]), 'front' or 'back' ([z, y]) or another of VIEWS; layer: higher ones cover
+ * lower ones; near, far: only between these x; flat: how evenly it shines, up to 1 for a pane without any curve; least: how squarely the
+ * skin has to face it. Every piece lies on a triangle of the skin, so that nothing sinks into it.
  */
-function lay(s, from, polygons, layer = 1, [near, far] = REACH[from](s), flat = 0, least = FACING[from], chart = null) {
+function lay(s, from, polygons, layer = 1, [near, far] = REACH[from](s), flat = 0, least = VIEWS[from].facing) {
   const { positions: P, normals: N, lifts, detail } = s;
   const out = detail.lift + detail.layer * layer;
-  const [u, w, axis, sign] = { side: [0, 1, 2, 1], top: [0, 2, 1, 1], front: [2, 1, 0, 1], back: [2, 1, 0, -1] }[from];
-  const made = [], turned = [], places = [];
+  const look = VIEWS[from], { w } = look;
+  const made = [], turned = [];
   const list = polygons.filter((p) => p.length > 2).map((p) => { const line = areaOf(p) < 0 ? [...p].reverse() : p; const [a, b] = [line.map((q) => q[0]), line.map((q) => q[1])]; return { line, box: [Math.min(...a), Math.max(...a), Math.min(...b), Math.max(...b)] }; });
   let [left, right, low, high] = [Infinity, -Infinity, Infinity, -Infinity]; // around all of them
   for (const { box } of list) { left = Math.min(left, box[0]); right = Math.max(right, box[1]); low = Math.min(low, box[2]); high = Math.max(high, box[3]); }
   for (let i = 0; i < P.length; i += 9) {
     // Does it face that way? (Sums of normals are enough to tell.)
-    if ((N[i + axis] + N[i + 3 + axis] + N[i + 6 + axis]) * sign < least * 3) continue;
-    const a0 = Math.min(P[i + u], P[i + 3 + u], P[i + 6 + u]), a1 = Math.max(P[i + u], P[i + 3 + u], P[i + 6 + u]);
+    if (towardOf(look, N, i) + towardOf(look, N, i + 3) + towardOf(look, N, i + 6) < least * 3) continue;
+    const u = [0, 3, 6].map((k) => acrossOf(look, P, i + k));
+    const a0 = Math.min(...u), a1 = Math.max(...u);
     const b0 = Math.min(P[i + w], P[i + 3 + w], P[i + 6 + w]), b1 = Math.max(P[i + w], P[i + 3 + w], P[i + 6 + w]);
     if (a0 > right || a1 < left || b0 > high || b1 < low) continue;
     const x = (P[i] + P[i + 3] + P[i + 6]) / 3;
     if (x < near || x > far) continue;
-    const at = [[P[i + u], P[i + w]], [P[i + 3 + u], P[i + 3 + w]], [P[i + 6 + u], P[i + 6 + w]]];
+    const at = u.map((a, k) => [a, P[i + 3 * k + w]]);
     const area = areaOf(at);
     if (Math.abs(area) < 1e-8) continue;
     const corners = area > 0 ? at : [...at].reverse();
@@ -311,17 +363,16 @@ function lay(s, from, polygons, layer = 1, [near, far] = REACH[from](s), flat = 
         const n = [mix(lifts, 0), mix(lifts, 1), mix(lifts, 2)];
         const long = Math.hypot(...n) || 1;
         const own = new THREE.Vector3(mix(N, 0), mix(N, 1), mix(N, 2)).normalize();
-        return [...[0, 1, 2].map((k) => mix(P, k) + (n[k] / long) * out), own.x, own.y, own.z, ...(chart ? chart(a, b) : [])];
+        return [...[0, 1, 2].map((k) => mix(P, k) + (n[k] / long) * out), own.x, own.y, own.z];
       });
       for (const face of faces) {
         const [a, b, c] = face.map((k) => points[k]);
         const turn = areaOf(face.map((k) => piece[k])) > 0 === area > 0;
-        for (const p of turn ? [a, b, c] : [a, c, b]) { made.push(p[0], p[1], p[2]); turned.push(p[3], p[4], p[5]); if (chart) places.push(p[6], p[7]); }
+        for (const p of turn ? [a, b, c] : [a, c, b]) { made.push(p[0], p[1], p[2]); turned.push(p[3], p[4], p[5]); }
       }
     }
   }
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(made, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(turned, 3));
-  if (chart) g.setAttribute('uv', new THREE.Float32BufferAttribute(places, 2));
   g.userData.shaded = true; // see smooth() in vehicles.js
   if (flat && made.length) {
     const { normal } = g.attributes;
@@ -345,26 +396,7 @@ function mirrored(g) {
   for (const { array: a } of [flat.attributes.position, flat.attributes.normal]) for (let i = 2; i < a.length; i += 3) a[i] = -a[i];
   return flat;
 }
-/** paint() for what has its place on the sheet already. */
-const tinted = (g, color, finish) => { const { uv } = g.attributes; paint(g, color, finish); return uv ? g.setAttribute('uv', uv) : g; };
 const bare = (g) => { const flat = g.index ? g.toNonIndexed() : g; flat.deleteAttribute('uv'); return flat; };
-/** A line as narrow polygons, one for each stretch, wherever free(x, y). */
-const ribbon = (line, wide, free = () => true) => line.slice(1).flatMap(([x1, y1], i) => {
-  const [x0, y0] = line[i];
-  let last = 0;
-  if (!free(x0, y0)) return [];
-  while (last < 1 && free(lerp(x0, x1, last + 0.05), lerp(y0, y1, last + 0.05))) last += 0.05;
-  if (last < 0.05) return [];
-  const [x, y] = [lerp(x0, x1, Math.min(1, last)), lerp(y0, y1, Math.min(1, last))];
-  const long = Math.hypot(x1 - x0, y1 - y0);
-  const [a, b] = [((y1 - y0) / long) * wide / 2, (-(x1 - x0) / long) * wide / 2];
-  return [[[x0 + a, y0 + b], [x + a, y + b], [x - a, y - b], [x0 - a, y0 - b]]];
-});
-/** The same shape, smaller or larger around its middle. */
-const sized = (polygon, k, up = k) => {
-  const [u, v] = [0, 1].map((i) => (Math.min(...polygon.map((p) => p[i])) + Math.max(...polygon.map((p) => p[i]))) / 2);
-  return polygon.map(([a, b]) => [u + (a - u) * k, v + (b - v) * up]);
-};
 /** A shape seen from the side, from z0 out to z1. */
 function pressed(polygon, z0, z1) {
   const line = areaOf(polygon) < 0 ? [...polygon].reverse() : polygon;
@@ -373,145 +405,151 @@ function pressed(polygon, z0, z1) {
 
 // ---------------------------------------------------------------- lamps
 
-const spanOf = (polygons, axis) => { const all = polygons.flatMap((p) => p.map((q) => q[axis])); return [Math.min(...all), Math.max(...all)]; };
-/**
- * Divides a lamp into what is lit all the time and the turn signal, its outer end or the foot of an upright one, each as
- * [view, polygon]. across: from the front or the back; along: the same lamp on the flank; back: how far the skin lies
- * behind the end of the car at z.
- */
-function divided(view, across, along, share, back, end, inner = false) {
-  const [[z0, z1], [y0, y1]] = [spanOf(across, 0), spanOf(across, 1)];
-  const tall = !inner && y1 - y0 > (z1 - z0) * 1.2;
-  const [axis, at] = tall ? [1, lerp(y0, y1, share)] : [0, inner ? lerp(z0, z1, share) : lerp(z1, z0, share)];
-  const x = end - Math.sign(end) * back(tall || inner ? z1 * 0.97 : at); // the flank's share begins where the end turns into it
-  const beyond = between(along, 0, ...(end > 0 ? [-9, x] : [x, 9]));
-  const parts = [-1, 1].map((way) => {
-    const [low, high] = way < 0 ? [-9, at] : [at, 9];
-    const flank = tall ? between(beyond, 1, low, high) : way > 0 ? beyond : [];
-    return [...across.map((p) => [view, between(p, axis, low, high)]), ['side', flank]].filter(([, p]) => p.length > 2);
-  });
-  return tall || inner ? parts.reverse() : parts;
+const lookFor = (fine) => (fine === 'spare' ? 'spare' : fine ? 'fine' : 'plain');
+/** Everything cut into the skin of a vehicle that is close by, and the lamps in it. */
+function crafted(v) {
+  const s = skin(v, 'fine');
+  if (!s.made) {
+    const parts = HARDWARE[drawnAs(v)[0]];
+    const carved = carve(s, { ...openings(v, s), ...panelsOf(v, s, parts) });
+    s.made = { s, parts, carved, lamps: lampsOn(v, s, parts, carved.of) };
+  }
+  return s.made;
 }
-const lit = new Map();
-/** The outlines of a vehicle's lamps, right half: { head, brake, high, turn: [back, front], reverse }, each a list of [view, polygon]. */
-function lampsOf(v) {
-  const key = keyOf(v);
-  if (lit.has(key)) return lit.get(key);
-  const { front, back, side, plan, planTail, top, bed } = outlineOf(v);
-  const [ahead, behind] = [plan, planTail].map((line) => (z) => along(flip(line), z / v.half));
-  const nose = top[0][0], stern = (bed ?? top).at(-1)[0];
-  const head = divided('front', front.head, side.headside, 0.24, ahead, nose);
-  const brake = divided('back', back.tail, side.tailside, 0.3, behind, stern, v.id === 'honda-cr-v');
-  const high = back.glass[0][1];
-  const as = (view, list) => list.map((p) => [view, p]);
-  const made = {
-    head: head[0], brake: brake[0],
-    high: as('back', [[[0, high - 0.012], [0.17, high - 0.012], [0.17, high - 0.042], [0, high - 0.042]]]),
-    turn: [brake[1], head[1]], reverse: as('back', back.white),
-  };
-  lit.set(key, made);
-  return made;
-}
+const afar = (v, s) => (s.afar ??= lampsAfar(v, s, lay, s.look === 'spare'));
 /** The middles of the lamps on the right, for their glow in the dark: { head, brake, turn }, each [x, y, z]; turn is the one at the back. */
 export const lampSpots = (v) => { const { head, brake, right } = lampBoxes(v); return Object.fromEntries(Object.entries({ head: head[1], brake: brake[1], turn: right[0] }).map(([k, at]) => [k, at.slice(3)])); };
 
-const lookFor = (fine) => (fine === 'spare' ? 'spare' : fine ? 'fine' : 'plain');
-/** Where the points of a view are on the sheet of faces.js, for a vehicle that may be a stretched one of those drawn there. */
-function charted(v, view, polygon) {
-  const [id, [, width, height]] = drawnAs(v);
-  if (view === 'front' || view === 'back') { const at = chartOf(`${id}|${view}`); return (z, y) => at((z * width) / v.width, (y * height) / v.height); }
-  const name = polygon[0][0] > 0 ? 'headside' : 'tailside';
-  const at = chartOf(`${id}|${name}`), lamp = [outlineOf(v).side[name]], own = [OUTLINES[id].side[name]];
-  const [[a0, a1], [b0, b1], [c0, c1], [d0, d1]] = [spanOf(lamp, 0), spanOf(lamp, 1), spanOf(own, 0), spanOf(own, 1)];
-  return (x, y) => at(lerp(c0, c1, (x - a0) / (a1 - a0)), lerp(d0, d1, (y - b0) / (b1 - b0)));
-}
-/** What lights up of a lamp, with its picture: at is one of lampBoxes. */
+/** What lights up of a lamp, in the colors that it has while it doesn't: at is one of lampBoxes. */
 export function lampShape(v, at, kind, fine = true) {
-  const s = skin(v, lookFor(fine));
-  const layer = kind === 'reverse' ? 4 : 3;
-  const reach = kind === 'high' ? [s.middle[3] - 9 * (v.class !== 'pickup') - 0.3, 9] : undefined;
-  const plain = swatch(kind === 'high' ? 'brake' : 'white');
-  const views = at.lamp.flatMap(([view, polygon]) => { // round a corner each side has its own picture: on the flank that of the flank, and it goes on under the other
-    const chart = kind === 'high' ? () => plain : charted(v, view, polygon);
-    return view === 'side' ? [[view, polygon, layer - 0.5, 0.35, chart], [view, polygon, layer + 0.5, 0.62, chart]] : [[view, polygon, layer, kind === 'high' ? SLANTED * 2 : 0.22, chart]];
-  });
-  const parts = views.map(([view, polygon, up, least, chart]) => lay(s, view, [polygon], up, reach, 0, least, chart)).filter((g) => g.attributes.position.count);
-  if (!parts.length) { const [deep, tall, wide, x, y, z] = at; return placed(paint(new THREE.BoxGeometry(deep, tall, wide).translate(x, y, z), '#ffffff', 'lens'), swatch(kind === 'brake' || kind === 'high' ? 'brake' : kind === 'turn' ? 'turn' : 'head')); } // on an edge
-  const right = tinted(mergeGeometries(parts), '#ffffff', 'lens');
+  const look = lookFor(fine);
+  const { lit } = look === 'fine' ? crafted(v).lamps : afar(v, skin(v, look));
+  const right = joined(lit[at.name] ?? []);
+  if (!right) { const [deep, tall, wide, x, y, z] = at; return placed(paint(new THREE.BoxGeometry(deep, tall, wide).translate(x, y, z), TONES[at.name === 'head' ? 'lens' : at.name === 'headTurn' ? 'amber' : at.name === 'reverse' ? 'clear' : 'red'], 'lens'), [0, 0]); } // on an edge
   return at.side > 0 ? right : at.side < 0 ? mirrored(right) : mergeGeometries([right, mirrored(right)]);
 }
-/** Every lamp of a vehicle as boxes [depth, height, width, x, y, z] on the skin of the car, each with its outline. */
+/** Every lamp of a vehicle as boxes [depth, height, width, x, y, z] on the skin of the car, each with its name in lamps.js and its side. */
 export function lampBoxes(v) {
   const s = skin(v, 'plain');
-  const { head, brake, high, turn, reverse } = lampsOf(v);
-  const one = (lamp, side) => {
-    const flat = lamp.filter(([view]) => view !== 'side');
-    const [[z0, z1], [y0, y1]] = [0, 1].map((axis) => spanOf(flat.map(([, p]) => p), axis));
-    const [y, z] = [(y0 + y1) / 2, side ? (z0 + z1) / 2 : 0];
-    const x = touch(s, flat[0][0], Math.max(z, 0.006), y) ?? (flat[0][0] === 'front' ? s.tip : reaches([...s.o.top].reverse(), y));
-    return Object.assign([0.06, y1 - y0, side ? z1 - z0 : 2 * z1, x, y, side * z], { lamp, side });
+  const plan = plannedOn(v, s);
+  const one = (name, side) => {
+    const at = placesOf(s, plan[name]);
+    if (!at.length) return Object.assign([0.06, 0.04, 0.2, reaches([...s.o.top].reverse(), plan[name][1][0][0][1]), plan[name][1][0][0][1], 0], { name, side });
+    const [[y0, y1], [z0, z1]] = [spanOf([at], 1), spanOf([at], 2)];
+    const x = (name.startsWith('head') ? Math.max : Math.min)(...at.map(([c]) => c));
+    return Object.assign([0.06, y1 - y0, side ? z1 - z0 : 2 * z1, x, (y0 + y1) / 2, side * ((z0 + z1) / 2)], { name, side });
   };
-  const both = (lamp) => [-1, 1].map((side) => one(lamp, side));
-  const [behind, ahead] = turn.map(both);
-  return { head: both(head), brake: both(brake), high: one(high, 0), left: [behind[0], ahead[0]], right: [behind[1], ahead[1]], reverse: both(reverse) };
+  const both = (name) => [-1, 1].map((side) => one(name, side));
+  const [behind, ahead] = [both('tailTurn'), both('headTurn')];
+  return { head: both('head'), brake: both('tail'), high: one('high', 0), left: [behind[0], ahead[0]], right: [behind[1], ahead[1]], reverse: both('reverse') };
 }
 
-// ---------------------------------------------------------------- small parts
+// ---------------------------------------------------------------- what is cut into the skin
 
-/** What the glass says of the cabin behind it, in place of its uv: see cabinBehind() in surfaces.js. */
+/** What the glass says of the cabin behind it, as its uv: see cabinBehind() in surfaces.js. */
 export const cabinCode = (door, roof, belt, pickup) => [10 + 10 * pickup + door, Math.round(roof * 100) + belt / 4];
-/** Is p within q, give or take a little? */
-const inside = (p, q) => {
-  const wide = sized(q, 1.04, 1.06);
-  return p.every(([u, v]) => wide.reduce((is, [x0, y0], i) => { const [x1, y1] = wide[(i + 1) % wide.length]; return (y0 > v) !== (y1 > v) && u < ((x1 - x0) * (v - y0)) / (y1 - y0) + x0 ? !is : is; }, false));
-};
-/** An ellipse, or a rounder box than that with more corners. */
-const round = ([u, v], a, b, n = 12) => Array.from({ length: n }, (_, i) => { const t = ((i + 0.5) / n) * 2 * Math.PI; const full = (k) => Math.sign(k) * Math.abs(k) ** 0.6; return [u + a * full(Math.cos(t)), v + b * full(Math.sin(t))]; });
+/** Where along the car its windshield and back glass are: not on the hood, nor on the trunk. */
+const cabinOf = (v, s) => [v.class === 'pickup' ? s.cabin[5] - 0.05 : v.class === 'sedan' ? s.middle[4] - 0.03 : -9, s.middle[1] + 0.03];
 /** The lower edge of a window from its front to its back. */
 function footLine(polygon) {
   const [low, high] = spanOf([polygon], 1);
   const line = polygon.filter(([, y]) => y < low + (high - low) * 0.34).sort((a, b) => b[0] - a[0]);
+  const rises = ([a, b], [c, d]) => Math.abs(d - b) > Math.abs(c - a) * 0.4;
+  while (line.length > 1 && rises(line[0], line[1])) line.shift(); // where it turns up at an end
+  while (line.length > 1 && rises(line.at(-1), line.at(-2))) line.pop();
   return line.length > 1 ? line : [];
 }
-/** The gaps around the hood and the lid or gate at the back, right half: [[view, lines], ...]. */
-function shutLines(v, s, lamps) {
-  const { half, front: L } = v;
-  const { o: { back, front, plan }, middle, cabin, tip } = s;
-  const bow = (z) => along(flip(plan), z / half);
-  const head = spanOf(lamps.head.filter(([view]) => view === 'front').map(([, p]) => p), 0);
-  const [at, end] = [front.belt * 0.98, Math.min(head[0] + 0.12, half * 0.7)];
-  const hood = [[cabin[1] + 0.12, at], [lerp(cabin[1], L, 0.55), lerp(at, end, 0.35)], [tip - bow(end) - 0.16, end + 0.05], ...[0.94, 0.8, 0.6, 0.4, 0.2, 0].map((k) => [tip - bow(end * k) - 0.05 - 0.02 * k ** 6, end * k])];
-  const tail = spanOf(back.tail, 0), [low, high] = spanOf(back.tail, 1);
-  const foot = Math.max(back.plate - 0.14, Math.max(0, ...(back.dark ?? []).flatMap((p) => p.filter(([z]) => z < 0.05).map(([, y]) => y))) + 0.012);
-  const lines = [['top', [hood]]];
-  if (v.class === 'pickup') lines.push(['back', [[[tail[0] - 0.018, Math.max(...(back.chrome ?? back.dark)[0].map(([, y]) => y)) + 0.02], [tail[0] - 0.018, middle.at(-1) && s.shoulder(s.end) + 0.2]]]]);
-  else if (v.class === 'suv') {
-    const glass = Math.max(...back.glass.map(([z]) => z)) + 0.045;
-    lines.push(['back', [[[0, foot], [half * 0.62, foot], [half * 0.72, foot + 0.05], [half * 0.76, low]], [[half * 0.74, high], [glass, back.glass[0][1] - 0.12], [glass - 0.04, back.glass[0][1] + 0.02]]]]);
-  } else {
-    const out = half * 0.72;
-    lines.push(['back', [[[0, foot], [half * 0.5, foot], [half * 0.64, foot + 0.05], [half * 0.7, low]]]]);
-    lines.push(['top', [[[cabin[4] - 0.05, out + 0.02], [lerp(cabin[4], s.end, 0.7), out], [s.end + 0.03, out - 0.02]]]]);
-  }
-  return lines;
+/** The outline of a shape without the edge along the middle of the car, where its other half goes on; closed: there is none. */
+function edgeOf(polygon) {
+  const i = polygon.findIndex(([z], k) => Math.abs(z) < 1e-3 && Math.abs(polygon[(k + 1) % polygon.length][0]) < 1e-3);
+  return i < 0 ? { line: [...polygon, polygon[0]], closed: true } : { line: [...polygon.slice(i + 1), ...polygon.slice(0, i + 1)], closed: false };
 }
-/** m from the middle, height, width and height of the exhausts of each; one: on the right alone. round ones have one measure. */
-const PIPES = {
-  'ford-f150': { one: true, at: [[0.78, 0.4, 0.09]] }, 'chevrolet-silverado-1500': { one: true, at: [[0.76, 0.42, 0.09]] }, 'ram-1500': { at: [[0.68, 0.45, 0.1]] },
-  'toyota-camry': { at: [[0.55, 0.27, 0.075], [0.65, 0.275, 0.075]] }, 'honda-civic': { one: true, at: [[0.5, 0.265, 0.06]] }, 'honda-accord': { at: [[0.62, 0.285, 0.14, 0.06]] }, 'toyota-corolla': { one: true, at: [[0.48, 0.24, 0.06]] },
-  'toyota-rav4': { at: [[0.55, 0.37, 0.085]] }, 'honda-cr-v': { at: [[0.6, 0.36, 0.13, 0.07]] }, 'chevrolet-equinox': { at: [[0.665, 0.395, 0.1, 0.055]] },
-};
+const plateOf = (y, more = 0) => [[0, y - 0.078 - more], [0.158 + more, y - 0.078 - more], [0.158 + more, y + 0.078 + more], [0, y + 0.078 + more]];
+const skidOf = ([wide, y0, y1]) => [[0, y0], [wide * 0.86, y0], [wide, y1], [0, y1]];
+/** What of a chrome bumper goes round the corner: [polygon, from, to]. */
+const wrapsOf = (v, { front, back }) => (v.class === 'pickup' ? [...(front.chrome ?? []).slice(-1).map((p) => [p, v.front + 0.1, v.front - 0.3]), ...(back.chrome ?? []).slice(-1).map((p) => [p, -v.front + 0.3, -v.front - 0.1])] : [])
+  .map(([polygon, a, b]) => { const [low, high] = spanOf([polygon], 1); return [[a, low], [a, high], [b, high], [b, low]]; });
+/** The recess to step into at the corners of a truck's back bumper. */
+function stepOf(v, { back }) {
+  if (v.class !== 'pickup') return [];
+  const [low, high] = spanOf([back.chrome[0]], 1);
+  const [a, b] = [lerp(low, high, 0.42), lerp(low, high, 0.8)];
+  return [[[v.half * 0.7, a], [v.half * 0.87, a], [v.half * 0.88, b], [v.half * 0.69, b]]];
+}
+/** Of the edge round a pane only what is on this half of the car, and not on the hood or the trunk below it. */
+const above = (glass, edge) => between(edge.map(([a, b]) => [Math.max(0, a), b]), 1, spanOf([glass], 1)[0], 9);
+/** The regions of carve() besides the lamps, those on top first. */
+function panelsOf(v, s, { fog, skid, skidBack, grille }) {
+  const { o } = s;
+  const { front, back, side } = o;
+  const [z, y] = [v.width / s.drawn[1], v.height / s.drawn[2]];
+  const own = (p) => p.map(([a, b]) => [a * z, b * y]);
+  const cabin = { least: SLANTED, reach: cabinOf(v, s) };
+  const [aheadWrap, behindWrap] = v.class === 'pickup' ? wrapsOf(v, o) : [null, null];
+  const seen = (view, list, extra) => (list?.length ? [[view, list, extra]] : []);
+  return {
+    ...Object.fromEntries(grille.map((_, i) => [`open${i}`, seen('front', [front.black[i]], { least: 0.05 })])),
+    fog: seen('front', front.fog ? front.fog.map((p) => inset(p, 0.02)) : fog?.[0] ? [own(fog[0])] : []),
+    bezel: seen('front', front.fog),
+    skid: seen('front', skid ? [own(skidOf(skid))] : [], { least: 0.05 }),
+    deep: seen('front', front.deep),
+    chromeAhead: [...seen('front', front.chrome, { least: 0.12, ...(aheadWrap ? { cut: [v.front - 0.3, 1] } : {}) }), ...seen('side', aheadWrap ? [aheadWrap] : [], { least: 0.12 })],
+    darkAhead: seen('front', front.dark, { least: 0.1 }),
+    plate: seen('back', [plateOf(back.plate, 0.014)]),
+    step: seen('back', stepOf(v, o)),
+    hollow: seen('back', back.black),
+    reflectors: seen('back', back.red),
+    skidBack: seen('back', skidBack ? [own(skidOf(skidBack))] : [], { least: 0.05 }),
+    chromeBehind: [...seen('back', back.chrome, { least: 0.12, ...(behindWrap ? { cut: [0.3 - v.front, -1] } : {}) }), ...seen('side', behindWrap ? [behindWrap] : [], { least: 0.12 })],
+    deepBehind: seen('back', back.deep),
+    darkBehind: seen('back', back.dark, { least: 0.1 }),
+    low: seen('side', side.low),
+    shield: seen('front', [front.shield], cabin), shieldEdge: seen('front', [above(front.shield, inset(front.shield, -0.022))], cabin),
+    glass: seen('back', [back.glass], cabin), glassEdge: seen('back', [back.frame ?? above(back.glass, inset(back.glass, -0.022))], cabin),
+    panes: seen('side', side.panes), pillars: seen('side', side.frames),
+  };
+}
+
+// ---------------------------------------------------------------- what is mounted on it
+
+/** How far a level line at y runs through a polygon, from the middle of the car outward. */
+function across(polygon, y) {
+  const found = polygon.flatMap(([z0, y0], i) => { const [z1, y1] = polygon[(i + 1) % polygon.length]; return y0 <= y !== y1 <= y ? [lerp(z0, z1, (y - y0) / (y1 - y0))] : []; }).sort((a, b) => a - b);
+  return found.length > 1 ? [Math.max(0, found[0]), found.at(-1)] : null;
+}
+/** The bars of a grille, and the posts behind them: solid, a little way into the opening. */
+function barsIn(s, polygon, { bars: [count, share, color], posts }) {
+  const [low, high] = spanOf([polygon], 1);
+  const step = (high - low) / count;
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const y = low + step * (i + 0.5);
+    const run = across(polygon, y);
+    if (run && run[1] - run[0] > 0.03) out.push(paint(sweep(traced(s, 'front', [[run[0] && run[0] + 0.004, y], [run[1] - 0.004, y]], -0.032, 0.16, undefined, true), step * share, 0.024, { ends: false, edge: color === DARKER ? 0 : Math.min(0.006, step * share * 0.3) }), color, 'satin'));
+  }
+  if (posts) for (let z = posts[0] / 2; z < spanOf([polygon], 0)[1] - 0.02; z += posts[0]) {
+    const run = across(polygon.map(([a, b]) => [b, a]), z);
+    if (run) out.push(paint(sweep(traced(s, 'front', [[z, run[0]], [z, run[1]]], -0.044, 0.3, undefined, true), 0.012, 0.016, { ends: false, edge: 0 }), posts[1], 'satin'));
+  }
+  return out;
+}
+/** A lamp in its pocket: a bowl with a lens. */
+function fogLamp(s, [z, y, r]) {
+  const x = Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([a, b]) => spot(s, 'front', z + a, y + b)?.p[0] ?? Infinity)) - 0.036;
+  return Number.isFinite(x) ? [paint(turnedOut([[r * 1.25, -0.02], [r * 1.25, 0.012], [r * 1.02, 0.016], [r * 0.98, 0.006]], 12, [x, y, z]), CHROME), paint(turnedOut([[r, 0.008], [r * 0.8, 0.02], [0, 0.026]], 12, [x, y, z]), TONES.lens, 'lens')] : [];
+}
+
 /** Under the tail: exhausts, and what a truck tows with. */
 function tailOf(v, s, fine) {
   const { half, class: kind } = v;
-  const { one, at } = PIPES[drawnAs(v)[0]];
+  const { pipes: { one, at } } = HARDWARE[drawnAs(v)[0]];
   const out = [];
-  const wide = v.width / drawnAs(v)[1][1];
+  const wide = v.width / s.drawn[1];
   for (const [z, y, w, h = w] of at) {
     for (const way of one ? [1] : [-1, 1]) {
       const skin = touch(s, 'back', z * wide, y);
       const x = skin === null ? s.end + along(flip(s.o.planTail), (z * wide) / half) + (kind === 'pickup' ? 0.26 : 0.1) : skin + 0.05;
-      const tube = (r, long, open, color) => paint((h === w ? new THREE.CylinderGeometry(r, r, long, fine ? 14 : 6, 1, open).rotateZ(Math.PI / 2) : new THREE.CylinderGeometry(r, r, long, fine ? 14 : 6, 1, open).rotateZ(Math.PI / 2).scale(1, h / w, 1)).translate(x, y, way * z * wide), color);
+      const tube = (r, long, open, color) => paint(new THREE.CylinderGeometry(r, r, long, fine ? 14 : 6, 1, open).rotateZ(Math.PI / 2).scale(1, h / w, 1).translate(x, y, way * z * wide), color);
       out.push(tube(w / 2, 0.16, true, CHROME));
       if (fine) out.push(paint(new THREE.CylinderGeometry(w * 0.32, w * 0.32, 0.5, 6, 1, true).rotateZ(Math.PI / 2).translate(x + 0.3, y + 0.02, way * z * wide), DARK));
       const mouth = paint(new THREE.CircleGeometry((w / 2) * 0.99, fine ? 14 : 6).rotateY(-Math.PI / 2).scale(1, h / w, 1).translate(x - 0.076, y, way * z * wide), '#050506');
@@ -521,7 +559,7 @@ function tailOf(v, s, fine) {
   }
   if (kind !== 'pickup') { // the skirt under the bumper that they come out of
     const top = Math.max(...s.o.tail.slice(-2).map(([, y]) => y)) + 0.05, low = v.shape.sill - (kind === 'sedan' ? 0.06 : 0.04);
-    out.push(box(0.4, top - low, v.width * 0.8, s.end + 0.36, (top + low) / 2, 0, DARK));
+    out.push(box(0.4, top - low, v.width * 0.64, s.end + 0.36, (top + low) / 2, 0, DARK));
   }
   if (kind === 'pickup') { // the receiver of a hitch, with its dark hole and the plate for the chains
     const x = s.end + 0.04, y = v.shape.sill - 0.06;
@@ -542,144 +580,231 @@ function finOf(s) {
   g.computeVertexNormals();
   return paint(g, '#ffffff');
 }
-/** The wipers at rest, for cars that have none of their own that move. */
-function wipersOf(v, s, reach) {
+/** The wipers at rest, for cars that have none of their own that move: two arms, each with its blade. */
+function wipersOf(v, s) {
   const { shield } = s.o.front;
-  const low = Math.min(...shield.map(([, y]) => y)), high = Math.max(...shield.map(([, y]) => y)), wide = Math.max(...shield.map(([z]) => z));
-  const at = (z, up) => [z * wide, lerp(low, high, up)];
-  const right = lay(s, 'front', [...ribbon([at(0.02, 0.09), at(0.72, 0.2)], 0.017), ...ribbon([at(0.45, 0.02), at(0.4, 0.15)], 0.012)], 6, reach, 0, SLANTED);
-  const left = lay(s, 'front', [...ribbon([at(0.12, 0.17), at(0.82, 0.08)], 0.017), ...ribbon([at(0.1, 0.02), at(0.45, 0.13)], 0.012)], 6, reach, 0, SLANTED);
-  return [right, mirrored(left)].filter((g) => g.attributes.position.count).map((g) => paint(g, '#0d0f10'));
+  const [[low, high], wide] = [spanOf([shield], 1), spanOf([shield], 0)[1]];
+  const reach = cabinOf(v, s);
+  const on = (line, by, w, d) => sweep(traced(s, 'front', line.map(([z, up]) => [z * wide, lerp(low, high, up)]), by, 0.3, reach), w, d);
+  const right = [on([[0.02, 0.09], [0.72, 0.2]], 0.002, 0.014, 0.014), on([[0.45, 0.02], [0.38, 0.145]], 0.014, 0.011, 0.008)];
+  const left = [on([[0.12, 0.17], [0.82, 0.08]], 0.002, 0.014, 0.014), on([[0.1, 0.02], [0.45, 0.13]], 0.014, 0.011, 0.008)];
+  return [...right, ...left.map(mirrored)].filter((g) => g.attributes.position.count).map((g) => paint(g, '#0d0f10'));
+}
+/** The outside mirrors: a shell on a stalk that rises from the door, with the glass behind. */
+function mirrorOf(v, { o }, fine) {
+  const size = { sedan: [0.09, 0.07, 0.112], suv: [0.095, 0.082, 0.117], pickup: [0.1, 0.12, 0.127] }[v.class];
+  const { half } = v;
+  const [x, y] = o.side.mirror;
+  const z = half * 0.97 + size[2] * 0.6;
+  const ball = new THREE.SphereGeometry(1, fine ? 12 : 6, fine ? 8 : 4);
+  const p = ball.attributes.position;
+  const full = (k) => Math.sign(k) * Math.abs(k) ** 0.45; // rather a box than a ball
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, Math.max(-0.42, full(p.getX(i))) * size[0], full(p.getY(i)) * size[1], full(p.getZ(i)) * size[2]);
+  ball.computeVertexNormals();
+  const trim = [paint(bare(beveled(0.012, size[1] * 1.66, size[2] * 1.7, 0.006, { segments: 1 }).translate(x - size[0] * 0.42, y, z)), GLASS)];
+  if (fine) {
+    trim.push(paint(bare(beveled(0.02, 0.012, size[2] * 1.1, 0.004, { segments: 1 }).translate(x + size[0] * 0.96, y - size[1] * 0.3, z + size[2] * 0.3)), TONES.amber, 'lens')); // its turn signal
+    trim.push(paint(bare(bar([x + 0.015, y - size[1] * 1.25, half * 0.86], [x + 0.005, y - size[1] * 0.7, z], 0.07, 0.026)), DARK));
+  }
+  return { painted: paint(bare(ball.translate(x, y, z)), '#ffffff'), trim };
+}
+/** Black plastic over the wheels and along the foot of the doors, standing out from the paint. */
+function claddingOf(v, s, fine) {
+  const { arch, sill } = s;
+  const { axle: A, wheelRadius: r } = v;
+  const out = [];
+  const [n, wide] = [fine ? 14 : 5, 0.055];
+  for (const x of [-A, A]) {
+    const ring = (d) => Array.from({ length: n + 1 }, (_, k) => { const a = (Math.PI * k) / n; return [x + d * Math.cos(a), r + d * Math.sin(a)]; });
+    if (fine) out.push(sweep(ring(arch + wide / 2 - 0.004).map(([a, b]) => traced(s, 'side', [[a, Math.max(b, sill(a) + 0.01)]], -0.006)[0]).filter(Boolean), wide, 0.02, { edge: 0.008 }));
+    else { const [a, b] = [ring(arch), ring(arch + wide)]; out.push(lay(s, 'side', a.slice(1).map((p, k) => [a[k], p, b[k + 1], b[k]]), 2)); }
+  }
+  const run = Array.from({ length: 4 }, (_, i) => lerp(A - arch - 0.004, -A + arch + 0.004, i / 3));
+  if (fine) out.push(sweep(run.map((x) => traced(s, 'side', [[x, sill(x) + 0.07]], -0.012)[0]).filter(Boolean), 0.13, 0.03, { edge: 0.012 }));
+  else out.push(lay(s, 'side', run.slice(1).map((x, i) => [[run[i], sill(run[i])], [x, sill(x)], [x, sill(x) + 0.13], [run[i], sill(run[i]) + 0.13]]), 2));
+  return out.map((g) => paint(g, CLADDING));
+}
+/** Wheel wells: a dark lining behind the arch. */
+function wellOf(v, s, x, turns) {
+  const { arch, sill } = s;
+  const { wheelRadius: r, half } = v;
+  const inside = half - 0.38;
+  const [a0, a1] = [1, -1].map((way) => Math.asin(clamp((sill(x + way * arch) - r) / arch, -0.9, 0.9)) - 0.02);
+  const curve = Array.from({ length: turns + 1 }, (_, k) => {
+    const a = lerp(a0, Math.PI - a1, k / turns);
+    const [c, h] = [Math.cos(a), Math.sin(a)];
+    const z = touch(s, 'side', x + (arch + 0.02) * c, Math.max(r + (arch + 0.02) * h, sill(x + (arch + 0.02) * c) + 0.02));
+    return [x + (arch + 0.002) * c, r + (arch + 0.002) * h, (z ?? half * 0.94) - 0.003];
+  });
+  const well = [];
+  for (let k = 0; k < turns; k++) {
+    const [[ax, ay, az], [bx, by, bz]] = [curve[k], curve[k + 1]];
+    well.push(ax, ay, az, bx, by, bz, bx, by, inside, ax, ay, az, bx, by, inside, ax, ay, inside, ax, ay, inside, bx, by, inside, x, r, inside);
+  }
+  const g = paint(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(well, 3)), BLACK);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** What fills the openings of a vehicle close by, right half: { windows, trim }; single: what is in the middle, whole. */
+function fitted(v, code) {
+  const { s, parts, carved: { of } } = crafted(v);
+  const { front, back, side } = s.o;
+  const [kz, ky] = [v.width / s.drawn[1], v.height / s.drawn[2]];
+  const own = (line) => line.map(([a, b]) => [a * kz, b * ky]);
+  const pickup = v.class === 'pickup', dark = pickup || v.cladding;
+  const trim = [], windows = [];
+  const put = (list, g, color, finish) => { if (g.attributes.position.count) list.push(paint(g, color, finish)); return g; };
+  /** Let in by m, with its walls; or standing proud of the skin. */
+  const letIn = (name, by, color = BLACK, walls = BLACK) => { put(trim, panel(of(name), -by), color); put(trim, rim(of(name), 0, -by), walls); };
+  const proud = (name, by, color, finish) => { put(trim, panel(of(name), by), color, finish); put(trim, rim(of(name), 0, by), color, finish); };
+
+  // Glass, let in between black pillars
+  for (const [glass, edge, flat] of [['shield', 'shieldEdge', 0.2], ['glass', 'glassEdge', 0.85], ['panes', 'pillars', 0.85]]) {
+    const pane = panel(of(glass), -0.009, flat);
+    if (pane.attributes.position.count) windows.push(placed(paint(pane, GLASS), code));
+    put(windows, rim(of(glass), glass === 'panes' ? 0.003 : -0.002, -0.009), BLACK);
+    if (glass === 'panes') { put(windows, panel(of(edge), 0.003, flat), '#0b0d0f', 'glass'); put(windows, rim(of(edge), 0, 0.003), BLACK); } else put(windows, panel(of(edge), -0.002), '#0b0d0f', 'glass');
+  }
+  for (const frame of side.frames) put(trim, sweep(traced(s, 'side', footLine(frame), 0.001, 0.2), 0.016, 0.009), dark ? BLACK : CHROME);
+
+  // The front
+  front.black.slice(0, parts.grille.length).forEach((polygon, i) => {
+    const { bars, posts, frame, fog, light } = parts.grille[i];
+    letIn(`open${i}`, fog || light ? 0.04 : 0.05);
+    if (bars) trim.push(...barsIn(s, polygon, { bars, posts }));
+    if (fog) trim.push(...fogLamp(s, [fog[0] * kz, fog[1] * ky, fog[2]]));
+    if (light) put(trim, sweep(traced(s, 'front', own(light[0]), -0.022, 0.1), light[1], 0.012), TONES.strip, 'lens');
+    if (frame) { const { line, closed } = edgeOf(polygon); const points = traced(s, 'front', line, -0.001, 0.09); put(trim, sweep(closed ? points.slice(0, -1) : points, 0.016, 0.01, { closed }), frame, 'satin'); }
+  });
+  if (parts.fog) {
+    const [pocket, lamp, color = BLACK] = parts.fog;
+    letIn('fog', 0.036);
+    proud('bezel', 0.006, color);
+    trim.push(...fogLamp(s, [lamp[0] * kz, lamp[1] * ky, lamp[2]]));
+    if (pocket) put(trim, sweep(traced(s, 'front', own([...pocket, pocket[0]]), 0.005, 0.09).slice(0, -1), 0.014, 0.01, { closed: true }), color, 'satin');
+  }
+  if (front.deep) { letIn('deep', 0.04); if (parts.deep) for (const polygon of front.deep) trim.push(...barsIn(s, polygon, parts.deep)); }
+  proud('chromeAhead', 0.007, CHROME);
+  proud('darkAhead', 0.003, CLADDING);
+  proud('skid', 0.01, STEEL, 'satin');
+  put(trim, panel(of('skid').map(({ corners, edge }) => ({ corners: [...corners].reverse(), edge })), 0), BLACK); // it hangs lower than the rest, so its back shows from behind
+  for (const [line, wide, color] of parts.lines ?? []) put(trim, sweep(traced(s, 'front', own(line), 0.004, 0.16), wide, 0.012), color);
+  { // the lip under the chin
+    const foot = Math.min(...(front.dark ?? [front.shield]).flat().map(([, y]) => y), ...s.o.nose.map(([, y]) => y)) + 0.03;
+    put(trim, sweep([0, 0.25, 0.48, 0.64].map((k) => { const at = spot(s, 'front', v.half * k, foot + 0.02); return at && { p: [at.p[0] - 0.045 - 0.06 * k * k, foot - 0.006, at.p[2]], n: [1, 0, 0] }; }).filter(Boolean), 0.022, 0.045, { edge: 0.006 }), BLACK);
+  }
+
+  // The back
+  letIn('plate', 0.016);
+  const plate = new THREE.BoxGeometry(0.008, 0.14, 0.304);
+  const [below, over] = [-0.07, 0.07].map((k) => spot(s, 'back', 0.01, back.plate + k)?.p[0] ?? s.end);
+  const leans = Math.abs(below - over) < 0.05; // or there is a step in the tail
+  const single = [paint(plate.rotateZ(leans ? Math.atan2(below - over, 0.14) : 0).translate(leans ? (below + over) / 2 + 0.008 : Math.min(below, over) + 0.006, back.plate, 0), '#e9e6d8')];
+  letIn('hollow', 0.024);
+  if (pickup) { // the handle of the tailgate
+    const [low, high] = spanOf(back.black, 1);
+    put(trim, sweep(traced(s, 'back', [[0, lerp(low, high, 0.62)], [spanOf(back.black, 0)[1] * 0.8, lerp(low, high, 0.62)]], -0.018, 0.2), 0.036, 0.02), v.id === 'chevrolet-silverado-1500' ? '#2b3034' : CHROME);
+  }
+  letIn('step', 0.045);
+  letIn('deepBehind', 0.02);
+  proud('reflectors', 0.005, TONES.red, 'lens');
+  proud('chromeBehind', 0.007, CHROME);
+  proud('darkBehind', pickup ? 0.012 : 0.003, CLADDING);
+  proud('skidBack', 0.01, STEEL, 'satin');
+  proud('low', 0.004, CLADDING);
+
+  if (v.cladding) trim.push(...claddingOf(v, s, true));
+  for (const [x, y] of side.handles) { // a bar on two feet
+    const z = spot(s, 'side', x, y)?.p[2];
+    if (!z) continue;
+    const color = dark ? DARK : STEEL;
+    trim.push(paint(bare(beveled(0.21, 0.038, 0.022, 0.01).translate(x, y, z + 0.032)), color));
+    for (const way of [-1, 1]) trim.push(paint(bare(beveled(0.03, 0.022, 0.034, 0.006, { segments: 1 }).translate(x + way * 0.055, y, z + 0.012)), color));
+  }
+  return { windows, trim, single };
+}
+/** The same for one that is far off: plain shapes on its skin. */
+function flat(v, s, code) {
+  const { front, back, side } = s.o;
+  const pickup = v.class === 'pickup', near = s.look === 'plain';
+  const trim = [], windows = [];
+  const on = (list, view, polygons, layer, color, finish, reach, even, least) => {
+    const g = lay(s, view, polygons ?? [], layer, reach, even, least);
+    if (g.attributes.position.count) list.push(paint(g, color, finish));
+    return g;
+  };
+  const cabin = cabinOf(v, s);
+  const seen = (...is) => { if (is.length) placed(windows.at(-1), code); };
+  seen(on(windows, 'front', [front.shield], 2, GLASS, undefined, cabin, 0.2, SLANTED));
+  seen(on(windows, 'back', [back.glass], 2, GLASS, undefined, cabin, 0.85, SLANTED));
+  for (const frame of side.frames) on(windows, 'side', [frame], 1, near ? '#0b0d0f' : GLASS, 'glass', undefined, 0.85);
+  if (near) seen(on(windows, 'side', side.panes, 2, GLASS, undefined, undefined, 0.85));
+  for (const p of wrapsOf(v, s.o)) on(trim, 'side', [p], 1, CHROME);
+  if (side.low) on(trim, 'side', side.low, 1, CLADDING);
+  for (const [view, face] of [['front', front], ['back', back]]) {
+    on(trim, view, face.dark, 1, CLADDING);
+    on(trim, view, face.chrome, pickup && view === 'back' ? 1 : 2, CHROME);
+    if (near && face.deep) on(trim, view, face.deep, 2, BLACK);
+    if (face.fog) on(trim, view, face.fog, 2, CHROME);
+    on(trim, view, face.black?.slice(0, !near ? 2 : view === 'front' ? HARDWARE[drawnAs(v)[0]].grille.length : 9), 3, BLACK);
+  }
+  if (near) on(trim, 'back', [plateOf(back.plate)], 4, '#e9e6d8');
+  if (v.cladding && near) trim.push(...claddingOf(v, s, false));
+  return { windows, trim, single: [] };
 }
 
 // ---------------------------------------------------------------- all together
 
 /**
- * The body in parts. painted: panels in the car's color; windows and trim carry their own; stripe(y, tall): a band
- * along both flanks. fine: false for a vehicle that is far off; spare: for one so far that its small parts are left out.
+ * The body in parts. painted: panels in the car's color; windows and trim carry their own; covers: the clear plastic over the
+ * headlights, for lenswork() in surfaces.js; stripe(y, tall): a band along both flanks. fine: false for a vehicle that is far
+ * off; spare: for one so far that its small parts are left out.
  */
 export function buildBody(v, fine = true, spare = false) {
   const look = spare ? 'spare' : fine ? 'fine' : 'plain';
   const s = skin(v, look);
-  const { o, arch, shoulder, sill } = s;
+  const { arch, shoulder, sill } = s;
   const { half, width: W, axle: A, wheelRadius: r, front: L } = v;
-  const { side, front, back } = o;
+  const { side, front } = s.o;
   const pickup = v.class === 'pickup';
   const near = !spare;
-  const trim = [], windows = [], painted = [], whole = [];
-  const on = (list, view, polygons, layer, color, finish, reach, flat, least, chart) => {
-    const g = lay(s, view, polygons, layer, reach, flat, least, chart);
-    if (g.attributes.position.count) list.push(tinted(g, color, finish));
-  };
   const [a, b] = side.panes; // the pillar between the doors
   const door = (Math.min(...a.map(([x]) => x)) + Math.max(...b.map(([x]) => x))) / 2;
-  const cabinOf = cabinCode(door, s.roof, shoulder(0), pickup);
-  const behind = () => cabinOf;
+  const code = cabinCode(door, s.roof, shoulder(0), pickup);
+  const { windows, trim, single } = look === 'fine' ? fitted(v, code) : flat(v, s, code);
+  trim.push(...(look === 'fine' ? crafted(v).lamps : afar(v, s)).trim);
+  const painted = [], whole = [...single];
 
-  // Glass
-  const cabin = [pickup ? s.cabin[5] - 0.05 : v.class === 'sedan' ? s.middle[4] - 0.03 : -9, s.middle[1] + 0.03]; // not on the hood, nor on the trunk
-  for (const [view, polygon] of [['front', front.shield], ['back', back.frame ?? back.glass]]) if (fine) on(windows, view, [sized(polygon, 1.035, 1.09)], 1, '#0d0f10', 'glass', cabin, 0.3, SLANTED);
-  on(windows, 'front', [front.shield], 2, GLASS, undefined, cabin, 0.2, SLANTED, behind);
-  on(windows, 'back', [back.glass], 2, GLASS, undefined, cabin, 0.85, SLANTED, behind);
-  for (const frame of side.frames) on(windows, 'side', [frame], 1, near ? '#0d0f10' : GLASS, 'glass', undefined, 0.85); // and so are the pillars: glossy black
-  if (near) for (const pane of side.panes) on(windows, 'side', [pane], 2, GLASS, undefined, undefined, 0.85, undefined, behind);
-  if (fine) {
-    for (const pane of side.panes) on(windows, 'side', ribbon([...pane, pane[0]], 0.011), 3, '#0a0b0c'); // rubber
-    for (const frame of side.frames) on(trim, 'side', ribbon(footLine(frame), 0.014), 4, pickup || v.cladding ? BLACK : CHROME);
-  }
-
-  // Grilles, bumpers and what else is not painted
-  const wraps = pickup ? [...(front.chrome ?? []).slice(-1).map((p) => [p, L - 0.02, L - 0.34]), ...(back.chrome ?? []).slice(-1).map((p) => [p, -L + 0.3, -L - 0.02])] : [];
-  for (const [polygon, a, b] of wraps) { const [low, high] = spanOf([polygon], 1); on(trim, 'side', [[[a, low], [a, high], [b, high], [b, low]]], 1, CHROME); }
-  if (side.low) on(trim, 'side', side.low, 1, CLADDING);
-  const { plate } = back;
-  const frame = [[0, plate - 0.105], [0.2, plate - 0.105], [0.2, plate + 0.1], [0, plate + 0.1]];
-  for (const [view, face] of [['front', front], ['back', { ...back, frame: near ? [frame] : null }]]) {
-    const has = pictured(drawnAs(v)[0], view);
-    const all = Object.entries(face).flatMap(([name, list]) => (list && has.has(name) && !['head', 'tail', 'white'].includes(name) ? list : name === 'frame' && list ? list : []));
-    const shapes = all.filter((p, i) => !all.some((q, k) => k !== i && inside(p, q) && !(k > i && inside(q, p)))); // those within another are in its picture
-    on(trim, view, shapes, 2, '#ffffff', 'face', undefined, 0, undefined, charted(v, view));
-    if (near && !has.has('red')) on(trim, view, face.red ?? [], 3, '#8a1218', 'chrome');
-  }
-  if (near) on(trim, 'back', [[[0, plate - 0.072], [0.155, plate - 0.072], [0.155, plate + 0.072], [0, plate + 0.072]]], 4, '#e9e6d8');
-  const lamps = lampsOf(v);
-
-  // Wheel wells: a dark lining behind the arch
-  for (const x of [-A, A]) {
-    const [inside, turns] = [half - 0.38, fine ? 12 : 4];
-    const [a0, a1] = [1, -1].map((way) => Math.asin(clamp((sill(x + way * arch) - r) / arch, -0.9, 0.9)) - 0.02);
-    const curve = Array.from({ length: turns + 1 }, (_, k) => {
-      const a = lerp(a0, Math.PI - a1, k / turns);
-      const [c, h] = [Math.cos(a), Math.sin(a)];
-      const z = touch(s, 'side', x + (arch + 0.02) * c, Math.max(r + (arch + 0.02) * h, sill(x + (arch + 0.02) * c) + 0.02));
-      return [x + (arch + 0.002) * c, r + (arch + 0.002) * h, (z ?? half * 0.94) - 0.003];
-    });
-    const well = [];
-    for (let k = 0; k < turns; k++) {
-      const [[ax, ay, az], [bx, by, bz]] = [curve[k], curve[k + 1]];
-      well.push(ax, ay, az, bx, by, bz, bx, by, inside, ax, ay, az, bx, by, inside, ax, ay, inside, ax, ay, inside, bx, by, inside, x, r, inside);
-    }
-    trim.push(paint(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(well, 3)), BLACK));
-    trim.at(-1).computeVertexNormals();
-    if (v.cladding && near) { // a dark rim on the metal around it
-      const [n, wide] = [fine ? 14 : 5, 0.055];
-      const ring = (d) => Array.from({ length: n + 1 }, (_, k) => { const a = (Math.PI * k) / n; return [x + d * Math.cos(a), r + d * Math.sin(a)]; });
-      const [a, b] = [ring(arch), ring(arch + wide)];
-      on(trim, 'side', a.slice(1).map((p, k) => [a[k], p, b[k + 1], b[k]]), 2, CLADDING);
-    }
-  }
-  if (v.cladding && near) { // and along the foot of the doors
-    const run = Array.from({ length: 4 }, (_, i) => lerp(A - arch - 0.005, -A + arch + 0.005, i / 3));
-    on(trim, 'side', run.slice(1).map((x, i) => [[run[i], sill(run[i])], [x, sill(x)], [x, sill(x) + 0.13], [run[i], sill(run[i]) + 0.13]]), 2, CLADDING);
-  }
+  for (const x of [-A, A]) trim.push(wellOf(v, s, x, look === 'fine' ? 12 : 4));
   if (side.step && near) trim.push(paint(pressed(side.step.map(([x, y]) => [x, y > side.step[0][1] - 0.03 ? y + 0.05 : y]), half - 0.2, half - 0.035), DARK)); // up behind the sill
   if (side.spoiler && near) painted.push(paint(pressed(side.spoiler, 0, front.roof * 0.88), '#ffffff'));
-  if (fine) {
-    for (const [view, lines] of shutLines(v, s, lamps)) on(trim, view, lines.flatMap((line) => ribbon(line, 0.008)), 1, SEAM, undefined, view === 'top' ? [s.middle[4] - 9, 9] : undefined);
-    on(trim, 'side', side.seams.flatMap((line) => ribbon(line, 0.009, (px, py) => Math.hypot(Math.abs(px) - A, py - r) > arch + 0.03)), 1, SEAM);
-    if (side.gap) on(trim, 'side', ribbon(side.gap, 0.026), 1, BLACK);
-    for (const [x, y] of side.handles) {
-      const z = touch(s, 'side', x, y);
-      on(trim, 'side', [round([x, y - 0.006], 0.105, 0.032)], 1, '#0c0d0e'); // the hollow for the fingers
-      if (z) trim.push(paint(beveled(0.19, 0.026, 0.03, 0.011).translate(x, y + 0.006, z + 0.014), pickup || v.cladding ? DARK : '#8d9499'));
-    }
-    if (v.cladding) { // rails along the roof
-      const run = Array.from({ length: 5 }, (_, i) => lerp(s.cabin[2] - 0.12, s.cabin[3] + 0.12, i / 4));
-      const at = run.map((x) => { const z = front.roof * 0.9; return [x, along(o.edge, x) + 0.045, z]; });
-      for (let i = 1; i < at.length; i++) trim.push(paint(bare(bar(at[i - 1], at[i], 0.028, 0.03)), DARK));
-    }
+  if (v.cladding && look === 'fine') { // rails along the roof
+    const run = Array.from({ length: 5 }, (_, i) => lerp(s.cabin[2] - 0.12, s.cabin[3] + 0.12, i / 4));
+    const at = run.map((x) => [x, along(s.o.edge, x) + 0.045, front.roof * 0.9]);
+    for (let i = 1; i < at.length; i++) trim.push(paint(bare(bar(at[i - 1], at[i], 0.028, 0.03)), DARK));
   }
-  // Door mirrors: a rounded shell on a foot, with the glass behind
-  if (near) {
-    const size = { sedan: [0.09, 0.07, 0.112], suv: [0.095, 0.082, 0.117], pickup: [0.1, 0.12, 0.127] }[v.class];
-    const [x, y] = side.mirror;
-    const z = half * 0.97 + size[2] * 0.6;
-    const ball = new THREE.SphereGeometry(1, fine ? 12 : 6, fine ? 8 : 4);
-    const p = ball.attributes.position;
-    const full = (k) => Math.sign(k) * Math.abs(k) ** 0.45; // rather a box than a ball
-    for (let i = 0; i < p.count; i++) p.setXYZ(i, Math.max(-0.42, full(p.getX(i))) * size[0], full(p.getY(i)) * size[1], full(p.getZ(i)) * size[2]);
-    ball.computeVertexNormals();
-    painted.push(paint(bare(ball.translate(x, y, z)), '#ffffff'));
-    trim.push(paint(bare(beveled(0.012, size[1] * 1.66, size[2] * 1.7, 0.006, { segments: 1 }).translate(x - size[0] * 0.42, y, z)), GLASS));
-    if (fine) trim.push(placed(paint(bare(beveled(0.02, 0.012, size[2] * 1.1, 0.004, { segments: 1 }).translate(x + size[0] * 0.96, y - size[1] * 0.3, z + size[2] * 0.3)), '#c96d14', 'lens'), swatch('white'))); // its turn signal
-    if (fine) trim.push(paint(bare(beveled(0.07, 0.03, 0.2, 0.012, { segments: 1 }).translate(x + 0.01, y - size[1] * 0.72, half * 0.93)), DARK));
-  }
+  if (near) { const mirror = mirrorOf(v, s, look === 'fine'); painted.push(mirror.painted); trim.push(...mirror.trim); }
 
-  const [low, high] = [sill(0), shoulder(0)];
-  whole.push(box(2 * L - 0.9, 0.24, W * 0.72, 0, low + 0.12, 0, BLACK)); // underbody
-  if (near) whole.push(...tailOf(v, s, fine));
-  if (fine) {
-    const lid = round([-A - (pickup ? -0.1 : 0.17), Math.min(shoulder(-A - 0.17) - 0.13, r + arch + 0.24)], 0.085, 0.085, 8); // the fuel door, on the left alone
-    const g = lay(s, 'side', ribbon([...lid, lid[0]], 0.007), 1);
-    if (g.attributes.position.count) whole.push(mirrored(paint(g, SEAM)));
-  }
+  whole.push(...[[1.6, 0.72], [0.9, 0.46]].map(([less, wide]) => box(2 * L - less, 0.24, W * wide, 0, sill(0) + 0.12, 0, BLACK))); // underbody, narrower where the corners round off
+  if (near) whole.push(...tailOf(v, s, look === 'fine'));
   if (pickup) { const [from, to] = [s.cabin[5] - 0.02, s.end + 0.09]; whole.push(box(from - to, 0.02, W - 0.36, (from + to) / 2, r + arch + 0.025, 0, DARK)); }
   const pair = (list) => list.map((g) => (g.index ? g.toNonIndexed() : g)).flatMap((g) => [g, mirrored(g)]);
   const stripe = (y, tall) => {
-    const run = Array.from({ length: 9 }, (_, i) => lerp(A - arch - 0.04, -A + arch + 0.04, i / 8));
+    const run = Array.from({ length: 9 }, (_, i) => lerp(A - arch - 0.07, -A + arch + 0.07, i / 8));
     const g = lay(s, 'side', run.slice(1).map((x, i) => [[run[i], shoulder(run[i]) - y - tall], [x, shoulder(x) - y - tall], [x, shoulder(x) - y], [run[i], shoulder(run[i]) - y]]), 2);
     return mergeGeometries(pair([g]));
   };
-  if (near) { const fin = finOf(s); if (fin) painted.push(fin); }
-  return { painted: [paint(s.g.clone(), '#ffffff'), ...pair(painted)], windows: pair(windows), trim: [...pair(trim), ...whole], wipers: fine ? wipersOf(v, s, cabin) : [], roof: s.roof, door, belt: high, stripe };
+  if (near) painted.push(finOf(s));
+  let shell = s.g.clone();
+  if (look === 'fine') {
+    const { positions, normals } = crafted(v).carved.body;
+    const right = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    shell = mergeGeometries([right, mirrored(right)]);
+  }
+  shell.userData.shaded = true;
+  return {
+    painted: [paint(shell, '#ffffff'), ...pair(painted)], windows: pair(windows), trim: [...pair(trim), ...whole], covers: look === 'fine' ? pair(crafted(v).lamps.cover) : [],
+    wipers: look === 'fine' ? wipersOf(v, s) : [], roof: s.roof, door, belt: shoulder(0), stripe,
+  };
 }

@@ -26,7 +26,9 @@ It then runs full screen and without a connection. New versions download by them
 | `src/looks.js` | What the driver sees of each vehicle from the seat, its wheels, and its outlines at its real size |
 | `src/outlines.js` | The outlines of the ten vehicles from the side, front, back and above, as plain numbers in metres |
 | `src/coachwork.js` | Builds the bodies from those outlines: skin, glass, grilles, bumpers, mirrors and lamps |
-| `src/faces.js` | The one picture that all drawn vehicles share: lamps, grilles, bumpers and wheels |
+| `src/joinery.js` | Tools for solid parts: cuts openings into a body, sinks panels in, and runs bars along it |
+| `src/hardware.js` | What the ten vehicles have in and on them: lamp parts, grille bars, fog lamps and exhausts, as plain numbers |
+| `src/lamps.js`, `src/wheels.js` | Headlights and taillights with their covers; tires, rims, spokes and brakes |
 | `src/physics.js` | cannon-es car, pedals, steering, turn-signal stalk |
 | `src/network.js` | Route data, hills, lane lookup, traffic-light timing (no rendering) |
 | `src/route.js` | Exam scenarios, trip progress, driving instructions |

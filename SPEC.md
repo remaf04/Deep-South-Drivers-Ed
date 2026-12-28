@@ -875,11 +875,29 @@ On top of the bodies from the drawings: the same outlines and sizes, with the de
 - **Mirrors** are a little larger, with a dark foot and an amber sliver. Other drivers' cars have wipers at rest.
 
 ### Decisions
-- All lamps, grilles, bumpers and distant wheels are on one picture of 2,009 x 1,531 pixels that every vehicle shares. It is drawn once, in the browser, and holds no logos, badges or letters.
+- Replaced since (see the next section): lamps, grilles, bumpers and distant wheels were on one shared picture. They are now solid parts.
 - What shows behind the glass is worked out in the shader. It adds no triangles and no draws.
-- The limits stay: 14,000 triangles up close, 2,800 from 45 m and 1,400 from 80 m, and one draw for each model and level of detail.
-- Up close the spokes are modeled. From 45 m they are a picture of the same spokes.
+- The limits stayed at 14,000 triangles up close, 2,800 from 45 m and 1,400 from 80 m. The next section raises the first.
 - On phones, other drivers' cars keep the simpler paint without clear coat, as before.
 - A turn signal at rest now shines along with the lamp it is part of.
 - The downloaded models are unchanged.
-- Tests check that every part has its place on the sheet, that lamps show the picture of their own vehicle, that no letters are drawn, and that all ten have different wheels.
+- Tests check that all ten have different wheels.
+
+## Solid details on the drawn bodies (after the realism pass)
+Every drawn detail on the ten bodies is now a solid part. No picture is left on any of them, and the painted panels are plain and smooth.
+
+- **Headlights** are hollows cut into the body, 4.5 cm deep, with a dark lining. In them are chrome bowls and blocks, white strips of light and an amber block at the outer corner. A clear cover lies in front.
+- **Taillights** are sunk in with a dark edge round them. They have red glass, brighter red bars standing out of it and a clear pane for the reverse light.
+- **Grilles and intakes** are openings with a dark plate at the back and bars in front: chrome or steel on the pickups and the Equinox, dark on the others. Fog lamps sit in framed pockets, and there is a lip or skid plate under the chin.
+- **Wheels** have a tire with rounded shoulders, a deep dark barrel, five or six spokes that dish toward the hub, a cap, a brake disc and a caliper that does not turn. All ten differ. The arches are lined in black.
+- **Trim:** glossy black pillars, a chrome or black strip under the windows, bars for door handles, mirrors on stalks, a fin on the roof, wipers and exhausts. The pickups have a tow hitch and steps let into the back bumper.
+- **Panels** have no drawn seams. Their shading is evened out, and the band of trees reflected in the paint is now level, as its uneven top showed as spikes.
+
+### Decisions
+- The parts of a vehicle are built one by one and then joined, so that each model still takes one draw. Close by, the clear headlight covers take one more.
+- Hood, door and tailgate seams are gone, as asked. Only parts that stand out or lie deeper mark the body.
+- Up close a body may now have 24,000 triangles, up from 14,000. From 45 m it is 2,850, up from 2,800, and from 80 m 1,400 as before. In a test with traffic, a frame took about 2% longer to draw than before.
+- From 45 m the details are flat shapes on the body, and still no pictures.
+- On phones, other drivers' cars keep the simpler paint without clear coat, as before.
+- Outlines, sizes, physics and the downloaded models are unchanged.
+- Tests check that no vehicle material has a picture, that lamps are at least 3.5 cm deep behind their covers, that grille bars stand before their plates, and that one can look between the spokes at the brake and barrel.

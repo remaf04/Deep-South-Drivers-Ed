@@ -3,7 +3,6 @@
 // All in metres: +x forward from the middle of the wheelbase, y up from the road, +z right.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { swatch } from './faces.js';
 import { FINISH } from './surfaces.js';
 
 export const GLASS = '#1f2a31', DARK = '#17191b';
@@ -21,15 +20,15 @@ export function paint(g, color, finish = color === GLASS ? 'glass' : CHROME.has(
   flat.deleteAttribute('uv');
   return flat;
 }
-/** Gives every corner of g its place on the sheet of faces.js: uv(i), or the same one for all of them. */
+/** Gives every corner of g the same uv, which says of glass what is behind it: see cabinCode() in coachwork.js. */
 export function placed(g, uv) {
   const { count } = g.attributes.position;
   const data = new Float32Array(count * 2);
-  for (let i = 0; i < count; i++) data.set(typeof uv === 'function' ? uv(i) : uv, i * 2);
+  for (let i = 0; i < count; i++) data.set(uv, i * 2);
   return g.setAttribute('uv', new THREE.BufferAttribute(data, 2));
 }
-/** The same, but only for what has no place yet: plain white, which leaves its own color as it is. */
-export const level = (g) => (g.attributes.uv ? g : placed(g, swatch('white')));
+/** The same for all the rest, which has nothing behind it. */
+export const level = (g) => (g.attributes.uv ? g : placed(g, [0, 0]));
 /**
  * Everything on a vehicle that keeps its own color, with its wheels, each { g, x, r }: a shape round its hub at x along the
  * vehicle, r above the ground. hubs: which corners roll, for rolling().

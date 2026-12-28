@@ -1,0 +1,137 @@
+// The details of the drawn vehicles are solid parts: nothing on them is a picture, and what should be sunk in is sunk in.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildBody, cabinCode } from '../src/coachwork.js';
+import { VEHICLES } from '../src/garage.js';
+import { HARDWARE } from '../src/hardware.js';
+import { carve, panel, rim, sweep, within } from '../src/joinery.js';
+import { outlineOf } from '../src/looks.js';
+import { FINISH, fleetwork, lampwork, lenswork, paintwork, trimwork } from '../src/surfaces.js';
+import { buildModel, LOOKS, wholeOf } from '../src/vehicles.js';
+import { spokesOf, wheel } from '../src/wheels.js';
+
+const solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+/** How far along from a point the first thing in g is, or Infinity. */
+function reach(g, from, way, far = Infinity) {
+  const ray = new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...way), 0, far);
+  return ray.intersectObject(new THREE.Mesh(g, solid))[0]?.distance ?? Infinity;
+}
+/** Points of a polygon, well away from its edge. */
+function inner(polygon, n = 9) {
+  const [xs, ys] = [0, 1].map((k) => polygon.map((p) => p[k])), found = [];
+  const lerp = (list, t) => Math.min(...list) + t * (Math.max(...list) - Math.min(...list));
+  for (let i = 1; i < n; i++) for (let j = 1; j < n; j++) {
+    const [x, y] = [lerp(xs, i / n), lerp(ys, j / n)];
+    if ([[0, 0], [0.012, 0], [-0.012, 0], [0, 0.012], [0, -0.012]].every(([a, b]) => within(polygon, x + a, y + b))) found.push([x, y]);
+  }
+  return found;
+}
+
+test('no picture lies on any part of a vehicle', () => { // there is no canvas here either, so drawing one would fail
+  for (const m of [paintwork('#ffffff'), trimwork(), fleetwork(null, true), fleetwork(null, false), lampwork('head', '#ffffff'), lenswork()]) assert.equal(m.map, null);
+  for (const { slug, name } of VEHICLES) for (const look of LOOKS) {
+    const { uv, color, position, normal } = wholeOf(slug, look).attributes;
+    let windows = 0;
+    for (let i = 0; i < position.count; i++) {
+      const [u, v] = [uv.getX(i), uv.getY(i)];
+      if (Math.abs(color.getW(i) - FINISH.glass) < 0.01 && u > 1) { windows++; assert.ok(u > 9 && u < 21 && v % 1 > 0.1 && v % 1 < 0.5, `${name} ${u} ${v}`); } else assert.ok(!u && !v, `${name} ${look} ${u} ${v}`);
+      const long = Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i));
+      if (!(long > 0.5 && long < 1.02)) assert.fail(`${name} ${look}: a normal of ${long}`);
+    }
+    assert.ok(windows > 10, `${name} ${look}`);
+  }
+  assert.deepEqual(cabinCode(0.25, 1.95, 1.2, true), [20.25, 195.3]);
+});
+
+test('lamps are hollows in the body, with parts in them and a clear cover in front', () => {
+  for (const v of VEHICLES) {
+    const { shell, fixed, head, cover } = buildModel(v);
+    const inside = mergeGeometries([fixed, head].map((g) => { const c = new THREE.BufferGeometry().setAttribute('position', g.attributes.position); return c; }));
+    const polygon = outlineOf(v).front.head[0];
+    let deepest = 0, open = 0, lit = 0;
+    const spots = inner(polygon);
+    for (const [z, y] of spots) {
+      const from = [v.front + 1, y, z];
+      const [paint, clear, behind, lamp] = [shell, cover, inside, head].map((g) => reach(g, from, [-1, 0, 0]));
+      if (clear < paint && clear < behind) open++;
+      if (lamp < Infinity) lit++;
+      if (clear < Infinity && behind < Infinity) deepest = Math.max(deepest, behind - clear);
+    }
+    assert.ok(open > spots.length * 0.8, `${v.name}: ${open} of ${spots.length} behind the cover`);
+    assert.ok(deepest > 0.035 && lit > 0, `${v.name}: ${deepest} m deep`);
+  }
+});
+
+test('grilles are bars that stand before a sunken plate', () => {
+  for (const v of VEHICLES) {
+    const { shell, fixed } = buildModel(v);
+    const [most, bars] = HARDWARE[v.id].grille.map((g, i) => [i, g.bars?.[0] ?? 0]).reduce((a, b) => (b[1] > a[1] ? b : a));
+    const polygon = outlineOf(v).front.black[most];
+    const z = 0.13; // beside the middle, where posts and badges would be
+    const [low, high] = [Math.min(...polygon.map((p) => p[1])), Math.max(...polygon.map((p) => p[1]))];
+    const depths = [];
+    for (let y = low; y <= high; y += 0.004) if (within(polygon, z, y)) {
+      const at = reach(fixed, [v.front + 1, y, z], [-1, 0, 0]);
+      if (at < reach(shell, [v.front + 1, y, z], [-1, 0, 0])) depths.push(at);
+    }
+    let steps = 0;
+    for (let i = 3; i < depths.length; i++) if (depths[i] - depths[i - 3] > 0.012) { steps++; i += 3; }
+    assert.ok(steps >= bars - 1 && bars >= 2, `${v.name}: ${steps} of ${bars} bars`);
+  }
+});
+
+test('wheels have five or six solid spokes of their own over a deep barrel with a brake in it', () => {
+  assert.equal(new Set(VEHICLES.map((v) => JSON.stringify(v.spokes))).size, VEHICLES.length);
+  for (const v of VEHICLES) {
+    const r = v.wheelRadius, wide = 0.24;
+    const spokes = spokesOf(v.spokes);
+    assert.ok(spokes.length === 5 || spokes.length === 6, v.name);
+    assert.ok(spokes.flat().every(([d]) => d < 0.73), v.name);
+    const g = wheel(v, r, wide, 1);
+    const at = (d, a) => reach(g, [r * d * Math.cos(a), r * d * Math.sin(a), 1], [0, 0, -1]);
+    const step = (2 * Math.PI) / spokes.length;
+    for (const [, [d, a]] of spokes) {
+      assert.ok(at(d, a + step / 2) - at(d, a) > 0.05, `${v.name}: no room between its spokes`); // the disc of the brake
+      assert.ok(at(0.57, a + step / 2) - at(0.57, a) > 0.1, `${v.name}: no barrel`);
+    }
+    assert.ok(at(0.2, spokes[0][0][1]) > at(0.6, spokes[0][2][1]) + 0.005, `${v.name}: spokes dish toward the hub`);
+    const { fixed, hubs } = buildModel(v);
+    assert.ok(hubs[0].from > 0 && hubs.length === 4);
+    for (let i = 0; i < hubs[0].from; i++) assert.ok(fixed.attributes.position.getY(i) > 0.05, `${v.name}: only wheels touch the road`);
+  }
+});
+
+test('what hangs on the body is there: pipes, hitches, wipers, mirrors, fins', () => {
+  for (const v of VEHICLES) {
+    const { pipes } = HARDWARE[v.id];
+    assert.ok(pipes.at.length >= 1, v.name);
+    assert.equal(buildBody(v).wipers.length % 2, 0);
+    assert.ok(buildBody(v).wipers.length >= 2, v.name);
+    assert.equal(buildBody(v, false).wipers.length + buildBody(v, false, true).wipers.length, 0);
+    assert.ok(buildBody(v, false, true).trim.length < buildBody(v).trim.length / 2);
+    const { fixed, shell } = buildModel(v);
+    if (v.class === 'pickup') assert.ok(reach(fixed, [-v.front - 1, 0.42, 0.045], [1, 0, 0], 1.3) < 1.3, `${v.name}: no hitch`);
+    let widest = 0;
+    for (const g of [shell, fixed]) { g.computeBoundingBox(); widest = Math.max(widest, g.boundingBox.max.z); }
+    assert.ok(widest > v.half + 0.05, `${v.name}: no mirrors`);
+  }
+});
+
+test('a skin cut into regions is all still there, once, and bars are closed', () => {
+  // A plate of 2 m by 2 m, seen from the side
+  const positions = [0, 0, 1, 2, 0, 1, 2, 2, 1, 0, 0, 1, 2, 2, 1, 0, 2, 1];
+  const skin = { positions, normals: Array.from({ length: 18 }, (_, i) => Number(i % 3 === 2)), lifts: Array.from({ length: 18 }, (_, i) => Number(i % 3 === 2)), tip: 2, end: 0 };
+  const box = (a, b, c, d) => [[a, b], [c, b], [c, d], [a, d]];
+  const { body, of } = carve(skin, { first: ['side', [box(0.2, 0.2, 1, 1)]], second: ['side', [box(0.5, 0.5, 1.5, 1.5)]] });
+  const size = (list) => { let sum = 0; for (let i = 0; i < list.length; i += 9) sum += ((list[i + 3] - list[i]) * (list[i + 7] - list[i + 1]) - (list[i + 6] - list[i]) * (list[i + 4] - list[i + 1])) / 2; return sum; };
+  const sizes = [body.positions, ...['first', 'second'].map((name) => panel(of(name), -0.1).attributes.position.array)].map(size);
+  [4 - 0.64 - 0.75, 0.64, 0.75].forEach((right, i) => assert.ok(Math.abs(sizes[i] - right) < 1e-3, `${sizes}`));
+  const edge = rim(of('first'), 0, -0.1).attributes.position.array;
+  assert.ok(edge.length >= 4 * 18 && edge.every((n, i) => i % 3 !== 2 || (n < 1.0001 && n > 0.8999)));
+  const bar = sweep([0, 1, 2].map((x) => ({ p: [x, 0, 0], n: [0, 1, 0] })), 0.1, 0.05);
+  bar.computeBoundingBox();
+  const { min, max } = bar.boundingBox;
+  assert.deepEqual([min.x, min.y, min.z, max.x, max.y, max.z].map((n) => Number(n.toFixed(3)) + 0), [0, 0, -0.05, 2, 0.05, 0.05]);
+});

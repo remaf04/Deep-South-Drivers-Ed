@@ -1,7 +1,7 @@
 // Pictures of the ten vehicles for the menu, taken with the game's own models and sky, one per frame.
 import * as THREE from 'three';
 import { VEHICLES } from './garage.js';
-import { paintwork, shade, shadePlane, trimwork } from './surfaces.js';
+import { lenswork, paintwork, shade, shadePlane, trimwork } from './surfaces.js';
 import { buildModel } from './vehicles.js';
 
 const SIZE = [300, 132]; // px
@@ -23,7 +23,7 @@ export class Portraits {
     const { scene, camera, trim, ground } = this.set;
     const model = buildModel(v);
     const paint = paintwork(COLORS[(VEHICLES.indexOf(v) + 1) % COLORS.length]);
-    const meshes = [[model.shell, paint], ...['fixed', 'head', 'brake', 'left', 'right'].map((k) => [model[k], trim])].map(([g, m]) => new THREE.Mesh(g, m));
+    const meshes = [[model.shell, paint], ...['fixed', 'head', 'brake', 'left', 'right'].map((k) => [model[k], trim]), [model.cover, lenswork()]].map(([g, m]) => new THREE.Mesh(g, m));
     scene.add(...meshes);
     scene.environment = sky;
     ground.scale.set(v.length * 1.12, 1, v.width * 1.25);

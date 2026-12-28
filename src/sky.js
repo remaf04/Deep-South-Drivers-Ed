@@ -126,9 +126,9 @@ const DOME = [`
     heavy = mix(haze, heavy, smoothstep(0.0, 0.2, up));
     vec3 color = mix(fair, heavy, storm);
     if (ground > 0.0) { // what stands round a car: pale pavement, then grass, and a dark line of trees against the sky
-      float crowns = 0.055 + 0.022 * sin(vRound * 97.0) + 0.018 * sin(vRound * 251.0 + 1.3);
+      const float crowns = 0.055; // level: uneven ones show as spikes in the lacquer of a car
       vec3 low = mix(below * 1.1, below * vec3(2.3, 2.0, 2.6), smoothstep(-0.12, -0.4, way.y));
-      color = mix(color, mix(below * vec3(0.4, 0.45, 0.4), low, smoothstep(0.0, -0.05, way.y)) * (1.0 - 0.6 * storm), 1.0 - smoothstep(crowns - 0.02, crowns + 0.02, way.y));
+      color = mix(color, mix(below * vec3(0.4, 0.45, 0.4), low, smoothstep(0.0, -0.05, way.y)) * (1.0 - 0.6 * storm), 1.0 - smoothstep(crowns - 0.035, crowns + 0.035, way.y));
       if (dark > 0.0) { // lit windows and lamps: a few far ones in the country, walls of them in town
         vec2 at = vec2(vRound * 140.0, way.y * mix(26.0, 13.0, town));
         float on = step(mix(0.955, 0.6, town), fract(sin(dot(floor(at), vec2(12.9898, 78.233))) * 43758.5453));

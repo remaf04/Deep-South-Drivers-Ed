@@ -8,7 +8,7 @@ import { ADDED, glowing, glowingGlass, isNight, lightBeams, night } from './nigh
 import { Cabin, GLASS } from './cabin.js';
 import { CAR } from './physics.js';
 import { canvasTexture } from './pictures.js';
-import { lampwork, paintwork, shade, shadePlane, trimwork } from './surfaces.js';
+import { lampwork, lenswork, paintwork, shade, shadePlane, trimwork } from './surfaces.js';
 import { buildBody, lampBoxes, lampShape } from './coachwork.js';
 import { windshieldOf } from './looks.js';
 import { modelLamps, skinLamps } from './modellamps.js';
@@ -155,13 +155,14 @@ export class CarModel {
     } else {
       this.nose.add(merged(parts.painted, coat), merged(parts.trim, shades));
       this.cabin.add(merged(parts.windows, shades));
+      this.nose.add(new THREE.Mesh(mergeGeometries(parts.covers), lenswork()));
       const stripe = new THREE.Mesh(parts.stripe(0.13, 0.09), paintwork('#1f5c3d')); // of the driving school
       this.nose.add(stripe);
     }
     body.add(new THREE.Mesh(shadePlane(CAR.length, CAR.width), shade()));
     this.cabin.add(this.roofSign(parts.door - 0.05, parts.roof + 0.12));
 
-    // Lamps. Each has an unlit and a lit material that we swap between; a drawn body has a picture of each lamp, which shines through.
+    // Lamps. Each has an unlit and a lit material that we swap between; of a drawn body its own parts light up.
     const lamp = (off, on, kind) => (!custom ? { off: shades, on: lampwork(kind, on) } : { off: mat(off), on: glowing(new THREE.MeshBasicMaterial({ color: on, toneMapped: false })) });
     const red = lamp('#6b1014', '#ff2418', 'brake');
     const amber = lamp('#6a1c12', '#ffa412', 'turn'); // unlit, one at the back is as dark as the tail lamp around it, and one at the front clear

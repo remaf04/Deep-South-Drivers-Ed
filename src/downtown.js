@@ -50,7 +50,6 @@ export function buildParked(scene, parked) {
   const fleet = new Fleet(scene, { most: parked.length, standing: true });
   const [turn, one] = [new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)];
   const up = new THREE.Vector3(0, 1, 0);
-  const color = new THREE.Color();
   const eye = { value: new THREE.Vector2() };
   const plots = new Map(); // `x|z` -> the shapes in it
   const spots = parked.map((c) => {
@@ -65,8 +64,8 @@ export function buildParked(scene, parked) {
     for (let i = 0; i < count; i++) {
       const part = tones.getW(i);
       if (part < 1.5) continue;
-      color.copy(part < 2.5 ? spot.color : UNLIT);
-      tones.setXYZW(i, color.r, color.g, color.b, part < 2.5 ? part : FINISH.lens);
+      if (part < 2.5) tones.setXYZW(i, spot.color.r, spot.color.g, spot.color.b, part);
+      else tones.setW(i, FINISH.lens); // its lamps are off
     }
     g.setAttribute('spot', new THREE.BufferAttribute(Float32Array.from({ length: count * 2 }, (_, i) => (i % 2 ? c.z : c.x)), 2));
     const key = `${Math.floor(c.x / PLOT)}|${Math.floor(c.z / PLOT)}`;
@@ -101,7 +100,6 @@ export function buildParked(scene, parked) {
     }
   };
 }
-const UNLIT = new THREE.Color('#ffffff'); // a lamp shows its picture
 
 // ---------------------------------------------------------------- streets
 

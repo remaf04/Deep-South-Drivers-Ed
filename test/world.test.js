@@ -42,7 +42,9 @@ test('nothing solid stands on the pavement', () => {
       assert.ok(first.road.med - Math.abs(first.lat) - (s.what === 'a guardrail' ? 0 : Math.min(s.hz, 1.6) - 0.7) > 0.8, `${s.what} at the median's edge at ${first.s.toFixed(0)}`);
       continue;
     }
-    const reach = Math.max(s.hx, s.hz);
+    const curbside = s.what === 'a parked car' && net.zones.parcels.some((p) => p.kind === 'row' && p.distance(s.x, s.z) === 0);
+    const reach = curbside ? s.hz : Math.max(s.hx, s.hz); // along the curb of Main Street a car shows its side
+    if (curbside) assert.ok(net.near(s.x, s.z).every((hit) => hit.out > s.hz + 0.15), 'parked in the lane');
     for (const hit of net.near(s.x, s.z)) assert.ok(hit.out > 0.8, `${s.what} ${hit.out.toFixed(1)} m from ${hit.road.id} at ${hit.s.toFixed(0)}`);
     for (const node of net.nodes) {
       const inside = Math.abs(s.x - node.x) < node.half && Math.abs(s.z - node.z) < node.half;

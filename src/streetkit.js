@@ -27,6 +27,19 @@ export function instances(scene, g, material, poses) {
   return mesh;
 }
 
+/** One slab of a sidewalk; its picture repeats. */
+export function concrete() {
+  const slab = canvasTexture(128, 128, (ctx, cw, ch) => {
+    ctx.fillStyle = '#c3c0b6';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = '#a19e94';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, cw, ch);
+  });
+  slab.wrapS = slab.wrapT = THREE.RepeatWrapping;
+  return slab;
+}
+
 /**
  * Concrete sidewalks over whole blocks, with the dark along each curb. blocks: { x0, x1, z0, z1, r: [[across, along], ...]
  * how round the corners are: southeast, southwest, northwest, northeast }.
@@ -57,14 +70,7 @@ export function pavements(scene, blocks, level) {
     gutters.push(g.setIndex(index));
     slabs.push(new THREE.ExtrudeGeometry(new THREE.Shape(outline.reverse()), { depth: CURB, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, level, 0));
   }
-  const slab = canvasTexture(128, 128, (ctx, cw, ch) => {
-    ctx.fillStyle = '#c3c0b6';
-    ctx.fillRect(0, 0, cw, ch);
-    ctx.strokeStyle = '#a19e94';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(0, 0, cw, ch);
-  });
-  slab.wrapS = slab.wrapT = THREE.RepeatWrapping;
+  const slab = concrete();
   slab.repeat.set(1 / 1.6, 1 / 1.6);
   addMesh(scene, mergeGeometries(slabs), lambert('#ffffff', { map: slab }));
   addMesh(scene, mergeGeometries(gutters), edgeShade());
@@ -74,10 +80,10 @@ const STONES = ['#e2d5bb', '#cfa585', '#d9c9a8', '#c98f73', '#e6dfd0', '#c8b496'
 const FLOOR = 3.5;
 
 /**
- * Brick buildings with shops at street level, all of a town in a few draws. names: of the shops, sixteen; base: height of the sidewalk.
- * Returns { building(x0, x1, z0, z1, floors, streets, name), finish(scene) }; streets: the arms (N, E, S, W) of the sides with shops.
+ * Brick buildings with shops at street level, all of a town in a few draws. names: of the shops, sixteen; level: height of the sidewalk.
+ * Returns { building(x0, x1, z0, z1, floors, streets, name, base = level), finish(scene) }; streets: the arms (N, E, S, W) of the sides with shops.
  */
-export function brickwork(names, base, rnd, solids) {
+export function brickwork(names, level, rnd, solids) {
   // One tile is a 4 m bay of one floor. Two window styles; vertex colours give the brick.
   const windows = (ctx, style, W, H) => {
       const [w, h] = [128, 112];
@@ -128,7 +134,7 @@ export function brickwork(names, base, rnd, solids) {
   const [plainA, plainB, flat, bricks] = ['tileA', 'tileB', 'stucco', 'brick'].map((wear) => blocks.as(WEAR[wear]));
   const fronts = new Storefronts(names.map((name) => ({ name })), (shops) => ({ blocks, sheet: trimSheet(shops, windows, upstairs) }));
   let shop = 0;
-  const building = (x0, x1, z0, z1, floors, streets, name = null) => {
+  const building = (x0, x1, z0, z1, floors, streets, name = null, base = level) => {
     const top = base + SHOP_H + floors * FLOOR;
     const tint = BRICKS[Math.floor(rnd() * BRICKS.length)];
     const b = rnd() < 0.5 ? plainA : plainB;
@@ -143,7 +149,7 @@ export function brickwork(names, base, rnd, solids) {
         for (let u = 0; u < units; u++) {
           const i = name ? names.indexOf(name) : shop++ % (names.length - 1);
           const at = (t) => [ax + (bx - ax) * t, az + (bz - az) * t];
-          fronts.add(i, at(u / units), at((u + 1) / units), [n[0], n[2]], base, { tint: STONES[(i * 3 + floors) % STONES.length], cover: name || names[i] === 'FIRST BANK' ? null : names[i] === 'THEATRE' ? 'canopy' : i % 3 === 1 ? 'plain' : 'striped' });
+          fronts.add(i, at(u / units), at((u + 1) / units), [n[0], n[2]], base, { tint: STONES[(i * 3 + floors) % STONES.length], cover: name === names.at(-1) || names[i] === 'FIRST BANK' ? null : names[i] === 'THEATRE' ? 'canopy' : i % 3 === 1 ? 'plain' : 'striped' });
         }
       } else bricks.face(ring(base, base + SHOP_H), n, undefined, tint);
       // A ledge over the ground floor
@@ -159,7 +165,7 @@ export function brickwork(names, base, rnd, solids) {
       flat.face([[ax + ox, top + 0.7, az + oz], [bx + ox, top + 0.7, bz + oz], [bx, top + 0.7, bz], [ax, top + 0.7, az]], [0, 1, 0], [0, 0, 1, 1], '#e4dcc9');
     }
     flat.face([[x0, top + 0.4, z1], [x1, top + 0.4, z1], [x1, top + 0.4, z0], [x0, top + 0.4, z0]], [0, 1, 0], [0, 0, 1, 1], '#6b6864');
-    solids.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, height: top - base, what: 'a building' });
+    solids.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, height: top - base, base, what: 'a building' });
   };
   return { building, finish(scene) { scene.add(...blocks.meshes(fronts.sheet.material)); fronts.finish(scene); } };
 }

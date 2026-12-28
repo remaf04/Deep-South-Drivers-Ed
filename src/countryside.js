@@ -59,7 +59,7 @@ export function stripAt(net, road, s, side = 1) {
   if (work && s > work.from - 5 && s < work.end + 5) return null;
   if (rail && Math.abs(s - rail.s) < 24) return null;
   if (net.land?.spanAt(road, s) || net.land?.drives.some((d) => d.road === road && d.side === side && Math.abs(d.s - s) < 5)) return null;
-  if (net.stops.some((o) => o.road === road && o.side === side && Math.abs(s - o.s) < o.half + 14)) return null;
+  if (net.pads.some((o) => o.road === road && o.side === side && Math.abs(s - o.s) < o.half + 14)) return null;
   return road.paved - road.shoulder + STRIP.beyond;
 }
 
@@ -81,7 +81,7 @@ export const beside = (net, road, s, side, out) => {
 /** Is a place clear of buildings, sights, stops, water, fields and the railroad? r: m round it. */
 export const free = (net, x, z, r, least = 8) => net.clearance(x, z) > least && !net.land.taken(x, z)
   && !net.land.yards.some((o) => o.deep === undefined && Math.hypot(x - o.x, z - o.z) < o.r + r)
-  && !net.land.drives.some((d) => d.dots.some((o) => Math.hypot(x - o.x, z - o.z) < 2.6 + r)) && !net.stops.some((o) => o.distance(x, z) < 6 + r)
+  && !net.land.drives.some((d) => d.dots.some((o) => Math.hypot(x - o.x, z - o.z) < 2.6 + r)) && !net.pads.some((o) => o.distance(x, z) < 6 + r)
   && !(Math.abs(z - net.rail.z) < 9 + r && x > net.rail.west - 30 && x < net.rail.east + 30);
 
 /** Each line of towers: [{ x, z, yaw }], yaw turning a tower's arms (along its z) across the line. */

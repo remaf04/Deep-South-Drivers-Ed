@@ -157,7 +157,7 @@ function buildSpray(scene) {
 export function onGravel(net, x, z) {
   const hits = net.near(x, z);
   if (!hits.length || hits.some((hit) => hit.out < 0.05 || net.land?.spanAt(hit.road, hit.s))) return false;
-  return hits.some((hit) => hit.out < 4) && !net.stops?.some((stop) => stop.distance(x, z) < 0.3);
+  return hits.some((hit) => hit.out < 4) && !net.pads.some((pad) => pad.distance(x, z) < 0.3);
 }
 
 const CLOUDS = 40; // puffs in the air at once
@@ -369,7 +369,7 @@ export class Effects {
     this.deer = createDeerHazard(scene, net, solids.filter((o) => o.what === 'a tree'));
     this.work = new WorkView(scene, net, hazards.cones);
     this.trains = createTrainSystem(scene, net);
-    this.people = hazards.walkers ? new Townsfolk(scene, hazards.walkers.peds.length) : null; // in Atlanta
+    this.people = new Map([hazards.walkers, hazards.locals].filter(Boolean).map((crowd) => [crowd, new Townsfolk(scene, crowd.peds.length)])); // in Atlanta and on Main Street
   }
 
   glow(glows, eye) {
@@ -399,7 +399,9 @@ export class Effects {
     this.deer.update(this.hazards, alpha, dt, { x: root.position.x, z: root.position.z, speed: Math.hypot(velocity.x, velocity.z) }, isNight() ? 'night' : isDim() ? 'dim' : 'noon');
     this.work.update(dt || 1, dt, eye);
     this.trains.update(this.hazards, alpha, dt);
-    if (this.hazards.inTown || this.crowded) this.people.draw(this.hazards.inTown ? this.hazards.walkers.peds : [], alpha, dt, eye);
-    this.crowded = !!this.hazards.inTown;
+    const { crowd } = this.hazards;
+    if (this.crowd && this.crowd !== crowd) this.people.get(this.crowd).draw([], alpha, dt, eye);
+    if (crowd) this.people.get(crowd).draw(crowd.peds, alpha, dt, eye);
+    this.crowd = crowd;
   }
 }

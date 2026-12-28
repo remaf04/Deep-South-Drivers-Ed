@@ -6,7 +6,7 @@ import { canvasTexture, DECAL, lambert, random, roadway } from './surfaces.js';
 import { glowing, lightPools, litAtNight, reflective } from './nightview.js';
 import { Batch, Storefronts } from './storefronts.js';
 import { foliage, TREES } from './trees.js';
-import { buildParked } from './downtown.js';
+import { buildParked } from './parked.js';
 import { paint } from './vehicles.js';
 import { PAINTS, vehicleOf } from './garage.js';
 import { CROSSOVER, LOT, PUMPS, SHOP, STALL, WALL } from './stops.js';

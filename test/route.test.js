@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './ten.js';
 import { BRAKE_CURVE, Vehicle, STEP, MPH, CAR, lockAt } from '../src/physics.js';
-import { RoadNetwork, BAY, LANE } from '../src/network.js';
+import { RoadNetwork, BAY, LANE, wetMargin } from '../src/network.js';
 import { Traffic } from '../src/traffic.js';
 import { Hazards } from '../src/hazards.js';
 import { buildScenarios, Trip } from '../src/route.js';
@@ -109,7 +109,7 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
     const brakeTo = (mph, dist) => Math.sqrt((mph / MPH) ** 2 + 2 * 2.2 * Math.max(0, dist)) * MPH;
     for (let j = i, d = 0; j < line.length && d < 160; j++) {
       const p = line[j];
-      const cap = p.road ? Math.min(net.limitAt(p.road, p.s) - (raining && wetCare ? 11.5 : 1), p.k ? Math.sqrt(3 / Math.abs(p.k)) * MPH : 99, curves && p.road.curves?.some((c) => p.s > c.from - 5 && p.s < c.to) ? 36 : 99) : p.turn === 'straight' ? 40 : 12;
+      const cap = p.road ? Math.min(net.limitAt(p.road, p.s) - (raining && wetCare ? wetMargin(net.limitAt(p.road, p.s)) + 1.5 : 1), p.k ? Math.sqrt(3 / Math.abs(p.k)) * MPH : 99, curves && p.road.curves?.some((c) => p.s > c.from - 5 && p.s < c.to) ? 36 : 99) : p.turn === 'straight' ? 40 : 12;
       want = Math.min(want, brakeTo(cap, d));
       if (j + 1 < line.length) d += Math.hypot(line[j + 1].x - p.x, line[j + 1].z - p.z);
     }

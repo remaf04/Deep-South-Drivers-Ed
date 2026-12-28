@@ -30,6 +30,7 @@ const LANDMARKS = [
   ['juke', 'Miss Pearl\'s Juke Joint', 'delta-hwy', 510, 530],
   ['railroad', 'Railroad Crossing', 'delta-hwy', 632, 648],
   ['covered-bridge', 'Covered Bridge', 'red-clay-rd', 498, 526],
+  ['main-street', 'Strip Mall and Main Street', 'red-clay-rd', 650, 850],
   ['peanuts', 'Boiled Peanuts Stand', 'county-12', 180, 192],
   ['clay-cuts', 'Red-Clay Cuts', 'county-12', 392, 588],
   ['rocket', 'Moon Rocket View', 'county-12', 600, 600, 1],

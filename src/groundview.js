@@ -114,7 +114,8 @@ const GRAVEL = 2; // this many of them
 function sample(net, x, z) {
   const here = roadside(net, x, z);
   if (!here) return { x, z, y: net.chunkHeight(x, z) - 0.2, out: STRIP.buried, low: 0 };
-  return { x, z, y: here.y - (here.paved ? 0.3 : 0), out: here.out, low: here.low };
+  const under = net.pads.some((pad) => { if (!pad.surfaced || pad.distance(x, z)) return false; const { a, o } = pad.local(x, z); return pad.surfaced(a, o); }) ? 0.15 : 0; // a lot or a floor lies over it
+  return { x, z, y: here.y - (here.paved ? 0.3 : 0) - under, out: here.out, low: here.low };
 }
 
 /** Sews rows of points into ground: { x, y, z, out, low, gravel }. open(row): no ground from the row before to this one; flip: they run the other way. */
@@ -149,7 +150,7 @@ function gravelAt(x, z) {
 
 /** Gravel edge, shoulder, ditch and slope along both sides of every road. */
 const buildRoadsides = (net) => net.roads.filter((road) => !road.city).flatMap((road) => [-1, 1].map((side) => {
-  const stops = net.stops.filter((o) => o.road === road && o.side === side); // where the shoulder widens into level ground
+  const stops = net.pads.filter((o) => o.road === road && o.side === side); // where the shoulder widens into level ground
   const count = Math.ceil(road.length / ROW);
   const rows = Array.from({ length: count + 1 }, (_, i) => {
     const s = (road.length * i) / count;
@@ -158,7 +159,7 @@ const buildRoadsides = (net) => net.roads.filter((road) => !road.city).flatMap((
     const level = stops.reduce((most, o) => Math.max(most, o.reach(s - o.s)), 0);
     const ditch = ditchAt(stateWeights(p.x, p.z));
     const columns = columnsAt(ditch).map((out) => [out, out > ditch.from ? 1 : 0]);
-    if (stops.length) columns.splice(GRAVEL, 0, ...[0, 0.3, 0.65].map((part) => [ditch.from, part]));
+    if (stops.length) columns.splice(GRAVEL, 0, ...(stops.some((o) => o.surfaced) ? [0, 0.04, 0.09, 0.15, 0.24, 0.42, 0.7] : [0, 0.3, 0.65]).map((part) => [ditch.from, part]));
     return columns.map(([near, part], c) => {
       const lat = side * (paved + near + level * part);
       const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];

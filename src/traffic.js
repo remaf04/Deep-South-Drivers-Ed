@@ -1,6 +1,6 @@
 // AI traffic: lane-following cars that keep their distance, take turns at 4-way
 // stops, obey the lights and make room for merging. Pure logic, no rendering.
-import { BAY, LANE, stateAt, stateWeights } from './network.js';
+import { BAY, LANE, stateAt, stateWeights, wetMargin } from './network.js';
 import { CITY } from './cityplan.js';
 import { turnDirection } from './rules.js';
 import { CAR, PAINTS, pickVehicle, trafficKind } from './garage.js';
@@ -66,7 +66,7 @@ export class Traffic {
     this.most = Infinity; // cars that this device can take
     this.scare = null; // what somebody has just done: { kind, until }
     this.nextScare = this.nextTail = 0;
-    this.wet = false; // rain: everyone drives 10 mph slower
+    this.wet = false; // rain: everyone drives slower
     this.deer = []; // animals on or near the road
     this.peds = []; // people on foot (see city.js)
     this.closed = null; // a lane nobody may turn into for now
@@ -201,7 +201,8 @@ export class Traffic {
   }
 
   limit(path, d) {
-    return (this.net.limitAt(path.road, path.dir > 0 ? d : path.road.length - d) - (this.wet ? 11 : 0)) / MPH;
+    const limit = this.net.limitAt(path.road, path.dir > 0 ? d : path.road.length - d);
+    return (limit - (this.wet ? wetMargin(limit) + 1 : 0)) / MPH;
   }
 
   // ---------------------------------------------------------------- population

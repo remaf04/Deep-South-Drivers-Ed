@@ -5,11 +5,14 @@
 import { City, CITY, CITY_NODES, CITY_ROADS, layExit, laySprawl } from './cityplan.js';
 import { Land, levee } from './landmarks.js';
 import { layStops } from './stops.js';
+import { ZoneManager } from './zones.js';
 import { softness } from './mud.js';
 import { layGrid, naturalHeight, roadside, smoothstep, stateAt, STRIP } from './terrain.js';
 
 export { rolling, smoothstep, stateAt, STATES, stateWeights } from './terrain.js';
 
+/** mph below the limit that are safe in the rain: less where the limit is low already. */
+export const wetMargin = (limit) => (limit <= 25 ? 5 : 10);
 export const LANE = 3.7; // 12 ft
 const DS = 2; // spacing of centreline samples
 const CELL = 32; // lookup hash
@@ -53,9 +56,9 @@ const ROUTE = [
   { id: 'delta-hwy', type: 'rural', from: 'delta.N', to: 'pines.S', limits: [[0, 55]],
     via: [[0, 200, 220], [60, 380, 220], [0, 560, 220]] },
   { id: 'pine-rd', type: 'rural', from: 'pines.E', to: 'stateline.W', limits: [[0, 55], [230, 35], [501, 55]], via: [] },
-  { id: 'red-clay-rd', type: 'rural', from: 'stateline.E', to: 'town.W', limits: [[0, 55], [190, 35], [461, 45], [620, 35]],
+  { id: 'red-clay-rd', type: 'rural', from: 'stateline.E', to: 'town.W', limits: [[0, 55], [190, 35], [461, 45], [600, 35], [705, 25]],
     via: [[860, 750, 180], [1050, 900, 180]] },
-  { id: 'county-12', type: 'rural', from: 'town.N', to: 'interchange.S', limits: [[0, 35], [200, 55]],
+  { id: 'county-12', type: 'rural', from: 'town.N', to: 'interchange.S', limits: [[0, 25], [80, 35], [135, 45], [200, 55]],
     via: [[1500, 1110, 500], [1530, 1290, 500], [1500, 1470, 500]] },
   { id: 'on-ramp', type: 'ramp', from: 'interchange.N', end: [1760, 1987.75], limits: [[0, 45], [400, 65]],
     via: [[1500, 1987.75, 170]] },
@@ -66,6 +69,8 @@ const ROUTE = [
   { id: 'dogwood-dr', type: 'suburban', from: 'arrow.S', to: 'outskirts.N', limits: [[0, 45]], via: [] },
 ];
 /** Straights where a broken yellow line lets drivers pass: [road, from, to]. */
+/** [road, from, to]: where Main Street goes evenly up or down. */
+const TOWN_GRADES = [['red-clay-rd', 672, 860], ['county-12', 0, 190]];
 const PASSING = [['us82', 1640, 2200], ['county-12', 200, 575]];
 
 /**
@@ -158,6 +163,9 @@ export class RoadNetwork {
     this.roads = [];
     this.road = {};
     this.stops = []; // pull-offs, on the country map
+    this.zones = null; // land use along its roads
+    this.pads = []; // graded ground beside the roads: pull-offs and the parcels of buildings
+    this.zoneOf = () => 'RURAL';
     this.workZones = [];
     this.land = null; // rivers, ridges and landmarks, on the country map
     for (const def of [...map.route, ...(map.others ?? [])]) this.addRoad(def);
@@ -172,6 +180,8 @@ export class RoadNetwork {
     if (map === COUNTRY) {
       this.sprawl = laySprawl(this);
       this.stops = layStops(this);
+      this.zones = new ZoneManager(this);
+      this.pads = [...this.stops, ...this.zones.parcels];
       this.land = new Land(this);
     }
     if (this.rail) this.rail.h = this.sample(this.rail.road, this.rail.s).h;
@@ -294,6 +304,14 @@ export class RoadNetwork {
         }
         if (this.map === COUNTRY) p.h += levee(road.id, p.s);
       });
+      for (const [id, from, to] of this.map === COUNTRY ? TOWN_GRADES : []) { // shops need a street that climbs evenly
+        if (id !== road.id) continue;
+        const inside = points.filter((p) => p.s >= from && p.s <= to);
+        const [low, high] = [inside[0], inside.at(-1)];
+        const [h0, h1] = [low.h, high.h];
+        const ease = 26; // m in which the old profile goes over into the new
+        for (const p of inside) p.h = lerp(p.h, lerp(h0, h1, (p.s - low.s) / (high.s - low.s)), smoothstep(from, from + ease, p.s) * smoothstep(to, to - ease, p.s));
+      }
     }
   }
 

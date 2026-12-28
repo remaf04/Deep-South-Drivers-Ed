@@ -86,7 +86,7 @@
 - The oncoming lane is free to use in a dashed passing zone, or when a flagger sends you around a closed lane.
 - Tailgating allows 3 seconds to open the gap again, and does not apply below 20 mph or while signaling left to pass in a passing zone. The time doesn't count while the student is slowing down for a truck that is slowing or stopped.
 - Tailgating and rain charges apply once, and again only after the mistake is corrected and repeated.
-- Rain speed means at least 10 mph under the posted limit, with 4 seconds to slow down.
+- Rain speed means at least 10 mph under the posted limit (5 where it is 25 or lower), with 4 seconds to slow down.
 - `H` controls lights and wipers together, so the message reads "Rain: headlights and wipers not on". The wipers themselves sweep only while it rains and for 4 seconds after, and during the safety check.
 - Hitting a cone costs 5 points; a run of cones counts once.
 - Each work zone always shows the student a STOP paddle first. Limits inside are 35 mph.
@@ -1369,3 +1369,43 @@ Compressed road-trip scale: 9.9 km from the start in Mississippi to downtown, 7.
 ### Start in Atlanta
 
 The Start list has "Start in Atlanta" at the top for every road: it puts the car on Peachtree Street in the grid.
+
+## Building zones as numbers
+
+Every stretch of country road is in a zone, and the buildings of the corridor on Red Clay Road stand on parcels. `src/zones.js` holds the
+`ZoneManager` (pure data and maths, `net.zones`), `src/zoneview.js` draws it, `src/pads.js` has the graded ground that parcels
+share with the pull-offs.
+
+### Zones
+
+| Zone | Where | Limit | Setback | What stands there |
+| --- | --- | --- | --- | --- |
+| `RURAL` | wherever nothing else is planned | 55 | 25 to 45 m | ranch houses and barns with gravel driveways and mailboxes, fenced pastures |
+| `HIGHWAY_NODE` | County Road 12 at the interstate | 55 | 20 to 30 m | diner, gas station with a canopy, tall pole signs, paved aprons |
+| `STRIP_CORRIDOR` | the ways into a town | 45, 35 | 26.7 m | strip malls of 4 to 6 bays, straight or L-shaped, behind a striped lot |
+| `MAIN_STREET` | Red Clay Road before the town lights, County Road 12 behind them | 25 | 0 | two-story brick shops flush with the sidewalk, parallel parking, awnings, street lamps |
+
+The corridor that shows all of it is Red Clay Road: covered bridge, 45 mph, strip mall, 35, Main Street at 25, the lights.
+Its last 190 m were graded to an even 3.4 %, since shops need a street that climbs evenly. The older malls and shops in
+Mississippi and Georgia still stand on leveled yards of their own (`BUILDINGS` in `landmarks.js`); they are next.
+
+### `createBuildingParcel(net, spec)`
+
+* A parcel has its own axes: a, m along the road, and o, m out from the pavement. `strip` parcels are a plane that follows
+  the road at half its slope; `row` parcels follow the sidewalk.
+* The ground under a parcel **is** its plane: `getTerrainHeight` takes it as it takes a road, blends it to the road's edge over
+  the first 6.5 m and into the hills behind over 20 m. A building stands on a footing that reaches below the lowest corner.
+* Every strip parcel has two aprons to the road, a lane to the back, stalls with parking stops, light poles, a pole sign
+  by the road, shrub beds, dumpsters behind, machines on the roof and parked cars.
+* Main Street: parking lane of 2.5 m, curb of 0.15 m, sidewalk of 4.2 m, shops up to the sidewalk. People stroll and stand about;
+  nobody steps into the road there, so the graded route stays as it was.
+
+### Cues for the driver
+
+Limits step down 55, 45, 35, 25 on the way in and back up on the way out. In a zone, utility poles stand closer (0.72 of the usual
+gap in a corridor, 0.6 on Main Street) and street lights appear; sidewalks only on Main Street.
+
+### Cost
+
+Parking stops, light poles, dumpsters, shrubs, roof machines, benches, planters and street lamps are one `InstancedMesh` each for the
+whole country and only what is near is drawn. Parked cars share the traffic's instanced fleet.

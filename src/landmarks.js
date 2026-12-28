@@ -41,7 +41,7 @@ export const FIELDS = [['us82', 1, 1800, 2170], ['us82', -1, 1810, 2190], ['pine
 export const FIELD = { near: 11.5, far: 86 };
 
 /** Vines over everything: [road, side, from, to]. */
-export const KUDZU = [['us82', -1, 640, 775], ['us82', -1, 1310, 1440], ['delta-hwy', 1, 90, 200], ['red-clay-rd', -1, 535, 645], ['county-12', 1, 205, 262], ['county-12', -1, 250, 380], ['dogwood-dr', -1, 5, 60]];
+export const KUDZU = [['us82', -1, 640, 775], ['us82', -1, 1310, 1440], ['delta-hwy', 1, 90, 200], ['county-12', 1, 205, 262], ['county-12', -1, 250, 380], ['dogwood-dr', -1, 5, 60]];
 
 /** What stands beside a road: seen is where drivers should see it from; r is the radius kept free of trees; out is from the pavement to its middle. */
 const SITES = [
@@ -58,24 +58,17 @@ const SITES = [
   { id: 'peach', x: 3078, z: -1118, r: 15 },
 ];
 
-/** Shops and houses: [road, s, side (1 = right of travel), setback, width, depth, height, style, name]. */
+/** Shops and houses outside the parcels of zones.js: [road, s, side (1 = right of travel), setback, width, depth, height, style, name]. */
 export const BUILDINGS = [
   ['delta-hwy', 330, -1, 45, 16, 11, 6, 'barn'],
   ['pine-rd', 300, 1, 40, 12, 9, 4, 'house'],
   ['us82', 1300, 1, 42, 16, 11, 6, 'barn'],
   ['us82', 1750, -1, 38, 12, 9, 4, 'house'],
-  ['red-clay-rd', 655, 1, 11, 15, 12, 5, 'brick', 'FEED & SEED'],
-  ['red-clay-rd', 685, -1, 11, 14, 12, 5.5, 'brick', 'HARDWARE'],
-  ['red-clay-rd', 720, 1, 11, 13, 12, 6.5, 'brick', 'DRUGS'],
-  ['red-clay-rd', 740, 1, 11, 13, 12, 5, 'cream', "MAE'S DINER"],
-  ['red-clay-rd', 755, -1, 11, 18, 12, 7, 'brick', 'FIRST BANK'],
-  ['red-clay-rd', 800, -1, 11, 14, 12, 5, 'cream', 'BARBER SHOP'],
-  ['red-clay-rd', 800, 1, 11, 16, 12, 6, 'brick', 'BAIT & TACKLE'],
-  ['county-12', 45, 1, 11, 16, 12, 5.5, 'brick', 'TOWN HALL'],
-  ['county-12', 50, -1, 11, 14, 12, 5, 'cream', 'BBQ'],
   ['county-12', 100, 1, 13, 12, 9, 4, 'house'],
   ['county-12', 110, -1, 13, 12, 9, 4, 'house'],
   ['county-12', 150, 1, 14, 12, 9, 4, 'house'],
+  ['red-clay-rd', 60, 1, 30, 12, 9, 4, 'house'],
+  ['red-clay-rd', 62, -1, 36, 16, 11, 6, 'barn'],
   ['us82', 58, 1, 11, 14, 12, 6, 'brick', 'BOOKS'],
   ['us82', 204, 1, 11, 15, 12, 5.5, 'cream', 'PEACH CAFE'],
   ['us82', 100, -1, 13, 15, 12, 5.5, 'cream', 'FLORIST'],

@@ -2,6 +2,7 @@
 import { CAR } from './physics.js';
 import { Coach } from './coach.js';
 import { DIM, GLARE_TIME } from './night.js';
+import { wetMargin } from './network.js';
 
 export const START_SCORE = 100;
 export const PASS_SCORE = 70;
@@ -42,7 +43,6 @@ const TOWN_BEAMS = 5; // s of high beams downtown
 const BEHIND_TIME = 5; // s behind a car that show whether the beams are down
 const EMPTY_TIME = 3; // s of empty road before high beams are suggested
 const LOW_BEAM_SPEED = 60; // mph; faster than this, low beams do not show enough road
-const WET_MARGIN = 10; // mph under the limit in the rain
 const WET_TIME = 4; // s allowed to slow down to that
 const CONE_REPEAT = 3; // s; a run of cones is one mistake
 const CROSSWALK_NEAR = 1.8; // m from the stop line to the crosswalk
@@ -679,9 +679,9 @@ export class Exam {
     }
     if (limit < s.limit) s.fast = Math.min(s.fast, 0); // time to slow for a lower limit
     s.limit = limit;
-    if (mph >= limit - WET_MARGIN + 1) { // as the speedometer rounds it
+    if (mph >= limit - wetMargin(limit) + 1) { // as the speedometer rounds it
       s.slow = 0;
-      if (!s.tooFast && this.coach.need(`wet:${s.id}`, slowTo(limit - WET_MARGIN, ' in the rain'))) s.fast = WET_TIME;
+      if (!s.tooFast && this.coach.need(`wet:${s.id}`, slowTo(limit - wetMargin(limit), ' in the rain'))) s.fast = WET_TIME;
       else s.fast += dt;
       if (s.fast > WET_TIME && !s.tooFast) {
         Object.assign(s, { tooFast: true, clean: false });

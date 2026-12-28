@@ -4,6 +4,8 @@
 // A stop has its own axes: a, metres along the road in the direction of whoever turns in from the near lane, 0 in the
 // middle; and o, metres out from the edge of the pavement.
 
+import { Pad } from './pads.js';
+
 /** [id, kind, name, state, road, s of its middle, side (1 = right of the route), what a driver finds there] */
 const STOPS = [
   ['ms-welcome', 'welcome', 'Mississippi Welcome Center', 'MS', 'us82', 915, 1, 'Maps, cold water and a shady picnic table.'],
@@ -33,36 +35,20 @@ const SLOPE = 0.06;
 /** Where the interstate's median can be crossed, so that nobody is stuck at its closed end. */
 export const CROSSOVER = { road: 'interstate', from: 204, to: 240 };
 
-const smoothstep = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-export class Stop {
+export class Stop extends Pad {
   constructor(net, [id, kind, name, state, road, s, side, about]) {
-    Object.assign(this, { net, id, kind, name, state, side, s, about, road: net.road[road] });
+    super(net, road, s, side, { margin: MARGIN, taper: TAPER });
+    Object.assign(this, { id, kind, name, state, about });
     const fast = this.road.type === 'interstate';
     const small = kind === 'overlook';
     this.half = small || id === 'al-welcome' ? 30 : fast ? 50 : 36; // half its length
     this.gate = small ? 13 : fast ? 17 : 12; // m along that a driveway is wide
     this.flare = small ? 5 : fast ? 11 : 4; // more, where it meets the road
     this.deep = small ? 27 : DEEP;
-    const p = net.sample(this.road, s);
-    const edge = side * (side > 0 ? net.pavedRight(this.road, s) : this.road.paved);
-    [this.x, this.z] = [p.x - p.dz * edge, p.z + p.dx * edge];
-    [this.ax, this.az] = [p.dx * side, p.dz * side];
-    [this.ox, this.oz] = [-this.az, this.ax]; // out is always to the right of a
-  }
-
-  at(a, o) { return { x: this.x + this.ax * a + this.ox * o, z: this.z + this.az * a + this.oz * o }; }
-
-  local(x, z) {
-    const [dx, dz] = [x - this.x, z - this.z];
-    return { a: dx * this.ax + dz * this.az, o: dx * this.ox + dz * this.oz };
   }
 
   /** Height of the road beside a: the whole lot goes up and down with it. */
   level(a) { return this.net.sample(this.road, this.s + this.side * a).h; }
-
-  /** How far out the ground is level at a. */
-  reach(a) { return this.deep * (1 - smoothstep(this.half + MARGIN, this.half + MARGIN + TAPER, Math.abs(a))); }
 
   /** Height of the graded ground at a point, or null away from it. */
   height(x, z) {
@@ -71,12 +57,6 @@ export class Stop {
     const reach = Math.abs(a) < this.half + MARGIN + TAPER ? this.reach(a) : 0;
     if (!reach || o < -1 || o > reach + VERGE) return null;
     return this.level(a) - Math.max(0, o - reach) * SLOPE;
-  }
-
-  /** m from the level ground; 0 on it. */
-  distance(x, z) {
-    const { a, o } = this.local(x, z);
-    return Math.hypot(Math.max(0, Math.abs(a) - this.half - MARGIN), Math.max(0, o - this.deep, -o));
   }
 
   /** Is a car's middle in here, off the road? */

@@ -97,9 +97,12 @@ export function roadside(net, x, z) {
     const out = Math.max(Math.abs(x - node.x), Math.abs(z - node.z)) - node.half;
     if (out < STRIP.buried) add({ out, h: node.h, node });
   }
-  for (const stop of net.stops) {
-    const out = stop.distance(x, z);
-    if (out < STRIP.buried) add({ out, h: stop.level(stop.local(x, z).a), stop });
+  for (const pad of net.pads) {
+    const out = pad.distance(x, z);
+    if (out > STRIP.buried) continue;
+    const { a, o } = pad.local(x, z);
+    if (!out && pad.kind === 'row' && o < 0.35) continue; // the gutter
+    add({ out, h: pad.level(a, o), stop: pad });
   }
   if (paved > -Infinity) return { y: paved, out: 0, low: 0, paved: true };
   if (!sources.length) return null;
@@ -123,6 +126,8 @@ export function roadside(net, x, z) {
 }
 
 // ---------------------------------------------------------------- the grid
+
+const levelOn = (pad, x, z) => { const { a, o } = pad.local(x, z); return pad.level(a, o); };
 
 /** Highest that the grid may be, d m from what the strip covers, so that it never shows through. */
 const under = (d, ditched) => (ditched ? Math.max(-2, -0.95 + 0.11 * (d - 3.2)) : -0.45 + 0.058 * d);
@@ -177,10 +182,10 @@ export function layGrid(net) {
   });
   for (const node of net.nodes) lay(false, (visit) => visit(node.x, node.z, (x, z) => (
     { d: Math.max(Math.abs(x - node.x), Math.abs(z - node.z)) - node.half, h: node.h })));
-  const roadOut = net.stops.length ? out.slice() : out;
-  for (const stop of net.stops) lay(false, (visit) => {
+  const roadOut = net.pads.length ? out.slice() : out;
+  for (const stop of net.pads) lay(false, (visit) => {
     const { x: cx, z: cz } = stop.at(0, stop.deep / 2);
-    visit(cx, cz, (x, z) => ({ d: stop.distance(x, z), h: stop.level(stop.local(x, z).a) }));
+    visit(cx, cz, (x, z) => ({ d: stop.distance(x, z), h: levelOn(stop, x, z) }));
   });
 
   const floor = new Float32Array(size).fill(-1e6);

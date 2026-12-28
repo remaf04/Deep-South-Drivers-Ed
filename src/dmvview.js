@@ -5,7 +5,7 @@ import { addMesh, ASPHALT, freeze, geometry, limitSign, plaque, rebuilt, ROAD_CL
 import { buildSky } from './sky.js';
 import { canvasTexture, DECAL, edgeShade, lambert, lawn as grass, random, roadway, walls as wallsOf } from './surfaces.js';
 import { foliage, TREES } from './trees.js';
-import { buildParked } from './downtown.js';
+import { buildParked } from './parked.js';
 import { instances } from './streetkit.js';
 import { BLUE, buildStores, drillSign, FACES, painter } from './lotview.js';
 import { box, paint } from './vehicles.js';

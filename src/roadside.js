@@ -44,7 +44,7 @@ export function railRuns(net) {
         || (road.rail && Math.abs(s - road.rail.s) < 45)
         || (!side && road.id === CROSSOVER.road && s > CROSSOVER.from - 4 && s < CROSSOVER.to + 4)
         || [...net.land.spans, net.land.tunnel].some((o) => o.road === road && s > o.from - 5 && s < o.to + 5)
-        || net.stops.some((o) => o.road === road && o.side === side && Math.abs(s - o.s) < o.half + 34);
+        || net.pads.some((o) => o.road === road && o.side === side && Math.abs(s - o.s) < o.half + 34);
       const { x, z } = pose(net, road, s, side && (side > 0 ? net.pavedRight(road, s) + 1.2 : -road.paved - 1.2));
       const crowded = side && net.near(x, z).some((hit) => hit.road !== road && hit.out < 5.5);
       if (shut || crowded) end(s); else start ??= s;

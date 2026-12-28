@@ -18,7 +18,7 @@ export const stretches = (net) => net.roads.flatMap((road, r) => (!wild(road) ? 
 /** Is there room for a plant? It would grow through anything but earth. */
 const open = (net, road, s, side, x, z) => !net.land.spanAt(road, s) && !(net.land.tunnel?.road === road && s > net.land.tunnel.from - 4 && s < net.land.tunnel.to + 4)
   && !net.near(x, z, 1.4).length && !net.nodes.some((o) => Math.max(Math.abs(x - o.x), Math.abs(z - o.z)) < o.half + 5)
-  && !net.stops.some((o) => o.distance(x, z) < 3) && !net.land.taken(x, z)
+  && !net.pads.some((o) => o.distance(x, z) < 3) && !net.land.taken(x, z)
   && !net.land.drives.some((d) => d.road === road && d.side === side && Math.abs(d.s - s) < 4.5)
   && !(Math.abs(z - net.rail.z) < 7 && x > net.rail.west - 30 && x < net.rail.east + 30);
 

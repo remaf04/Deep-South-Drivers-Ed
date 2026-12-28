@@ -23,7 +23,7 @@ export function crosswalkPoint(node, arm, lat, off = 0) {
 }
 
 export class Walkers {
-  /** nodes: intersections with people. more: { each: around every one, strollers: [{ x0, x1, z0, z1 }] blocks, idlers: [{ x, z, heading, y }], reach: m from the student within which they move } */
+  /** nodes: intersections with people. more: { each: around every one, strollers: [{ x0, x1, z0, z1, y }] blocks, y a height or y(x, z), idlers: [{ x, z, heading, y }], reach: m from the student within which they move } */
   constructor(net, traffic, nodes, rng = Math.random, { each = PER_CORNER, strollers = [], idlers = [], reach = Infinity } = {}) {
     Object.assign(this, { net, traffic, nodes, rng, each, strollers, idlers, reach });
   }
@@ -79,6 +79,7 @@ export class Walkers {
     let at = [x0 + s, z0, 1, 0];
     if (s >= w) { s -= w; at = [x1, z0 + s, 0, 1]; if (s >= d) { s -= d; at = [x1 - s, z1, -1, 0]; if (s >= w) { s -= w; at = [x0, z1 - s, 0, -1]; } } }
     [ped.x, ped.z, ped.ux, ped.uz] = [at[0], at[1], at[2] * ped.way, at[3] * ped.way];
+    if (typeof ped.block.y === 'function') ped.y = ped.block.y(ped.x, ped.z); // up and down a sloping street
     const to = Math.atan2(ped.uz, ped.ux);
     const off = Math.atan2(Math.sin(to - (ped.heading ?? to)), Math.cos(to - (ped.heading ?? to)));
     ped.heading = (ped.heading ?? to) + off * (step ? 0.12 : 1); // they turn round a corner, not at it

@@ -25,7 +25,7 @@ function vines(net, trees) {
         const lat = side * ((side > 0 ? net.pavedRight(road, s) : road.paved) + near + rnd() * (far - near));
         const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];
         const scale = (0.75 + rnd() * 0.5) * Math.min(1, 0.45 + Math.min(s - from, to - s) / 22);
-        if (net.clearance(x, z) < 9 || net.land.taken(x, z) || net.stops.some((o) => o.distance(x, z) < 5) || Math.abs(z - net.rail.z) < 12) continue;
+        if (net.clearance(x, z) < 9 || net.land.taken(x, z) || net.pads.some((o) => o.distance(x, z) < 5) || Math.abs(z - net.rail.z) < 12) continue;
         trees.push({ kind, x, z, y: net.getTerrainHeight(x, z) - 0.15, scale, turn: rnd() * 6.3, tint: 0.86 + rnd() * 0.26 });
       }
     }

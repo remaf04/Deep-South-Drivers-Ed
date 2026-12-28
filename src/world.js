@@ -1,5 +1,7 @@
 // Draws the road network: pavement, signs, traffic lights and scenery.
 // Everything is generated; markings and signs are canvas textures.
+import { buildZones } from './zoneview.js';
+import { STREET, ZONES } from './zones.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { atlas } from './atlas.js';
@@ -692,8 +694,9 @@ export function signKit(scene, net, solids) {
       posts.push(new THREE.BoxGeometry(t, top + 1, t * 0.7).translate(px, (top - 1) / 2, -0.06).applyMatrix4(spot.matrixWorld));
     }
   };
-  const beside = (road, at, dir, extra = 1.5) => {
+  const beside = (road, at, dir, near = 1.5) => {
     const s = net.land?.clearOf(road, at, dir) ?? at;
+    const extra = near + (net.zones?.aside(road, s, dir) ?? 0); // behind the parked cars
     const p = net.sample(road, s);
     const lat = dir > 0 ? net.pavedRight(road, s) + extra : -road.paved - extra;
     return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, dx: p.dx * dir, dz: p.dz * dir };
@@ -1078,13 +1081,14 @@ function buildPoles(scene, net, solids) {
   const points = [];
   for (const road of net.route.filter((r) => r.type === 'rural')) {
     const line = [];
-    for (let s = 40, p, w; s < road.length - 30; s += blend(w, (b) => b.poles.gap)) {
+    for (let s = 40, p, w; s < road.length - 30; s += blend(w, (b) => b.poles.gap) * ZONES[net.zoneOf(road.id, s)].poles) {
       p = net.sample(road, s);
       w = stateWeights(p.x, p.z);
-      const lat = -road.paved - blend(w, (b) => b.poles.out);
+      const parcel = net.zones.parcels.find((o) => o.road === road && o.side < 0 && Math.abs(s - o.s) < o.half + o.margin); // there they stand by the curb
+      const lat = -road.paved - (!parcel ? blend(w, (b) => b.poles.out) : parcel.kind === 'row' ? STREET.park + 0.65 : 4.1);
       const x = p.x - p.dz * lat;
       const z = p.z + p.dx * lat;
-      const crowded = net.land.spanAt(road, s) || net.land.taken(x, z) && !net.land.fields.some((f) => f.road === road) || net.stops.some((o) => o.distance(x, z) < 2) || net.near(x, z).some((hit) => hit.road !== road && hit.out < 4) || Math.abs(z - net.rail.z) < 9
+      const crowded = net.land.spanAt(road, s) || !parcel && net.land.taken(x, z) && !net.land.fields.some((f) => f.road === road) || (parcel ? !parcel.clearAt(parcel.s - s) : net.pads.some((o) => o.distance(x, z) < 2)) || net.near(x, z).some((hit) => hit.road !== road && hit.out < 4) || Math.abs(z - net.rail.z) < 9
         || solids.some((o) => Math.hypot(o.x - x, o.z - z) < Math.max(o.hx, o.hz) + 1.5);
       line.push(crowded ? null : { x, z, y: net.height(x, z), yaw: -Math.atan2(p.dz, p.dx) });
     }
@@ -1378,6 +1382,7 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
   buildSigns(scene, country, solids);
   const signals = buildSignals(scene, net, solids, (node) => !node.city);
   const blocked = buildBuildings(scene, net, solids);
+  const zones = buildZones(scene, net, solids);
   handOver();
   yield ['Opening the rest stops', 0.42];
   const stops = drawStops(scene, net, solids);
@@ -1394,7 +1399,7 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
   yield ['Planting pines and oaks', 0.78];
   const wires = powerLines(net);
   const fenced = fenceLine(net);
-  const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || underWires(wires, x, z) || fenced(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, [...south?.trees ?? [], ...plantWalls(net, views), ...plantBelt(net, (x, z) => views(x, z) || blocked(x, z) || underWires(wires, x, z) || fenced(x, z))]);
+  const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || underWires(wires, x, z) || fenced(x, z) || net.pads.some((o) => o.distance(x, z) < 7), solids, [...south?.trees ?? [], ...plantWalls(net, views), ...plantBelt(net, (x, z) => views(x, z) || blocked(x, z) || underWires(wires, x, z) || fenced(x, z))]);
   yield ['Setting out the cones', 0.93];
   const track = buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
@@ -1425,12 +1430,13 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
 
   return {
     solids, stars,
-    glow(glows, eye) { signals.glow(glows, eye); stops?.glow(glows, eye); south?.glow(glows, eye); edges.glow(glows, eye); city.glow(glows, eye); },
+    glow(glows, eye) { signals.glow(glows, eye); stops?.glow(glows, eye); south?.glow(glows, eye); edges.glow(glows, eye); city.glow(glows, eye); zones.glow(glows, eye); },
     /** weather: { cloud, wet }, both 0..1. */
     update(position, weather) {
       updateSky(position, weather);
       signals.refresh();
       city.update(position);
+      zones.update(position);
       leaveCountry(position);
       stops?.sort(position);
       shadeFeet(position);

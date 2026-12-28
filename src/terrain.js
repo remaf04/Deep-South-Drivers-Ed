@@ -90,10 +90,11 @@ const EDGE = 0.1; // m that the ground beside the pavement lies below it
 /** How deep the ditch is, out m from the pavement: round at the bottom and at both brims. */
 const ditch = (out) => (out <= DITCH.from || out >= DITCH.to ? 0 : (DITCH.deep - EDGE) * Math.sin((Math.PI * (out - DITCH.from)) / (DITCH.to - DITCH.from)) ** 2);
 
-/** Share of its depth the ditch has at s: none at a bridge, in the tunnel and at the railroad, and less before houses. */
-function ditchShare(net, road, s, x, z) {
+/** Share of its depth the ditch has at s: none at a bridge, in the tunnel, at the railroad and at driveways, and less before houses. */
+function ditchShare(net, road, s, side, x, z) {
   let share = 1;
   for (const o of [...(net.land?.spans ?? []), net.land?.tunnel]) if (o?.road === road) share *= smoothstep(2, 16, Math.max(o.from - s, s - o.to));
+  for (const d of net.land?.drives ?? []) if (d.road === road && d.side === side) share *= smoothstep(3.6, 6.4, Math.abs(s - d.s)); // a pipe under the driveway
   if (net.rail) share *= smoothstep(6, 16, Math.abs(z - net.rail.z) + Math.max(0, net.rail.west - x, x - net.rail.east));
   return share && share * (1 - 0.6 * (net.land?.settled(x, z) ?? 0));
 }
@@ -106,8 +107,8 @@ export function roadside(net, x, z) {
   const sources = [];
   let paved = -Infinity;
   const add = (source) => { if (source.out <= 0) paved = Math.max(paved, source.h); else sources.push(source); };
-  for (const { road, s, out, h } of net.near(x, z, STRIP.buried)) {
-    if (!net.land?.spanAt(road, s)) add({ road, s, out, h });
+  for (const { road, s, lat, out, h } of net.near(x, z, STRIP.buried)) {
+    if (!net.land?.spanAt(road, s)) add({ road, s, side: Math.sign(lat), out, h });
     else if (out < 0.6) paved = Math.max(paved, h); // nothing beside a bridge but air
   }
   for (const node of net.nodes) {
@@ -127,7 +128,7 @@ export function roadside(net, x, z) {
     let d = a.road ? ditch(a.out) : 0;
     if (!d) continue;
     for (const b of sources) if (b !== a) d *= smoothstep(1.5, b.node ? 14 : 9, b.out); // it ends before it meets another road
-    if (d > 0.01) deep = Math.max(deep, d * ditchShare(net, a.road, a.s, x, z));
+    if (d > 0.01) deep = Math.max(deep, d * ditchShare(net, a.road, a.s, a.side, x, z));
   }
   let y = level(sources) - EDGE * smoothstep(0, SHOULDER, out) - deep;
   const far = intoHills(out);

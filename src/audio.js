@@ -1,6 +1,6 @@
 // All sound of the game: turn-signal relay, tires, wind and weather, deduction chime, coaching cue, railroad bell, radio, and
 // the vehicles, which src/audio looks after.
-import { mix, nightCrickets, roofRain } from './ambience.js';
+import { mix, nightCrickets, roofRain, rattle } from './ambience.js';
 import { Passing, RIG } from './audio/passing.js';
 import { Recordings } from './audio/recordings.js';
 import { glide, VehicleAudio } from './audio/vehicleAudio.js';
@@ -87,6 +87,12 @@ export class Sound {
     this.rain = round(this.noise, { type: 'highpass', frequency: 1400 }, 0.8, this.master);
     this.drops = round(record(roofRain(rate)), { type: 'lowpass', frequency: 2600 }, 1, this.master); // on the roof: loudest inside
     this.crickets = round(record(...nightCrickets(rate)), { type: 'highpass', frequency: 2500 });
+
+    // The strips milled into the shoulder: heard through the car's own frame, so just as loud inside
+    this.strip = new OscillatorNode(ctx, { type: 'sawtooth', frequency: 60 });
+    this.stripGain = new GainNode(ctx, { gain: 0 });
+    this.strip.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 420, Q: 1.4 })).connect(this.stripGain).connect(this.master);
+    this.strip.start();
 
     // A passing train
     const roll = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true, playbackRate: 0.35 });
@@ -235,9 +241,9 @@ export class Sound {
 
   /**
    * Every frame. dt: s; car: { speed, throttle, reversing }; inside: the view from the seat; crossing: { bell, rumble },
-   * 0..1 by distance from the railroad crossing and the train; traffic: { cars, ear, toEar }, see passing.js.
+   * 0..1 by distance from the railroad crossing and the train; strip: 0..1, tires on the strips in the shoulder; traffic: { cars, ear, toEar }, see passing.js.
    */
-  update({ dt, car, running, inside = false, rain = 0, crossing: { bell = 0, rumble = 0 } = {}, night = false, traffic = null }) {
+  update({ dt, car, running, inside = false, rain = 0, strip = 0, crossing: { bell = 0, rumble = 0 } = {}, night = false, traffic = null }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const { speed } = car;
@@ -249,6 +255,9 @@ export class Sound {
       this.nextStrike = t + 0.34;
       this.strike(bell);
     }
+    const buzz = rattle(running ? strip : 0, speed);
+    glide(this.stripGain.gain, buzz.level, t, 0.03);
+    glide(this.strip.frequency, buzz.hz, t, 0.05);
     glide(this.trainGain.gain, running ? rumble * 1.2 : 0, t, 0.15);
     const now = mix({ speed, rain, night, running });
     for (const name of ['hum', 'wind', 'rain', 'drops']) glide(this[name].gain.gain, now[name], t, running ? 0.15 : 0.05);

@@ -1,5 +1,6 @@
 // The sounds around a moving car: tires, wind, rain on the roof and crickets. Pure logic: how loud each
 // one is, and the recordings that src/audio.js plays round and round.
+import { STRIP } from './countryside.js';
 import { dice } from './songs.js';
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
@@ -22,6 +23,12 @@ export function mix({ speed, rain = 0, night = false, running = true }) {
     // They are heard once the car has come to rest, and hush in the rain
     crickets: night ? 0.075 * clamp(1 - v / 1.5) * clamp(1 - rain * 2.5) : 0,
   };
+}
+
+/** The strips milled into a shoulder, under one side's tires: { level, hz: of the grooves going by }. on: 0..1. */
+export function rattle(on, speed) {
+  const v = Math.abs(speed);
+  return { level: 0.17 * on * clamp((v - 2) / 12), hz: Math.max(12, v / STRIP.pitch) };
 }
 
 /** Write one short sound into a loop, running on from its end into its beginning. */

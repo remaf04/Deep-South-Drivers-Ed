@@ -146,6 +146,15 @@ export class Land {
       const eye = site.seen && net.lanePose(road, site.seen, 1);
       return { ...site, road, eye, x: p.x - p.dz * lat, z: p.z + p.dx * lat, yaw: Math.atan2(p.dz * site.side, -p.dx * site.side), dx: p.dx, dz: p.dz };
     });
+    // A gravel driveway beside every house, from the road to its back door
+    this.drives = BUILDINGS.filter((b) => b[7] === 'house').map(([id, at, side, setback, w]) => {
+      const road = net.road[id];
+      const s = at + w / 2 + 3.4;
+      const p = net.sample(road, s);
+      const long = setback + 5;
+      const dots = Array.from({ length: Math.ceil(long / 4) }, (_, i) => { const lat = side * (road.paved + i * 4 + 2); return { x: p.x - p.dz * lat, z: p.z + p.dx * lat }; });
+      return { road, s, side, long, dots };
+    });
     this.fields = FIELDS.map(([road, side, from, to]) => strip({ road, side, from, to }));
     this.yards = [VALLEY, ...this.sites, ...BUILDINGS.map(([id, s, side, setback, w, d]) => { // leveled before anything was built there
       const road = net.road[id];

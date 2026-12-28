@@ -107,7 +107,7 @@ function limb(a, b, r, tone) {
 
 /**
  * wood: the trunk and limbs. tufts: [x, y, z, radius, squash, color]. from and to: the crown's lowest and highest
- * leaves, between which it goes from dark to light.
+ * leaves, between which it goes from dark to light. afar: fewer tufts, for trees that stand by the hundred.
  */
 const KINDS = {
   // Loblolly: a tall bare trunk with flat tufts up high
@@ -160,6 +160,28 @@ const KINDS = {
     from: -0.4, to: 1.9,
     tufts: [[0, 0.5, 0, 1.6, 0.66, '#6c9646'], [1.7, 0.3, 0.6, 1.35, 0.62, '#648d41'], [-1.6, 0.35, 0.4, 1.4, 0.62, '#679043'], [0.4, 0.25, -1.6, 1.3, 0.6, '#5d853c'], [-0.6, 0.25, 1.6, 1.3, 0.6, '#5f873e'], [0.7, 0.95, 0.3, 0.9, 0.7, '#74a04c']],
   },
+  // The edge of a hardwood forest: broad leaves from the ground up, with no trunk to be seen
+  thicket: {
+    wood: () => [],
+    from: -0.3, to: 8.4,
+    afar: [[0, 6.3, 0, 2.5, 0.9, '#6d924f'], [2.5, 4.4, 0.7, 2.5, 0.95, '#62874a'], [-2.6, 4.5, -0.6, 2.6, 0.95, '#668b4a'], [0.2, 3.2, 2.2, 2.4, 0.95, '#577c40'], [-0.2, 3.0, -2.2, 2.4, 0.95, '#547940'], [2.9, 1.5, -0.4, 2.2, 0.85, '#4d6f39'], [-3.0, 1.5, 0.5, 2.2, 0.85, '#4e703a']],
+    tufts: [[0, 6.5, 0, 2.3, 0.86, '#6f9450'], [2.3, 5.1, 0.4, 2.2, 0.84, '#64894a'], [-2.3, 5.3, -0.3, 2.3, 0.84, '#698e4b'], [0.3, 4.3, 1.8, 2.1, 0.84, '#5f8445'], [3.4, 3.1, 0.3, 1.9, 0.82, '#587c40'], [-3.5, 3.2, 0.1, 1.95, 0.82, '#5b8042'],
+      [0, 2.6, 2.4, 2.0, 0.82, '#54783d'], [1.9, 1.4, 2.1, 1.8, 0.8, '#4e7039'], [-2.0, 1.5, 2.0, 1.85, 0.8, '#50733b'], [4.0, 1.0, 0.1, 1.5, 0.78, '#4c6d38'], [-4.0, 1.0, -0.1, 1.55, 0.78, '#4d6e38'], [0, 2.4, -2.3, 2.3, 0.84, '#527540'], [0.1, 0.6, 3.1, 1.25, 0.7, '#6a7f47']],
+  },
+  // A young loblolly in its row, green to the ground
+  sapling: {
+    wood: () => [bark(0.13, 0.05, 6.2, '#6d5444', 5)],
+    from: 0.2, to: 7.4,
+    afar: [[0.15, 1.0, 0.1, 1.5, 0.75, '#4c673c'], [-0.1, 2.7, 0, 1.25, 0.9, '#557443'], [0.1, 4.4, 0, 0.88, 1.2, '#61834b'], [0, 6.0, 0, 0.45, 1.8, '#75975a']],
+    tufts: [[0.7, 0.8, 0.25, 1.0, 0.7, '#4d683d'], [-0.65, 1.0, -0.3, 1.05, 0.7, '#4a653b'], [0.05, 1.9, 0.6, 1.0, 0.7, '#527041'], [0.45, 2.7, -0.4, 0.95, 0.72, '#557443'], [-0.5, 3.2, 0.2, 0.92, 0.75, '#577745'], [0.3, 4.1, 0.2, 0.8, 0.85, '#5e7f49'], [-0.15, 4.9, -0.15, 0.68, 1.0, '#66884e'], [0, 6.1, 0, 0.42, 1.8, '#75975a']],
+  },
+  // Red maple, as it stands in Tennessee in October
+  maple: {
+    wood: () => [bark(0.4, 0.22, 5.4, '#6a5c50'), limb([0, 3, 0], [1.5, 5.2, 0.6], 0.13, '#5f5248'), limb([0, 3.2, 0], [-1.4, 5.4, -0.6], 0.13, '#5f5248')],
+    from: 3, to: 9.6,
+    tufts: [[0, 8.3, 0, 1.75, 0.85, '#c8502f'], [1.5, 7.0, 0.7, 1.85, 0.8, '#bd4429'], [-1.6, 7.1, -0.3, 1.9, 0.8, '#c44a2b'], [0.2, 6.8, -1.6, 1.7, 0.8, '#b53d26'], [-0.3, 6.5, 1.7, 1.75, 0.78, '#c04a2a'],
+      [2.5, 5.4, -0.4, 1.45, 0.75, '#a93823'], [-2.6, 5.3, 0.6, 1.5, 0.75, '#ad3b24'], [0.9, 4.9, 2.2, 1.35, 0.72, '#a23522'], [-0.8, 4.9, -2.2, 1.35, 0.72, '#a43622'], [0, 5.7, 0.1, 2.2, 0.72, '#993220'], [1.0, 8.1, -0.8, 1.15, 0.85, '#cf5a33']],
+  },
   // Scrub along the edge of the woods: wax myrtle, gallberry and dead stalks
   scrub: {
     wood: () => [limb([0.3, -0.1, 0.2], [0.75, 1.25, 0.4], 0.03, '#8a7458'), limb([-0.4, -0.1, -0.1], [-0.6, 1.1, -0.45], 0.03, '#8a7458')],
@@ -174,15 +196,16 @@ function grow({ wood, tufts, from, to }, fine, loose) {
   return mergeGeometries([...wood(), ...tufts.map((t) => tuft(t, t[5], rnd() * 20, fine, light)), ...(loose ? tufts.map((t) => sprays(t, t[5], rnd, loose, light)) : [])]);
 }
 
+const LOOSE = { scrub: 6, bush: 6, vines: 6, sapling: 5, thicket: 6 }; // sprays on each tuft
 /** Up close, and far off without the loose leaves. */
-export const TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, spec]) => [kind, () => grow(spec, 0, kind === 'scrub' || kind === 'bush' || kind === 'vines' ? 6 : 8)]));
+export const TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, spec]) => [kind, () => grow(spec, 0, LOOSE[kind] ?? 8)]));
 export const FAR_TREES = Object.fromEntries(Object.entries(KINDS).map(([kind, spec]) => [kind, () => grow({
-  ...spec, wood: () => (kind === 'scrub' ? [] : spec.wood().slice(0, kind === 'myrtle' ? 3 : 1)), tufts: spec.tufts.map(([x, y, z, r, ...rest]) => [x, y, z, r * 1.08, ...rest]),
+  ...spec, wood: () => (kind === 'scrub' || kind === 'sapling' ? [] : spec.wood().slice(0, kind === 'myrtle' ? 3 : 1)), tufts: spec.afar ?? spec.tufts.map(([x, y, z, r, ...rest]) => [x, y, z, r * 1.08, ...rest]),
 }, 0, 0)]));
 
 /** Leaves and bark. Light shows between the leaves at the edge of each tuft, and a low sun behind a tree comes through them. */
-export function foliage({ extend = null } = {}) {
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafMap(), side: THREE.DoubleSide });
+export function foliage({ extend = null, side = THREE.DoubleSide } = {}) {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafMap(), side });
   material.onBeforeCompile = (shader) => {
     extend?.(shader);
     Object.assign(shader.uniforms, sunlight);

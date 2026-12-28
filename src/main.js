@@ -5,6 +5,7 @@ import { CAR, Vehicle, TurnSignals, Glance, HeadSpring, STEP } from './physics.j
 import { DEFAULT, useVehicle, vehicleOf, VEHICLES } from './garage.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
 import { CityNetwork, CityHazards } from './city.js';
+import { onStrip } from './countryside.js';
 import { buildDowntown, DowntownEffects } from './downtown.js';
 import { LotHazards, LotNetwork, LotTraffic, LotTrip, lotScenario } from './lot.js';
 import { buildLot, LotEffects } from './lotview.js';
@@ -1069,7 +1070,7 @@ function frame(now) {
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity), model.root);
   drawGlows();
-  sound.update({ dt, car, running, inside: cockpit, rain: weather.rain, crossing: hazards.noise(model.root.position.x, model.root.position.z), night: isNight(), traffic: { cars: traffic.cars, ear: camera.position, toEar } });
+  sound.update({ dt, car, running, inside: cockpit, rain: weather.rain, strip: running && Math.abs(car.speed) > 2 ? onStrip(net, car.body.position.x, car.body.position.z) : 0, crossing: hazards.noise(model.root.position.x, model.root.position.z), night: isNight(), traffic: { cars: traffic.cars, ear: camera.position, toEar } });
   if (hazards.clap) { sound.thunder(hazards.clap); hazards.clap = 0; }
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;

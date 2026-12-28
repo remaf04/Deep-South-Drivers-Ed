@@ -8,6 +8,8 @@ import { buildGround } from './groundview.js';
 import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
 import { BUILDINGS } from './landmarks.js';
+import { fenceLine, plantWalls, powerLines, underWires } from './countryside.js';
+import { buildCountryside } from './countryview.js';
 import { IMPOSTOR_FROM, Treeline } from './impostors.js';
 import { LANE, BAY, STATES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
 import { CROSSOVER } from './stops.js';
@@ -25,6 +27,7 @@ export const WHITE = '#eeeeea';
 const DETAIL_DISTANCE = 400; // m: trees, poles, signs and buildings farther away are not drawn
 const CHUNK = 72; // m, squares of forest that are drawn or skipped together
 const CLOSE = 34; // m from such a square within which its trees show all their leaves
+const PICTURED = { thicket: 62, sapling: 55, scrub: 70 }; // m beyond which these are pictures, sooner than IMPOSTOR_FROM: hundreds of them stand along a road
 
 // ---------------------------------------------------------------- helpers
 
@@ -93,6 +96,19 @@ const fromEnd = (road, dir, distance) => (dir > 0 ? road.length - distance : dis
 
 // ---------------------------------------------------------------- pavement
 
+/** What each state paves with, against ASPHALT: Mississippi's tan chip seal, Tennessee's red-brown stone, Georgia's fresh blacktop. */
+const PAVED_WITH = { MS: [1.2, 1.09, 0.93], AL: [1, 0.98, 0.96], TN: [1.06, 0.9, 0.79], GA: [0.7, 0.71, 0.74] };
+function pavingAt(x, z) {
+  const w = stateWeights(x, z);
+  return [0, 1, 2].map((k) => STATES.reduce((sum, state) => sum + w[state] * PAVED_WITH[state][k], 0));
+}
+/** Gives a piece of road the tone of where it lies, dx and dz m from its own origin. */
+function tonedAs(g, dx = 0, dz = 0) {
+  const { position } = g.attributes;
+  const tone = Array.from({ length: position.count }, (_, i) => pavingAt(position.getX(i) + dx, position.getZ(i) + dz)).flat();
+  return g.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3));
+}
+
 /** Bleached by the sun. */
 export const ASPHALT = '#6e6c68';
 
@@ -149,7 +165,7 @@ function crossSection(left, right, laneCentres, lines) {
     }
   });
   texture.wrapT = THREE.RepeatWrapping;
-  return { material: roadway({ map: texture }), left, right };
+  return { material: roadway({ map: texture, toned: true }), left, right };
 }
 
 const double = (at) => [[at - 0.12, YELLOW, 'solid', 0.12], [at + 0.12, YELLOW, 'solid', 0.12]];
@@ -194,7 +210,7 @@ function buildPavement(scene, net) {
       s0, s1, lift, left: -road.paved, right: (s) => net.pavedRight(road, s),
       uv: (lat, s) => [(lat - left) / (right - left), s / TILE],
     });
-    batches.set(layout, [...(batches.get(layout) ?? []), g]);
+    batches.set(layout, [...(batches.get(layout) ?? []), tonedAs(g)]);
   };
   const grassParts = [];
   const curbParts = [];
@@ -239,7 +255,7 @@ function buildPavement(scene, net) {
 
   for (const node of net.nodes) {
     const g = new THREE.PlaneGeometry(node.half * 2, node.half * 2).rotateX(-Math.PI / 2);
-    addMesh(scene, g, roadway({ map: intersectionTexture(node), alphaTest: 0.5 })).position.set(node.x, node.h, node.z);
+    addMesh(scene, tonedAs(g, node.x, node.z), roadway({ map: intersectionTexture(node), alphaTest: 0.5, toned: true })).position.set(node.x, node.h, node.z);
   }
   buildDecals(scene, net);
 }
@@ -868,17 +884,17 @@ function buildSignals(scene, net, solids) {
 const FORESTS = {
   MS: { near: 0.42, far: 0.12, mix: [['pine', 0.86], ['oak', 0.94], ['bush', 1]] },
   AL: { near: 0.24, far: 0.13, mix: [['pine', 0.45], ['oak', 0.7], ['cedar', 0.85], ['bush', 1]] },
-  TN: { near: 0.3, far: 0.17, mix: [['hickory', 0.5], ['oak', 0.8], ['cedar', 0.92], ['bush', 1]] },
+  TN: { near: 0.3, far: 0.17, mix: [['hickory', 0.42], ['oak', 0.68], ['maple', 0.82], ['cedar', 0.93], ['bush', 1]] },
   GA: { near: 0.1, far: 0.1, mix: [['oak', 0.35], ['pine', 0.6], ['myrtle', 0.85], ['bush', 1]] },
 };
 
 /** Trunk radius at bumper height; bushes give way. */
-const TRUNKS = { pine: 0.3, oak: 0.4, hickory: 0.32, cedar: 0.3, myrtle: 0.16, kudzu: 0.4 };
+const TRUNKS = { pine: 0.3, oak: 0.4, hickory: 0.32, cedar: 0.3, myrtle: 0.16, kudzu: 0.4, thicket: 0.35, sapling: 0.1, maple: 0.35 };
 
 /** How far the shade round the foot of each reaches, in m. */
-const UNDER = { pine: 1.5, oak: 2.3, hickory: 1.9, cedar: 2.0, myrtle: 1.4, kudzu: 3.4, bush: 1.5, vines: 2.2, scrub: 1.3 };
+const UNDER = { pine: 1.5, oak: 2.3, hickory: 1.9, cedar: 2.0, myrtle: 1.4, kudzu: 3.4, bush: 1.5, vines: 2.2, scrub: 1.3, thicket: 4.4, sapling: 1.5, maple: 2.2 };
 const SHADED = 80; // m within which it is drawn
-const MOST_SHADED = 420;
+const MOST_SHADED = 700;
 
 /** The dark round the feet of the nearest trees, all in one go. Returns sort(position), to call as the student moves. */
 function buildFootShade(scene, net, chunks) {
@@ -960,9 +976,8 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
     if (TRUNKS[kind] && !aloft) solids.push({ x: spot.x, z: spot.z, hx: TRUNKS[kind] * spot.scale, hz: TRUNKS[kind] * spot.scale, what: 'a tree' });
   }
   // Every square of forest twice, for close by and for far off, where fewer corners will do
-  const leaves = foliage({ extend: rising });
-  const looks = [[TREES, true], [FAR_TREES, false]].map(([kinds, close]) => ({
-    close, material: leaves, shapes: Object.fromEntries(Object.entries(kinds).map(([k, make]) => [k, make()])),
+  const looks = [[TREES, true, THREE.DoubleSide], [FAR_TREES, false, THREE.FrontSide]].map(([kinds, close, side]) => ({ // far off they are closed tufts, whose insides nobody sees
+    close, material: foliage({ extend: rising, side }), shapes: Object.fromEntries(Object.entries(kinds).map(([k, make]) => [k, make()])),
   }));
   const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();
@@ -977,23 +992,35 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
     });
     far.instanceMatrix = near.instanceMatrix;
     far.instanceColor = near.instanceColor;
-    near.castShadow = true;
     near.computeBoundingSphere();
     keepStill(near);
     far.boundingSphere = near.boundingSphere;
     const { still } = near.userData;
     near.userData.still = { ...still, to: CLOSE };
-    far.userData.still = { ...still, from: CLOSE, to: IMPOSTOR_FROM };
-    scene.add(near, far);
-    squares.push({ ...still, spots: spots.map((s) => ({ ...s, kind: key.split('|')[0] })) });
+    const kind = key.split('|')[0];
+    const pictured = PICTURED[kind] ?? IMPOSTOR_FROM;
+    far.userData.still = { ...still, from: CLOSE, to: pictured };
+    scene.add(near, far, shadowOf(far, near.userData.still));
+    squares.push({ ...still, pictured, spots: spots.map((s) => ({ ...s, kind })) });
   }
   const line = new Treeline(scene, squares.map((o) => o.spots), DETAIL_DISTANCE);
   const shadeFeet = buildFootShade(scene, net, chunks);
   return (position) => {
     shadeFeet(position);
-    squares.forEach(({ x, z, r }, i) => { const away = Math.hypot(x - position.x, z - position.z) - r; line.show(i, away >= IMPOSTOR_FROM && away < DETAIL_DISTANCE); });
+    squares.forEach(({ x, z, r, pictured }, i) => { const away = Math.hypot(x - position.x, z - position.z) - r; line.show(i, away >= pictured && away < DETAIL_DISTANCE); });
     line.update();
   };
+}
+
+/** Casts the shadows of a square of trees from their simple shapes: every loose leaf cost as much there as in the picture itself. */
+function shadowOf(far, still) {
+  const { count } = far;
+  const caster = new THREE.InstancedMesh(far.geometry, far.material, 0);
+  Object.assign(caster, { count, instanceMatrix: far.instanceMatrix, boundingSphere: far.boundingSphere, castShadow: true });
+  caster.onBeforeRender = () => { caster.count = 0; }; // not to be seen itself
+  caster.onAfterRender = () => { caster.count = count; };
+  caster.userData.still = still;
+  return caster;
 }
 
 /** Instances rise out of the ground over the last stretch before the cut-off, so nothing pops in. */
@@ -1111,6 +1138,12 @@ function buildBuildings(scene, net, solids) {
   const footprints = [];
   const lots = [];
   const stripes = [];
+  const pictures = new Map(); // all houses of one size have the same front
+  const frontOf = (style, name, w, h, lit) => {
+    const key = [style, name, w, h, lit].join('|');
+    if (!pictures.has(key)) pictures.set(key, facade(style, name, w, h, lit));
+    return pictures.get(key);
+  };
   for (const [id, s, side, setback, w, d, h, style, name] of BUILDINGS) {
     const road = net.road[id];
     const p = net.sample(road, s);
@@ -1133,7 +1166,7 @@ function buildBuildings(scene, net, solids) {
     group.position.y = top + 0.05;
     footprints.push({ x, z, r: Math.hypot(w, d) / 2 + 4 + (style === 'mall' ? 10 : 0) });
     const { of, wall, roof } = STYLES[style];
-    const front = walls(of, '#ffffff', { map: facade(style, name, w, h) }, wall);
+    const front = walls(of, '#ffffff', { map: frontOf(style, name, w, h, false) }, wall);
     // In three goes: the plain walls, the one with doors and windows, and roof and footing
     const block = new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0);
     const rest = [paint(sidesOf(block, [2]), roof), paint(new THREE.BoxGeometry(w + 0.2, top - base + 1.2, d + 0.2).translate(0, -(top - base + 1.2) / 2, 0), '#9a948a')];
@@ -1142,8 +1175,17 @@ function buildBuildings(scene, net, solids) {
       const gable = new THREE.Shape([[-w / 2 - 0.5, 0], [w / 2 + 0.5, 0], [0, rise]].map(([a, b]) => new THREE.Vector2(a, b)));
       rest.push(paint(new THREE.ExtrudeGeometry(gable, { depth: d + 0.8, bevelEnabled: false }).translate(0, h, -d / 2 - 0.4), roof));
     }
+    if (style === 'house') { // a porch all along the front, its steps, and a chimney
+      const [deep, z] = [2.4, d / 2];
+      rest.push(paint(new THREE.BoxGeometry(w, top - base + 0.75, deep).translate(0, 0.15 - (top - base + 0.75) / 2 + 0.1, z + deep / 2), '#8d8478'));
+      const cover = new THREE.Shape([[0, 0], [deep + 0.35, -0.62], [deep + 0.35, -0.76], [0, -0.14]].map(([a, b]) => new THREE.Vector2(a, b)));
+      rest.push(paint(new THREE.ExtrudeGeometry(cover, { depth: w + 0.4, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(w / 2 + 0.2, h - 0.12, z), roof));
+      for (let k = 0; k < 5; k++) rest.push(paint(new THREE.BoxGeometry(0.16, h - 0.9, 0.16).translate((k / 4 - 0.5) * (w - 0.5), (h - 0.9) / 2 + 0.2, z + deep - 0.15), '#f1eee6'));
+      for (const k of [-1, 1]) rest.push(paint(new THREE.BoxGeometry(w / 2 - 1.1, 0.07, 0.06).translate(k * (w / 4 + 0.35), 1.05, z + deep - 0.15), '#f1eee6'));
+      rest.push(paint(new THREE.BoxGeometry(0.9, 2.6, 0.7).translate(w * 0.3, h + 1.6, -d * 0.2), '#7c4a3a'));
+    }
     const body = new THREE.Mesh(mergeGeometries([sidesOf(block, [0, 1, 3, 5]), sidesOf(block, [4])], true), [walls(of, wall), front]);
-    if (style !== 'barn') litAtNight(body, () => lambert('#ffffff', { map: front.map, emissive: '#ffffff', emissiveMap: facade(style, name, w, h, true), emissiveIntensity: 0.85 }), 1);
+    if (style !== 'barn') litAtNight(body, () => lambert('#ffffff', { map: front.map, emissive: '#ffffff', emissiveMap: frontOf(style, name, w, h, true), emissiveIntensity: 0.85 }), 1);
     group.add(body, new THREE.Mesh(mergeGeometries(rest), lambert('#ffffff', { vertexColors: true })));
     for (const mesh of group.children) mesh.castShadow = mesh.receiveShadow = true;
     keepStill(group);
@@ -1326,12 +1368,15 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
   const south = drawScenery(scene, net, solids, earth);
   handOver();
   yield ['Planting pines and oaks', 0.78];
-  const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, south?.trees);
+  const wires = powerLines(net);
+  const fenced = fenceLine(net);
+  const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || underWires(wires, x, z) || fenced(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, [...south?.trees ?? [], ...plantWalls(net, views)]);
   yield ['Setting out the cones', 0.93];
   buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
   const strungAt = buildPoles(scene, net, solids);
   buildRails(scene, net, solids);
+  buildCountryside(scene, net, solids);
   const moveMountains = buildMountains(scene);
   let still = null; // filled at the first frame, once the hazards have added theirs
 

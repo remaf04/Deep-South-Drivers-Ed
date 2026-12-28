@@ -255,25 +255,30 @@ const SEEN = `
 
 /**
  * Asphalt: matte and sun-bleached, with stones, patches and tar in its cracks, and semi-gloss paint that has begun to flake. In the rain it
- * darkens and turns smooth, first of all in the hollows, until the sky shows in it.
+ * darkens and turns smooth, first of all in the hollows, until the sky shows in it. toned: the shape's attribute tone colors
+ * the stones, not the paint.
  */
-export function roadway(options = {}) {
+export function roadway({ toned = false, ...options } = {}) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95, ...options });
+  if (toned) material.defines.TONED = 1;
   roads.add(material);
   material.addEventListener('dispose', () => roads.delete(material));
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { wet, wearMap: { value: wearMap() } }, night, puddleUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;\nvarying vec4 vMirror;\nuniform mat4 mirrorWay;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.0)).xyz;\nvMirror = mirrorWay * vec4(vRoad, 1.0);');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;\nvarying vec4 vMirror;\nuniform mat4 mirrorWay;\n#ifdef TONED\nattribute vec3 tone;\nvarying vec3 vTone;\n#endif')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = (modelMatrix * vec4(position, 1.0)).xyz;\nvMirror = mirrorWay * vec4(vRoad, 1.0);\n#ifdef TONED\nvTone = tone;\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float wet;\nuniform sampler2D wearMap, mirrorMap;\nuniform float mirrorOn, rainfall, clock;\nuniform vec3 mirrorSpot, mirrorUp;\nvarying vec3 vRoad;\nvarying vec4 vMirror;${PAINT[0]}${RELIEF}${RINGS}`)
+      .replace('#include <common>', `#include <common>\n#ifdef TONED\nvarying vec3 vTone;\n#endif\nuniform float wet;\nuniform sampler2D wearMap, mirrorMap;\nuniform float mirrorOn, rainfall, clock;\nuniform vec3 mirrorSpot, mirrorUp;\nvarying vec3 vRoad;\nvarying vec4 vMirror;${PAINT[0]}${RELIEF}${RINGS}`)
       .replace('#include <roughnessmap_fragment>', `
         vec3 wear = texture2D(wearMap, vRoad.xz / 40.0).rgb;
         vec3 close = texture2D(wearMap, vRoad.zx / 5.3).rgb;
         vec3 painted = diffuseColor.rgb;
         float isPaint = smoothstep(0.32, 0.5, max(painted.r, painted.g));
         vec3 stones = mix(diffuseColor.rgb, vec3(0.125, 0.122, 0.118), isPaint) * (0.72 + 0.56 * close.b) * (0.7 + 0.6 * wear.g);
+        #ifdef TONED
+          stones *= vTone;
+        #endif
         stones = mix(stones, vec3(0.012), wear.r * 0.75);
         float flaked = max(smoothstep(0.62, 0.8, close.b + (wear.g - 0.5) * 0.5), wear.r * 0.8);
         diffuseColor.rgb = mix(stones, painted * (0.84 + 0.18 * close.b), isPaint * (1.0 - 0.75 * flaked));

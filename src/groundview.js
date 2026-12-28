@@ -11,9 +11,9 @@ const ROW = 4; // m between the rows of the strip
 /** Per-state ground colours: base, alternate, bare soil, road edge. */
 const GROUND = {
   MS: { base: '#949463', alt: '#bba671', soil: '#a68c66', edge: '#a89a84' },
-  AL: { base: '#8a8c5a', alt: '#a6945c', soil: '#a9583a', edge: '#a56a50' },
-  TN: { base: '#77855a', alt: '#939562', soil: '#83765c', edge: '#96928a' },
-  GA: { base: '#868f60', alt: '#a19e6a', soil: '#b06a48', edge: '#b9b4a8' },
+  AL: { base: '#7f8a55', alt: '#a09659', soil: '#a3603f', edge: '#a88b78' },
+  TN: { base: '#7f8858', alt: '#ab9c62', soil: '#83765c', edge: '#96928a' },
+  GA: { base: '#7d8f58', alt: '#a19e6a', soil: '#b06a48', edge: '#b9b4a8' },
 };
 const palette = Object.fromEntries(Object.entries(GROUND).map(([state, set]) => [
   state, Object.fromEntries(Object.entries(set).map(([k, v]) => [k, new THREE.Color(v)]))]));
@@ -42,7 +42,7 @@ function groundColor(target, x, z, out, slope, low = 0) {
     const p = palette[state];
     tone.copy(p.base).lerp(p.alt, patch * (state === 'MS' ? smoothstep(20, 34, out) : 0.8));
     const bare = state === 'AL'
-      ? Math.max(smoothstep(0.08, 0.24, steep), 0.22 + 0.26 * smoothstep(26, 5, out)) // clay banks and ditches
+      ? Math.max(smoothstep(0.08, 0.24, steep), 0.16 + 0.2 * smoothstep(12, 3, out)) // clay banks and ditches
       : Math.max(0.7 * smoothstep(0.12, 0.42, steep), state === 'MS' ? 0.32 : 0.2, 0.5 * smoothstep(5, 1.5, out)); // worn along the shoulder
     bareness += bare * w[state];
     for (const k of ['r', 'g', 'b']) {
@@ -184,6 +184,19 @@ const buildRoadsides = (net) => net.roads.flatMap((road) => [-1, 1].map((side) =
   return sew(rows, side < 0, (i) => net.land?.spanAt(road, (road.length * (i - 0.5)) / count)); // nothing beside a bridge
 }));
 
+/** Gravel driveways, from the pavement to the houses. */
+const buildDrives = (net) => net.land?.drives.map(({ road, s, side, long }) => {
+  const ACROSS = [[-1.9, 0], [-1.5, 0.06], [-0.5, 0.05], [0.5, 0.05], [1.5, 0.06], [1.9, 0]];
+  const count = Math.ceil(long / 1.5);
+  return sew(ACROSS.map(([along, lift]) => Array.from({ length: count + 1 }, (_, i) => {
+    const out = (long * i) / count - 0.1;
+    const p = net.sample(road, s + along * (1 + 1.1 * smoothstep(4, 0, out))); // it widens towards the road
+    const lat = side * (road.paved + out);
+    const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];
+    return { x, y: net.getTerrainHeight(x, z) + lift - (i ? 0 : 0.03), z, out, low: 0, gravel: gravelAt(x, z) };
+  })), side < 0);
+}) ?? [];
+
 /** The corners of each intersection and the ground round it, as far as no roadside covers it. */
 const buildCorners = (net) => net.nodes.map(({ half, h, x, z }) => {
   const far = [0, 1, 4, 8, STRIP.end - 1, STRIP.end + 2].map((out) => half + out);
@@ -198,5 +211,5 @@ const buildCorners = (net) => net.nodes.map(({ half, h, x, z }) => {
 
 export function buildGround(scene, net, material) {
   buildHills(scene, net, material);
-  for (const part of inSquares(mergeGeometries([...buildRoadsides(net), ...buildCorners(net)]), 500)) lay(scene, part, material);
+  for (const part of inSquares(mergeGeometries([...buildRoadsides(net), ...buildDrives(net), ...buildCorners(net)]), 500)) lay(scene, part, material);
 }

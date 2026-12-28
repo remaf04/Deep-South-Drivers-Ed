@@ -7,6 +7,7 @@ import pickle
 
 # ---------------------------------------------------------------- the file. color, finish, part of the vehicle
 M = json.loads(open(HERE + "colors.json").read())
+M.update(getattr(F.C, "TONES", {}))  # colors of this car alone
 names = list(M)
 STEPS = 12000 if F.TIP < 2.7 else 11000  # in a metre: whole numbers up to 32767
 

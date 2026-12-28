@@ -18,7 +18,7 @@ HALF, AX, R = V["half"], V["axle"], V["wheelRadius"]
 TIP, END = V["front"], -V["front"]
 ARCH = R + S.get("arch", 0.039)  # radius of a wheel's opening
 BOX = (2 * TIP + 0.16, V["height"] - 0.03, HALF + 0.11), (END - 0.075, 0.11)
-MANY, KEEP = S.get("many", 6700), 0.3  # triangles of the skin of one half, and how much its shading counts among them
+MANY, KEEP = S.get("many", 6700), S.get("keep", 0.3)  # triangles of the skin of one half, and how much its shading counts among them
 
 # Along the middle: hood and trunk or bed, and over them the cabin
 top = O["top"]
@@ -258,7 +258,7 @@ def cabin(p):
     w = np.clip(z / (WR + 0.017), 0, 1.35)
     crown = CROWN[1] * ease(foot, foot - 0.7, x) * ease(heel, heel + 0.85, x) + CROWN[0]
     top_ = (y - (t - crown * w**2.3)) / np.sqrt(1 + np.clip(slope, -STEEP, STEEP) ** 2)
-    h = (y - BELT) / (ROOF - BELT)
+    h = np.maximum((y - BELT) / (ROOF - BELT), S.get("tuck", -9))  # how far below the belt the cabin still grows wider
     side = (z - (WB + _taper(x) - (WB - WR) * (0.79 * h + 0.21 * np.clip(h, 0, 1.2) ** 2))) * 0.92
     d = smax(top_, side, S.get("eave", 0.066))
     if TRUCK:

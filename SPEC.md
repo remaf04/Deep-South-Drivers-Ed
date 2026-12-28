@@ -938,3 +938,26 @@ The other nine vehicles now have bodies made the same way as the Camry's: Honda 
 - 21,908 to 24,514 triangles up close, 2,178 to 2,332 from 45 m and 1,006 to 1,168 from 80 m. The downloaded models had 30,408 to 68,618 at any distance.
 - Each body is a file of its own, about 250 KB, or 125 KB as sent. The chosen car comes first, then the others. Until one arrives, and if it can't be fetched, the simpler drawn body stands in.
 - Physics, grading and the view from the seat are unchanged.
+
+## Accord and CR-V rebuilt closer to the drawings
+Only these two bodies changed. The other eight files are the same, byte for byte.
+
+**Honda Accord (2018)**
+- **Front:** a flatter, wider nose and hood. A broad dark wing runs from headlight to headlight over the lower intake.
+- **Headlights:** taller and deeper, with a dark housing, six square lenses, a clear cover, and a white strip of light that runs on into the wing.
+- **Lower bumper:** larger, deeper pockets at the corners, each with a light and a chrome blade.
+- **Rear:** C-shaped red lamps with a raised band of light and a clear reverse lamp, two exhaust openings with chrome rims, and a dark lower edge.
+- **Side:** a crisper trunk edge, black pillars between the doors, a stronger chrome line under the windows, and bright split spokes.
+
+**Honda CR-V Sport Touring (2022)**
+- **Front:** a larger, higher six-sided grille with a dark and chrome bar above it that meets the headlights. A second net, two side openings and a silver skid plate fill the lower bumper.
+- **Headlights and corners:** deeper lamps with a bright strip along the top, and tall slots at the corners that turn in along the plastic.
+- **Wheels:** bright spokes over a dark rim with visible brake discs, in place of black ones.
+- **Rear:** thicker lamps that rise along the back glass against black trim, and a dark lower bumper with reflectors and two chrome-rimmed exhausts.
+- **Cladding and roof:** wider charcoal plastic, black roof rails and a small black fin.
+
+### Decisions
+- No badges on either car.
+- `vehicles.config.js`, physics and wheel positions are unchanged. The wheels stay centered, so the nose is a little longer and the tail a little shorter than on the drawings.
+- 23,396 triangles (Accord) and 24,306 (CR-V) up close, within the Camry's 24,514.
+- The drawings and downloaded models were used for measuring and comparing only. Neither is in the game.

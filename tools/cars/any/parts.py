@@ -49,6 +49,13 @@ def cowl(wide):
     return Polygon([(-0.05, ahead[0, 1]), *ahead, *behind[::-1], (-0.05, behind[0, 1])]).buffer(-0.01).buffer(0.01)
 
 
+def folds():
+    """Bands along the flank on whose borders edges of triangles come to lie, so that a highlight runs straight along them."""
+    for pts, below, above in S.get("folds", []):
+        p = curve(pts)
+        yield Polygon([*(p - [0, below]), *(p + [0, above])[::-1]])
+
+
 _made = None
 
 

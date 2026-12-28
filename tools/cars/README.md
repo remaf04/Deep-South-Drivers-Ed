@@ -40,6 +40,7 @@ A description in `cars/` has these parts:
 - `SHAPE`: the lines of the body, listed below
 - `HOOD`: folds in the hood, each with its outline, height and softness
 - `WHEEL`: the spokes
+- `TONES`: colors for this car alone, if any, written like those in `colors.json`
 - `relief(F, s, y, x)`: what is pressed into the front, the sides and the tail
 - `cuts(F)`: openings and patches of another color. Put what lies inside another after it
 - `lights(F)`: strips of light
@@ -71,6 +72,9 @@ These are optional; without them, the measured outlines or a usual value are use
 | `press`, `hoodfade` | How softly panels are pressed, and how much the hood's folds fade toward the nose |
 | `mirror`, `mirrorsize`, `inner`, `floor` | Mirrors, wheel houses, and the floor of the bed |
 | `many`, `spare` | Triangles of the skin up close and at 80 m |
+| `keep` | How much the shading counts when triangles are taken away |
+| `folds` | Lines along the flank that edges of triangles follow, so that highlights run straight |
+| `tuck` | From where below the belt the cabin stops growing wider, so that its foot does not show in the doors |
 
 The rest, such as `lip`, `slant`, `crown` or `steep`, are explained where `any/field.py` reads them.
 

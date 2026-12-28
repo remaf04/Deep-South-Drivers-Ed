@@ -96,6 +96,8 @@ if __name__ == "__main__":
     s = K.Skin(v, f)
     for name, view, poly, only in P.regions():
         s.cut(name, view, poly, only)
+    for poly in P.folds():
+        s.cut("fold", "side", poly)
     s.weld()
     tidy(s)
     c = s.v[s.f].mean(1)
@@ -104,6 +106,7 @@ if __name__ == "__main__":
     np.savez(D + "whole.npz", v=s.v, f=s.f, n=s.n, lab=s.lab.astype(str))
     print("cut", len(s.f), round(time.time() - t, 1))
     g, l = simplify(s.v, s.f, s.lab, F.MANY, F.KEEP, 0.004, "1")
+    l[l == "fold"] = "paint"
     us = np.unique(g)
     r = np.full(len(s.v), -1)
     r[us] = np.arange(len(us))

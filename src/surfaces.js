@@ -601,7 +601,7 @@ export function fleetwork(standing = null, fine = lacquered && !standing) {
         vColor = color;
         vLit = vec2(-1.0, 0.0); // the kind of lamp that shines here, and whether it keeps its color in any light
         vGlow = vec3(0.0);
-        ${standing ? '' : `if (color.a > 1.5 && color.a < 2.5) vColor.rgb = instanceColor;
+        ${standing ? '' : `if (color.a > 1.5 && color.a < 2.5) vColor.rgb = instanceColor * color.rgb; // white, or gray where its surroundings keep it dark
         else if (color.a > 2.5) {
           vColor.a = ${FINISH.lens};
           bool turns = color.a > 4.5, ahead = color.a < 3.5 || (turns && position.x > 0.0); // a turn signal at rest shines along with the lamp it is in

@@ -4,6 +4,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { bar, beveled, box, DARK, GLASS, level, onWheels, paint, rolling } from './bodies.js';
 import { buildBody, lampBoxes, lampShape, lampSpots } from './coachwork.js';
 import { VEHICLES, vehicleOf } from './garage.js';
+import { isSculpted, sculpted } from './sculpted.js';
 import { fleetwork, lenswork, PART, shade, shadePlane, SPARE_FROM } from './surfaces.js';
 import { TRUCK } from './traffic.js';
 import { TRAFFIC_TRIANGLES, trafficShape, trianglesOf } from './traffickit.js';
@@ -76,6 +77,7 @@ function truckOf(look) {
   return trucks.get(bare);
 }
 function spareOf(v) {
+  if (isSculpted(v.slug)) return whole(sculpted(v, 'spare'));
   const { painted, windows, trim } = buildBody(v, false, true);
   const wheels = [-v.axle, v.axle].flatMap((x) => [-1, 1].flatMap((s) => drum(v, v.wheelRadius, 0.24, s).translate(x, v.wheelRadius, (s * v.track) / 2)));
   const { head, brake, left, right } = lampBoxes(v);
@@ -84,6 +86,7 @@ function spareOf(v) {
 }
 
 function assemble(v, fine) {
+  if (isSculpted(v.slug)) return sculpted(v, fine ? 'fine' : 'plain');
   const { painted, windows, trim, wipers, covers } = buildBody(v, fine);
   const { axle, track, wheelRadius: r } = v;
   const wheels = [-axle, axle].flatMap((x) => [-1, 1].map((s) => ({ g: wheel(v, r, 0.24, s, fine).translate(x, r, (s * track) / 2), x, r })));

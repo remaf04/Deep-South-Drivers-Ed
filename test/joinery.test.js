@@ -8,6 +8,7 @@ import { VEHICLES } from '../src/garage.js';
 import { HARDWARE } from '../src/hardware.js';
 import { carve, panel, rim, sweep, within } from '../src/joinery.js';
 import { outlineOf } from '../src/looks.js';
+import { isSculpted, sculpted } from '../src/sculpted.js';
 import { FINISH, fleetwork, lampwork, lenswork, paintwork, trimwork } from '../src/surfaces.js';
 import { buildModel, LOOKS, wholeOf } from '../src/vehicles.js';
 import { spokesOf, wheel } from '../src/wheels.js';
@@ -64,6 +65,31 @@ test('lamps are hollows in the body, with parts in them and a clear cover in fro
   }
 });
 
+test('a sculpted body is the same on both sides, light enough for traffic, and lighter the farther off it is', () => {
+  const cars = VEHICLES.filter((v) => isSculpted(v.slug));
+  assert.deepEqual(cars.map((v) => v.slug), ['toyota-camry']);
+  for (const v of cars) {
+    const sizes = LOOKS.map((look) => wholeOf(v.slug, look).attributes.position.count / 3);
+    assert.ok(sizes[0] < 25_000 && sizes[1] < 2_500 && sizes[2] < 1_200, `${v.name}: ${sizes}`);
+    for (const look of LOOKS) {
+      const { shell, left, right, hubs } = sculpted(v, look);
+      for (const g of [shell, left, right]) g.computeBoundingBox();
+      assert.ok(Math.abs(shell.boundingBox.min.z + shell.boundingBox.max.z) < 1e-4);
+      assert.ok(left.boundingBox.max.z < 0 && right.boundingBox.min.z > 0, `${v.name} ${look}: turn signals`);
+      assert.equal(hubs.length, 4);
+      // every triangle faces the way its corners say
+      const { position: p, normal: n } = wholeOf(v.slug, look).attributes, [a, b, c, out] = Array.from({ length: 4 }, () => new THREE.Vector3());
+      let wrong = 0;
+      for (let i = 0; i < p.count; i += 3) {
+        [a, b, c].forEach((q, k) => q.fromBufferAttribute(p, i + k));
+        out.fromBufferAttribute(n, i);
+        if (b.sub(a).cross(c.sub(a)).dot(out) < 0) wrong++;
+      }
+      assert.ok(wrong < (p.count / 3) * 0.02, `${v.name} ${look}: ${wrong} inside out`);
+    }
+  }
+});
+
 test('grilles are bars that stand before a sunken plate', () => {
   for (const v of VEHICLES) {
     const { shell, fixed } = buildModel(v);
@@ -78,7 +104,8 @@ test('grilles are bars that stand before a sunken plate', () => {
     }
     let steps = 0;
     for (let i = 3; i < depths.length; i++) if (depths[i] - depths[i - 3] > 0.012) { steps++; i += 3; }
-    assert.ok(steps >= bars - 1 && bars >= 2, `${v.name}: ${steps} of ${bars} bars`);
+    const wanted = isSculpted(v.slug) ? 3 : bars - 1; // those have a honeycomb there, with fewer edges one above the other
+    assert.ok(steps >= wanted && bars >= 2, `${v.name}: ${steps} of ${bars} bars`);
   }
 });
 

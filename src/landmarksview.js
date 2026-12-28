@@ -2,7 +2,8 @@
 // its ridge, the clay and rock cuts, and the overhead signs with interstate shields.
 import * as THREE from 'three';
 import { BRINK, FIELD, FOOT, VALLEY } from './landmarks.js';
-import { geometry, groundTone, signText, plate } from './world.js';
+import { groundTone } from './groundview.js';
+import { geometry, signText, plate } from './world.js';
 import { beam, box, cutout, Lettering, pole, Sight } from './kit.js';
 import { glowing, night, reflective } from './nightview.js';
 import { canvasTexture, lambert, random } from './surfaces.js';
@@ -293,7 +294,7 @@ function buildTunnel(scene, net, material, sheet, trees) {
     const p = net.sample(road, s);
     for (const [c, lat] of lats.entries()) {
       const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];
-      const terrain = net.terrainHeight(x, z);
+      const terrain = net.getTerrainHeight(x, z);
       const y = c === 0 || c === lats.length - 1 ? terrain - 0.5 : Math.max(terrain + 0.15, p.h + land.rise(cut, s) + 0.5 * Math.sin(s * 0.3 + lat * 0.2) * (i && i < n ? 1 : 0));
       at.push(x, y, z);
       const g = groundTone(x, z, 30, 0.2);
@@ -341,7 +342,7 @@ function buildCuts(scene, net, material, solids) {
           const rough = c && c < 5 ? (kind === 'rock' ? (rnd() - 0.5) * 1.1 : (rnd() - 0.5) * 0.35 + gully) : 0;
           const lat = side * ((side > 0 ? net.pavedRight(road, s) : road.paved) + out + rough);
           const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];
-          const terrain = net.terrainHeight(x, z);
+          const terrain = net.getTerrainHeight(x, z);
           const up = share * rise + (c && c < 4 && kind === 'rock' ? (rnd() - 0.5) * rise * 0.07 : 0);
           const y = c === COLS.length - 1 ? terrain - 0.4 : rise < 0.35 ? terrain - 0.3 : c ? Math.max(p.h + up, terrain + 0.1) : p.h - 1.2;
           return { x, y, z, up: y - p.h, c, s };
@@ -407,7 +408,7 @@ function buildCotton(scene, net) {
     for (let s0 = from; s0 < to; s0 += piece) {
       const s1 = Math.min(to, s0 + piece);
       const [position, uv, normal, index] = [[], [], [], []];
-      const spot = (s, out) => { const p = net.sample(road, s); const lat = side * (road.paved + out); const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat]; return { x, z, y: net.terrainHeight(x, z), p }; };
+      const spot = (s, out) => { const p = net.sample(road, s); const lat = side * (road.paved + out); const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat]; return { x, z, y: net.getTerrainHeight(x, z), p }; };
       for (let s = s0; s < s1; s += gap) {
         const lean = 0.16 * Math.sin(s * 5);
         for (let k = 0; k <= 8; k++) {

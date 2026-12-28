@@ -28,14 +28,14 @@ test('rivers flow under their bridges and nowhere over their banks', () => {
   for (const c of land.channels) {
     const { road, from, to } = land.spans.find((o) => o.id === c.span);
     const [x, z] = off(road, (from + to) / 2, 0);
-    assert.ok(net.terrainHeight(x, z) < c.level - 0.8, `${c.id} is dry under the bridge`);
+    assert.ok(net.chunkHeight(x, z) < c.level - 0.8, `${c.id} is dry under the bridge`);
     assert.ok(net.sample(road, (from + to) / 2).h > c.level + 2.8, `${c.id} reaches the deck`);
     for (const [px, pz] of c.path) {
       for (let a = 0; a < 6.28; a += 0.2) {
         const d = c.half + c.bank + 3;
         const [qx, qz] = [px + Math.cos(a) * d, pz + Math.sin(a) * d];
         if (c.path.some(([bx, bz]) => Math.hypot(qx - bx, qz - bz) < d - 0.5)) continue;
-        assert.ok(net.terrainHeight(qx, qz) > c.level + 0.3, `${c.id} spills at ${qx.toFixed()}, ${qz.toFixed()}`);
+        assert.ok(net.chunkHeight(qx, qz) > c.level + 0.3, `${c.id} spills at ${qx.toFixed()}, ${qz.toFixed()}`);
       }
     }
   }
@@ -45,7 +45,7 @@ test('the road is on firm ground, in the clear and never steep', () => {
   for (const road of net.roads) {
     for (let s = 4; s < road.length - 4; s += 4) {
       const p = net.sample(road, s);
-      for (const lat of [-road.paved, 0, road.paved]) assert.ok(net.terrainHeight(p.x - p.dz * lat, p.z + p.dx * lat) < p.h - 0.05, `${road.id} buried at ${s}`);
+      for (const lat of [-road.paved, 0, road.paved]) assert.ok(net.chunkHeight(p.x - p.dz * lat, p.z + p.dx * lat) < p.h - 0.05, `${road.id} buried at ${s}`);
       assert.ok(Math.abs(net.sample(road, s + 4).h - p.h) / 4 < 0.1, `${road.id} steep at ${s}`);
     }
   }
@@ -54,7 +54,7 @@ test('the road is on firm ground, in the clear and never steep', () => {
     let most = 0;
     for (let s = cut.from; s < cut.to; s += 4) {
       const paved = cut.side > 0 ? net.pavedRight(cut.road, s) : cut.road.paved;
-      const h = (out) => net.terrainHeight(...off(cut.road, s, cut.side * (paved + out))) - net.sample(cut.road, s).h;
+      const h = (out) => net.chunkHeight(...off(cut.road, s, cut.side * (paved + out))) - net.sample(cut.road, s).h;
       assert.ok(h(FOOT - 3) < 0.4, `${cut.road.id} cut spills onto the verge at ${s}`);
       most = Math.max(most, h(26));
     }
@@ -106,6 +106,6 @@ test('the overlook is a stop with a wall at its edge and a valley beyond', () =>
   assert.equal(stop.state, 'TN');
   assert.ok(stop.things.filter((t) => t.what === 'a stone wall').length > 10);
   const view = stop.at(0, 150);
-  assert.ok(net.terrainHeight(view.x, view.z) < stop.level(0) - 7);
+  assert.ok(net.chunkHeight(view.x, view.z) < stop.level(0) - 7);
   assert.ok(land.taken(view.x, view.z), 'no trees in the way');
 });

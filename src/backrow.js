@@ -96,7 +96,7 @@ export function backrow({ trim, seat = {}, rear = {} }, kind) {
   const isSeam = (at, seams) => seams.some((s) => Math.abs(at - s) < SEAM * 1.01);
 
   /** Depth and color of a pad whose soft parts go from low to high. */
-  const shaped = ({ deep, swell, low, high, folds, edges, pleated = () => true, parted = true }) => {
+  const shaped = ({ deep, swell, low, high, folds, edges, pleated = () => true, parted = true, cloth = trim.cloth }) => {
     const gap = (a) => a > MIDDLE + 0.002 && a < MIDDLE + 0.018; // between two seats
     const seams = [low, high, ...folds];
     const soft = (a, v) => a > from && a < to && v > low && v < high;
@@ -118,7 +118,7 @@ export function backrow({ trim, seat = {}, rear = {} }, kind) {
         if (isSeam(a, [from, to]) || isSeam(v, [low, high])) return seam;
         if ((pleated(v) && isSeam(a, pleats)) || isSeam(v, folds)) return dark;
         if (seat.stripes && ((a > 0.31 && a < 0.35) || (a > 0.45 && a < 0.49))) return seat.stripes;
-        return trim.cloth;
+        return cloth;
       }
       return side;
     };
@@ -129,7 +129,7 @@ export function backrow({ trim, seat = {}, rear = {} }, kind) {
   const tops = yoke ? [yoke] : lines(0.1, 0.43, n);
   const upright = shaped({ deep: 0.115, swell: 0.03, low: 0.1, high: 0.43, folds: tops, edges: (v) => roll(TALL - v, 0.05) + 0.012 * smooth(v, 0.4, 0.56), pleated: (v) => v > yoke });
   const folds = lines(0.08, 0.4, Math.min(n, 3));
-  const seated = shaped({ deep: 0.135, swell: 0.02, low: 0.08, high: 0.4, folds, edges: (v) => roll(v, 0.07), pleated: (v) => !yoke || v < 0.2, parted: kind !== 'sedan' });
+  const seated = shaped({ deep: 0.135, swell: 0.02, low: 0.08, high: 0.4, folds, edges: (v) => roll(v, 0.07), pleated: (v) => !yoke || v < 0.2, parted: kind !== 'sedan', cloth: seat.sit });
   const down = arm === 'down';
   // Behind an armrest that is folded down there is a hollow in the middle seat back
   const hollow = (z, v) => down && Math.abs(z) < 0.12 && v > 0.09 && v < 0.45;
@@ -142,7 +142,7 @@ export function backrow({ trim, seat = {}, rear = {} }, kind) {
   if (seat.quilt) for (const s of [-1, 1]) { // staggered hexagons, as on the front seats
     for (let j = 0; j < 5; j++) for (let i = 0; i < 5 - (j % 2); i++) {
       const [z, v] = [s * (0.4 + (i - 2 + (j % 2) / 2) * 0.062), 0.265 + (j - 2) * 0.058];
-      const [x, y] = back(z, v, upright.depth(z, v) + 0.003);
+      const [x, y] = back(z, v, upright.depth(z, v) + 0.005);
       parts.push([new THREE.RingGeometry(0.03, 0.033, 6).rotateY(Math.PI / 2).rotateZ(LEAN).translate(x, y, z), seat.quilt]);
     }
   }

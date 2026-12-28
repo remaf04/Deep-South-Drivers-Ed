@@ -130,7 +130,7 @@ export function buildHorizon(scene, net) {
   };
   const site = net.land.sites.find((o) => o.id === 'rocket');
   const shape = rocket();
-  const far = add(site.x, site.z, net.terrainHeight(site.x, site.z), shape, {}, [[0, 119, 0, '#ff3b2a', 4], [-9.5, 61, 0, '#ff3b2a', 3]], 0.4);
+  const far = add(site.x, site.z, net.getTerrainHeight(site.x, site.z), shape, {}, [[0, 119, 0, '#ff3b2a', 4], [-9.5, 61, 0, '#ff3b2a', 3]], 0.4);
   const picture = pictureOf(shape);
   far.picture = new THREE.Mesh(picture.plane, hazy({ map: picture.map, alphaTest: 0.5 }, far.haze, picture.uniforms));
   far.picture.frustumCulled = false;

@@ -422,7 +422,7 @@ function buildBillboards(scene, net, solids) {
     const road = net.road[id];
     const out = net.pavedRight(road, s) + 15;
     const at = pose(net, road, s, out);
-    const base = net.terrainHeight(at.x, at.z);
+    const base = net.getTerrainHeight(at.x, at.z);
     const place = (g) => g.rotateY(at.yaw - 0.16).translate(at.x, base, at.z); // turned in to the road a little
     const mid = foot + h / 2;
     faces.push(place(cell(new THREE.PlaneGeometry(w, h), [ad % 2, Math.floor(ad / 2)], [2, 3]).translate(0, mid, 0.34)));

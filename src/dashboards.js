@@ -346,7 +346,7 @@ export function upholstery({ trim, seat = {} }, z, at) {
   const on = ([x, y, lean, deep], across, along, w, h, color, out = 0.003) => parts.push([new THREE.BoxGeometry(deep + 2 * out, h, w).translate(0, along, 0).rotateZ(lean).translate(x, y, z + across), color]);
   const dark = '#' + new THREE.Color(trim.cloth).multiplyScalar(0.42).getHexString();
   const seam = seat.stitch ?? dark;
-  for (const pad of at) {
+  for (const pad of seat.sit ? at.slice(1) : at) { // plain cushions of another color have none of it
     const n = seat.pleats ?? 0;
     for (let i = 1; i <= n; i++) {
       if (seat.along) on(pad, (i / (n + 1) - 0.5) * 0.28, 0, 0.0035, 0.4, dark, 0.0006);

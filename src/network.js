@@ -4,15 +4,15 @@
 
 import { Land, levee } from './landmarks.js';
 import { layStops } from './stops.js';
+import { layGrid, naturalHeight, roadside, smoothstep, stateAt, STRIP } from './terrain.js';
+
+export { rolling, smoothstep, stateAt, STATES, stateWeights } from './terrain.js';
 
 export const LANE = 3.7; // 12 ft
 const DS = 2; // spacing of centreline samples
 const CELL = 32; // lookup hash
-const GRID = 8; // terrain grid spacing
-export const VERGE = 10; // graded strip beside the pavement
-const VERGE_SLOPE = 0.06;
+export const VERGE = 10; // m beside the pavement that still belong to the road
 
-export const STATES = ['MS', 'AL', 'TN', 'GA'];
 export const STATE_NAMES = { MS: 'Mississippi', AL: 'Alabama', TN: 'Tennessee', GA: 'Georgia' };
 
 /** lanes per direction; med: centreline to the first lane's left edge. */
@@ -79,41 +79,6 @@ const COUNTRY = { nodes: NODES, half: HALF, route: ROUTE };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
-export const smoothstep = (a, b, v) => {
-  const t = clamp((v - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
-
-/** Which state a point belongs to. */
-export function stateAt(x, z) {
-  const n = -z;
-  if (n < 500) return x > 1650 ? 'GA' : 'MS';
-  if (x < 750) return 'MS';
-  if (n > 1800) return 'TN';
-  if (x < 2100) return 'AL';
-  return n > 1285 ? 'TN' : 'GA';
-}
-
-/** Share of each state around a point, so colours and hills blend across borders. */
-export function stateWeights(x, z) {
-  const w = { MS: 0, AL: 0, TN: 0, GA: 0 };
-  for (const dx of [-80, 0, 80]) for (const dz of [-80, 0, 80]) w[stateAt(x + dx, z + dz)] += 1 / 9;
-  return w;
-}
-
-/** Smooth noise in -1..1 with features a few hundred metres across. */
-export const rolling = (x, z) =>
-  0.55 * Math.sin(x * 0.0125 + 1.3 + 0.8 * Math.sin(z * 0.006)) * Math.cos(z * 0.0115 + 0.4)
-  + 0.45 * Math.sin(x * 0.021 - z * 0.017 + 2);
-
-const HILLS = { MS: 0.6, AL: 8, TN: 12, GA: 2.5 }; // m of relief along the road
-const FAR_HILLS = { MS: 0, AL: 6, TN: 22, GA: 1 }; // m added away from it
-
-function relief(x, z, table) {
-  const w = stateWeights(x, z);
-  return STATES.reduce((sum, s) => sum + w[s] * table[s], 0);
-}
-const naturalHeight = (x, z) => 1.5 + relief(x, z, HILLS) * (0.5 + 0.5 * rolling(x, z));
 
 /** Sample a polyline whose corners are rounded to circular arcs. v: [{ x, z, r }] */
 function sampleCurve(v) {
@@ -328,8 +293,8 @@ export class RoadNetwork {
     }
   }
 
-  /** Roads whose graded strip covers (x, z): [{ road, s, lat, out, h, point }]. out <= 0 is on pavement. */
-  near(x, z) {
+  /** Roads no more than reach m from (x, z): [{ road, s, lat, out, h, point }]. out <= 0 is on pavement. */
+  near(x, z, reach = VERGE) {
     const best = new Map();
     const cx = Math.floor(x / CELL);
     const cz = Math.floor(z / CELL);
@@ -349,7 +314,7 @@ export class RoadNetwork {
       const lat = -(x - p.x) * p.dz + (z - p.z) * p.dx;
       const s = clamp(p.s + along, 0, road.length);
       const out = lat > 0 ? lat - this.pavedRight(road, s) : -lat - road.paved;
-      if (out <= VERGE) hits.push({ road, s, lat, out, h: this.sample(road, s).h, point: p });
+      if (out <= reach) hits.push({ road, s, lat, out, h: this.sample(road, s).h, point: p });
     }
     return hits;
   }
@@ -365,82 +330,14 @@ export class RoadNetwork {
     return { x: mix('x'), z: mix('z'), dx: mix('dx'), dz: mix('dz'), h: mix('h'), k: a.k };
   }
 
-  /** Grid of terrain heights, cut and filled so it always passes just under the roads. */
+  /** The hills, always just under the roads. */
   buildTerrain() {
-    const minX = -480, maxX = 3480, minZ = -2480, maxZ = 480;
-    const nx = (maxX - minX) / GRID + 1;
-    const nz = (maxZ - minZ) / GRID + 1;
-    const out = new Float32Array(nx * nz).fill(1e6); // metres beyond the nearest pavement
-    const roadH = new Float32Array(nx * nz);
-    const ceiling = new Float32Array(nx * nz).fill(1e6);
-    const REACH = 170;
-    const visit = (x, z, radius, fn) => {
-      const i0 = Math.max(0, Math.ceil((x - radius - minX) / GRID)), i1 = Math.min(nx - 1, Math.floor((x + radius - minX) / GRID));
-      const j0 = Math.max(0, Math.ceil((z - radius - minZ) / GRID)), j1 = Math.min(nz - 1, Math.floor((z + radius - minZ) / GRID));
-      for (let j = j0; j <= j1; j++) {
-        for (let i = i0; i <= i1; i++) {
-          const { d, h } = fn(minX + i * GRID, minZ + j * GRID);
-          const n = j * nx + i;
-          if (d < out[n]) { out[n] = d; roadH[n] = h; }
-          if (d < 13) ceiling[n] = Math.min(ceiling[n], h - 0.45);
-        }
-      }
-    };
-    for (const road of this.roads) {
-      for (let k = 0; k < road.points.length; k += 4) {
-        const p = road.points[k];
-        const right = this.pavedRight(road, p.s);
-        visit(p.x, p.z, REACH, (x, z) => {
-          const along = (x - p.x) * p.dx + (z - p.z) * p.dz;
-          const lat = -(x - p.x) * p.dz + (z - p.z) * p.dx;
-          const beyond = Math.max(0, Math.abs(along) - 5);
-          const side = Math.abs(lat) - (lat > 0 ? right : road.paved);
-          return { d: beyond ? Math.hypot(beyond, Math.max(0, side)) : side, h: p.h };
-        });
-      }
-    }
-    for (const node of this.nodes) {
-      visit(node.x, node.z, REACH, (x, z) => (
-        { d: Math.max(Math.abs(x - node.x), Math.abs(z - node.z)) - node.half, h: node.h }));
-    }
-
-    const roadOut = this.stops.length ? out.slice() : out;
-    for (const stop of this.stops) {
-      const { x: cx, z: cz } = stop.at(0, stop.deep / 2);
-      visit(cx, cz, REACH, (x, z) => ({ d: stop.distance(x, z), h: stop.level(stop.local(x, z).a) }));
-    }
-
-    if (this.rail) { // a level bed for the track
-      for (let i = 0; i < nx; i++) {
-        const x = minX + i * GRID;
-        if (x < this.rail.west - GRID || x > this.rail.east + GRID) continue;
-        for (let j = 0; j < nz; j++) if (Math.abs(minZ + j * GRID - this.rail.z) < 12) ceiling[j * nx + i] = Math.min(ceiling[j * nx + i], this.rail.h - 0.5);
-      }
-    }
-
-    const height = new Float32Array(nx * nz);
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        const x = minX + i * GRID;
-        const z = minZ + j * GRID;
-        const n = j * nx + i;
-        const o = out[n];
-        const w = stateWeights(x, z);
-        let h = naturalHeight(x, z)
-          + relief(x, z, FAR_HILLS) * smoothstep(45, 170, o) * (0.5 + 0.5 * rolling(x * 1.6 + 400, z * 1.6));
-        // Alabama: red-clay banks where the road was cut through the ridges
-        h += w.AL * 5.5 * smoothstep(13, 26, o) * (1 - smoothstep(40, 90, o)) * clamp(rolling(x * 2.1, z * 2.1 + 90) + 0.35, 0, 1);
-        const edge = Math.min(x - minX, maxX - x, z - minZ, maxZ - z);
-        h *= smoothstep(0, 200, edge);
-        height[n] = Math.min(ceiling[n], lerp(roadH[n] - 0.45, h, smoothstep(13, 48, o)));
-      }
-    }
-    this.terrain = { minX, minZ, nx, nz, step: GRID, height, out: roadOut };
-    this.land?.shape(this.terrain, out);
+    this.terrain = layGrid(this);
+    this.land?.shape(this.terrain, this.terrain.apart);
   }
 
-  /** Height of the terrain mesh, interpolated on the same triangles it is drawn with. */
-  terrainHeight(x, z) {
+  /** Height of the hills' chunks alone, interpolated on the same triangles they are drawn with. */
+  chunkHeight(x, z) {
     const { minX, minZ, nx, nz, step, height } = this.terrain;
     const u = (x - minX) / step;
     const v = (z - minZ) / step;
@@ -465,17 +362,18 @@ export class RoadNetwork {
     return i < 0 || j < 0 || i >= nx || j >= nz ? 1e6 : out[j * nx + i];
   }
 
-  /** Height of whatever a tire would touch at (x, z). */
-  height = (x, z) => {
-    let h = this.terrainHeight(x, z);
-    for (const node of this.nodes) {
-      const out = Math.max(Math.abs(x - node.x), Math.abs(z - node.z)) - node.half;
-      if (out < VERGE) h = Math.max(h, node.h - Math.max(0, out) * VERGE_SLOPE);
-    }
-    for (const hit of this.near(x, z)) if (hit.out < 0.6 || !this.land?.spanAt(hit.road, hit.s)) h = Math.max(h, hit.h - Math.max(0, hit.out) * VERGE_SLOPE);
-    for (const stop of this.stops) h = Math.max(h, stop.height(x, z) ?? h);
-    return h;
+  /** Height of the ground at (x, z), on or off the road: what a tire would touch and anything stands on. */
+  getTerrainHeight = (x, z) => {
+    const { minX, minZ, nx, nz, step, apart } = this.terrain;
+    const n = Math.round((z - minZ) / step) * nx + Math.round((x - minX) / step);
+    const hills = this.chunkHeight(x, z);
+    if (n >= 0 && n < nx * nz && apart[n] > STRIP.buried + step) return hills; // no road anywhere near
+    const beside = roadside(this, x, z);
+    return !beside ? hills : beside.paved ? beside.y : Math.max(hills, beside.y);
   };
+
+  /** By the name that the parking lot, the city and the test yard have it too. */
+  height = (x, z) => this.getTerrainHeight(x, z);
 
   // ---------------------------------------------------------------- lanes
 

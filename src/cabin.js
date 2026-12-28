@@ -299,7 +299,7 @@ export class Cabin {
   seats() {
     const bolster = this.layout?.seat?.bolster;
     const seat = (z) => [
-      [pad(0.5, 0.52, 0.13, -0.2, 0.5, z, Math.PI / 2 - 0.08), this.trim.cloth],
+      [pad(0.5, 0.52, 0.13, -0.2, 0.5, z, Math.PI / 2 - 0.08), this.layout?.seat?.sit ?? this.trim.cloth],
       [pad(0.5, 0.62, 0.12, -0.55, 0.79, z, 0.3), this.trim.cloth],
       ...[-1, 1].flatMap((side) => [
         [pad(0.1, 0.5, 0.09, -0.19, 0.545, z + side * 0.21, Math.PI / 2 - 0.08), this.trim.edge], // bolsters

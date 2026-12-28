@@ -25,7 +25,7 @@ function vines(net, trees) {
         const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];
         const scale = (0.75 + rnd() * 0.5) * Math.min(1, 0.45 + Math.min(s - from, to - s) / 22);
         if (net.clearance(x, z) < 9 || net.land.taken(x, z) || net.stops.some((o) => o.distance(x, z) < 5) || Math.abs(z - net.rail.z) < 12) continue;
-        trees.push({ kind, x, z, y: net.terrainHeight(x, z) - 0.15, scale, turn: rnd() * 6.3, tint: 0.86 + rnd() * 0.26 });
+        trees.push({ kind, x, z, y: net.getTerrainHeight(x, z) - 0.15, scale, turn: rnd() * 6.3, tint: 0.86 + rnd() * 0.26 });
       }
     }
   }
@@ -37,7 +37,7 @@ function valleyWoods(net, trees) {
   for (let i = 0; i < 900; i++) {
     const [a, r] = [rnd() * 6.283, 40 + 150 * Math.sqrt(rnd())];
     const [x, z] = [VALLEY.x + Math.cos(a) * r, VALLEY.z + Math.sin(a) * r];
-    const y = net.terrainHeight(x, z);
+    const y = net.getTerrainHeight(x, z);
     if (y < VALLEY.lake + 0.4 || y > 3.5 - 7 * rnd() + 2 || net.clearance(x, z) < 45 || Math.sin(x * 0.05) * Math.cos(z * 0.043) < -0.25) continue;
     trees.push({ kind: ['hickory', 'cedar', 'oak', 'hickory', 'bush'][Math.floor(rnd() * 5)], x, z, y: y - 0.2, scale: 0.6 + rnd() * 0.4, turn: rnd() * 6.3, tint: 0.85 + rnd() * 0.3 });
   }

@@ -1,13 +1,15 @@
-// Draws the road network: terrain, pavement, signs, traffic lights and scenery.
+// Draws the road network: pavement, signs, traffic lights and scenery.
 // Everything is generated; markings and signs are canvas textures.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { atlas } from './atlas.js';
-import { inSquares, sidesOf, within } from './batching.js';
+import { sidesOf, within } from './batching.js';
+import { buildGround } from './groundview.js';
 import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
+import { BUILDINGS } from './landmarks.js';
 import { IMPOSTOR_FROM, Treeline } from './impostors.js';
-import { LANE, BAY, VERGE, STATES, STATE_NAMES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
+import { LANE, BAY, STATES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
 import { CROSSOVER } from './stops.js';
 import { buildTrack } from './railroad.js';
 import { handOver } from './pictures.js';
@@ -23,15 +25,6 @@ export const WHITE = '#eeeeea';
 const DETAIL_DISTANCE = 400; // m: trees, poles, signs and buildings farther away are not drawn
 const CHUNK = 72; // m, squares of forest that are drawn or skipped together
 const CLOSE = 34; // m from such a square within which its trees show all their leaves
-
-/** Per-state ground colours: base, alternate, bare soil, road edge. */
-const GROUND = {
-  MS: { base: '#949463', alt: '#bba671', soil: '#a68c66', edge: '#a89a84' },
-  AL: { base: '#8a8c5a', alt: '#a6945c', soil: '#a9583a', edge: '#a56a50' },
-  TN: { base: '#77855a', alt: '#939562', soil: '#83765c', edge: '#96928a' },
-  GA: { base: '#868f60', alt: '#a19e6a', soil: '#b06a48', edge: '#b9b4a8' },
-};
-const STRAW = new THREE.Color('#8b5f41'); // the pine needles on the ground of the woods
 
 // ---------------------------------------------------------------- helpers
 
@@ -97,161 +90,6 @@ export function approaches(net) {
   }));
 }
 const fromEnd = (road, dir, distance) => (dir > 0 ? road.length - distance : distance);
-
-// ---------------------------------------------------------------- terrain
-
-const palette = Object.fromEntries(Object.entries(GROUND).map(([state, set]) => [
-  state, Object.fromEntries(Object.entries(set).map(([k, v]) => [k, new THREE.Color(v)]))]));
-
-const dirt = new THREE.Color();
-/** Ground colour at a point, and its bare soil's in dirt. out: metres from pavement; slope: rise over run. Returns how bare it is, 0..1. */
-function groundColor(target, x, z, out, slope) {
-  const w = stateWeights(x, z);
-  const patch = smoothstep(0.05, 0.45, rolling(x * 1.9 + 50, z * 1.9)); // fields and meadows
-  const c = new THREE.Color();
-  let bareness = 0;
-  const woods = (1 - smoothstep(0.15, 0.4, rolling(x * 1.9 + 50, z * 1.9))) * smoothstep(9, 15, out) * (1 - smoothstep(60, 110, out)); // where buildTrees() puts them
-  target.setRGB(0, 0, 0);
-  dirt.setRGB(0, 0, 0);
-  for (const state of STATES) {
-    if (!w[state]) continue;
-    const p = palette[state];
-    c.copy(p.base).lerp(p.alt, patch * (state === 'MS' ? smoothstep(20, 34, out) : 0.8));
-    const bare = state === 'AL'
-      ? Math.max(smoothstep(0.08, 0.24, slope), 0.22 + 0.26 * smoothstep(26, 5, out)) // clay banks and ditches
-      : Math.max(smoothstep(0.25, 0.5, slope), state === 'MS' ? 0.32 : 0.2, 0.5 * smoothstep(5, 1.5, out)); // worn along the shoulder
-    bareness += bare * w[state];
-    for (const k of ['r', 'g', 'b']) {
-      target[k] += c[k] * w[state];
-      dirt[k] += p.soil[k] * w[state];
-    }
-  }
-  dirt.lerp(STRAW, woods * (1 - w.TN * 0.6) * 0.8);
-  return Math.min(1, bareness + woods * 0.2);
-}
-
-function buildTerrain(scene, net, material) {
-  const { minX, minZ, nx, nz, step, height, out } = net.terrain;
-  const normal = new THREE.Vector3();
-  const color = new THREE.Color();
-  const CHUNK = 32;
-  for (let cj = 0; cj < nz - 1; cj += CHUNK) {
-    for (let ci = 0; ci < nx - 1; ci += CHUNK) {
-      const i1 = Math.min(nx - 1, ci + CHUNK);
-      const j1 = Math.min(nz - 1, cj + CHUNK);
-      const cols = i1 - ci + 1;
-      const position = [], normals = [], colors = [], soil = [], index = [];
-      for (let j = cj; j <= j1; j++) {
-        for (let i = ci; i <= i1; i++) {
-          const n = j * nx + i;
-          const x = minX + i * step;
-          const z = minZ + j * step;
-          const gx = (height[n + (i < nx - 1 ? 1 : 0)] - height[n - (i ? 1 : 0)]) / (2 * step);
-          const gz = (height[n + (j < nz - 1 ? nx : 0)] - height[n - (j ? nx : 0)]) / (2 * step);
-          position.push(x, height[n], z);
-          normal.set(-gx, 1, -gz).normalize();
-          normals.push(normal.x, normal.y, normal.z);
-          const bare = groundColor(color, x, z, out[n], Math.hypot(gx, gz));
-          colors.push(color.r, color.g, color.b);
-          soil.push(dirt.r, dirt.g, dirt.b, bare);
-          if (i < i1 && j < j1) {
-            const a = (j - cj) * cols + i - ci;
-            index.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
-          }
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      for (const [name, data, size] of [['position', position, 3], ['normal', normals, 3], ['color', colors, 3], ['soil', soil, 4]]) {
-        g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
-      }
-      g.setIndex(index);
-      addMesh(scene, g, material);
-    }
-  }
-}
-
-/** The ground's looks at a point, for other meshes made of it: { grass, soil: [r, g, b], bare }. */
-export function groundTone(x, z, out, slope) {
-  const c = new THREE.Color();
-  const bare = groundColor(c, x, z, out, slope);
-  return { grass: [c.r, c.g, c.b], soil: [dirt.r, dirt.g, dirt.b], bare };
-}
-
-/** Gravel edge and graded strip beside every road, and the skirt round each intersection. */
-function buildVerges(scene, net, material) {
-  const parts = [];
-  const color = new THREE.Color();
-  const edgeColor = (x, z) => {
-    const w = stateWeights(x, z);
-    color.setRGB(0, 0, 0);
-    for (const s of STATES) {
-      const e = palette[s].edge;
-      color.r += e.r * w[s]; color.g += e.g * w[s]; color.b += e.b * w[s];
-    }
-  };
-  const COLUMNS = [[-0.4, 0.03, true], [1.1, 0.08, true], [2.0, 0.14, false], [4.5, 0.29, false], [VERGE, 0.62, false]]; // out, drop, gravel
-  for (const road of net.roads) {
-    for (const side of [-1, 1]) {
-      const position = [], colors = [], soil = [], index = [];
-      const stops = net.stops.filter((o) => o.road === road && o.side === side); // where the verge widens into level ground
-      const columns = stops.length ? [...COLUMNS.slice(0, 2), ...[0, 0.3, 0.65].map((part) => [2, 0.1, false, part]), ...COLUMNS.slice(2)] : COLUMNS;
-      const rows = Math.ceil(road.length / 4);
-      for (let i = 0; i <= rows; i++) {
-        const s = (road.length * i) / rows;
-        const p = net.sample(road, s);
-        const paved = side > 0 ? net.pavedRight(road, s) : road.paved;
-        const level = stops.reduce((most, o) => Math.max(most, o.reach(s - o.s)), 0);
-        for (const [near, drop, gravel, part = 1] of columns) {
-          const out = near > 1.1 ? near + level * part : near;
-          const lat = side * (paved + out);
-          const x = p.x - p.dz * lat;
-          const z = p.z + p.dx * lat;
-          position.push(x, p.h - drop, z);
-          const bare = gravel ? 1.6 : groundColor(color, x, z, out, 0);
-          if (gravel) edgeColor(x, z);
-          colors.push(color.r, color.g, color.b);
-          const { r, g, b } = gravel ? color : dirt;
-          soil.push(r, g, b, bare);
-        }
-        if (i && !net.land?.spanAt(road, s - road.length / rows / 2)) { // no verge beside a bridge
-          for (let c = 0; c < columns.length - 1; c++) {
-            const b = i * columns.length + c;
-            const a = b - columns.length;
-            if (side > 0) index.push(a, a + 1, b, a + 1, b + 1, b);
-            else index.push(a, b, a + 1, a + 1, b, b + 1);
-          }
-        }
-      }
-      parts.push(geometry(position, index, { color: [colors, 3], soil: [soil, 4] }));
-    }
-  }
-  for (const node of net.nodes) {
-    const position = [], colors = [], soil = [];
-    for (const [r, drop] of [[0, 0.03], [node.half, 0.03], [node.half + VERGE, 0.63]]) {
-      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        const x = node.x + sx * r;
-        const z = node.z + sz * r;
-        position.push(x, node.h - drop, z);
-        const bare = groundColor(color, x, z, 3, 0);
-        colors.push(color.r, color.g, color.b);
-        soil.push(dirt.r, dirt.g, dirt.b, bare);
-      }
-    }
-    const index = [];
-    for (const ring of [0, 4]) {
-      for (let k = 0; k < 4; k++) {
-        const a = ring + k;
-        const b = ring + ((k + 1) % 4);
-        index.push(a, a + 4, b, b, a + 4, b + 4);
-      }
-    }
-    // Wind every face upwards regardless of corner order.
-    const g = geometry(position, index, { color: [colors, 3], soil: [soil, 4] });
-    if (g.attributes.normal.getY(4) < 0) { g.index.array.reverse(); g.computeVertexNormals(); }
-    parts.push(g);
-  }
-  for (const part of inSquares(mergeGeometries(parts), 500)) addMesh(scene, part, material);
-}
 
 // ---------------------------------------------------------------- pavement
 
@@ -1060,7 +898,7 @@ function buildFootShade(scene, net, chunks) {
       for (const s of patch.spots) {
         if (n === MOST_SHADED) break;
         if (Math.hypot(s.x - x, s.z - z) > SHADED) continue;
-        const h = (dx, dz) => net.terrainHeight(s.x + dx, s.z + dz);
+        const h = (dx, dz) => net.getTerrainHeight(s.x + dx, s.z + dz);
         slope.set(h(-1, 0) - h(1, 0), 2, h(0, -1) - h(0, 1)).normalize();
         const r = patch.reach * s.scale;
         mesh.setMatrixAt(n++, matrix.compose(at.set(s.x, s.y + 0.05, s.z), turn.setFromUnitVectors(up, slope), size.set(r, 1, r)));
@@ -1103,7 +941,7 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
           if (net.clearance(sx, sz) < 9.5 || blocked(sx, sz) || hides(sx, sz) || Math.abs(sz - net.rail.z) < 8) continue;
           const patch = `scrub|${Math.floor(sx / CHUNK)}|${Math.floor(sz / CHUNK)}`;
           if (!chunks.has(patch)) chunks.set(patch, []);
-          chunks.get(patch).push({ x: sx, z: sz, y: net.terrainHeight(sx, sz), scale: 0.7 + scrub() * 0.6, turn: scrub() * 6.3, tint: 0.8 + scrub() * 0.4 });
+          chunks.get(patch).push({ x: sx, z: sz, y: net.getTerrainHeight(sx, sz), scale: 0.7 + scrub() * 0.6, turn: scrub() * 6.3, tint: 0.8 + scrub() * 0.4 });
         }
       }
       const key = `${kind}|${Math.floor(x / CHUNK)}|${Math.floor(z / CHUNK)}`;
@@ -1112,7 +950,7 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
       const [turn, tint] = [rnd() * 6.3, 0.82 + rnd() * 0.36];
       if (hides(x, z)) continue;
       if (TRUNKS[kind]) solids.push({ x, z, hx: TRUNKS[kind] * scale, hz: TRUNKS[kind] * scale, what: 'a tree' });
-      chunks.get(key).push({ x, z, y: net.terrainHeight(x, z), scale, turn, tint });
+      chunks.get(key).push({ x, z, y: net.getTerrainHeight(x, z), scale, turn, tint });
     }
   }
   for (const { kind, aloft, ...spot } of planted) {
@@ -1225,38 +1063,6 @@ function buildPoles(scene, net, solids) {
 
 // ---------------------------------------------------------------- buildings
 
-/** [road, s, side (1 = right of travel), setback, width, depth, height, style, name] */
-const BUILDINGS = [
-  ['delta-hwy', 330, -1, 45, 16, 11, 6, 'barn'],
-  ['pine-rd', 300, 1, 40, 12, 9, 4, 'house'],
-  ['us82', 1300, 1, 42, 16, 11, 6, 'barn'],
-  ['us82', 1750, -1, 38, 12, 9, 4, 'house'],
-  ['red-clay-rd', 655, 1, 11, 15, 12, 5, 'brick', 'FEED & SEED'],
-  ['red-clay-rd', 685, -1, 11, 14, 12, 5.5, 'brick', 'HARDWARE'],
-  ['red-clay-rd', 720, 1, 11, 13, 12, 6.5, 'brick', 'DRUGS'],
-  ['red-clay-rd', 740, 1, 11, 13, 12, 5, 'cream', "MAE'S DINER"],
-  ['red-clay-rd', 755, -1, 11, 18, 12, 7, 'brick', 'FIRST BANK'],
-  ['red-clay-rd', 800, -1, 11, 14, 12, 5, 'cream', 'BARBER SHOP'],
-  ['red-clay-rd', 800, 1, 11, 16, 12, 6, 'brick', 'BAIT & TACKLE'],
-  ['county-12', 45, 1, 11, 16, 12, 5.5, 'brick', 'TOWN HALL'],
-  ['county-12', 50, -1, 11, 14, 12, 5, 'cream', 'BBQ'],
-  ['county-12', 100, 1, 13, 12, 9, 4, 'house'],
-  ['county-12', 110, -1, 13, 12, 9, 4, 'house'],
-  ['county-12', 150, 1, 14, 12, 9, 4, 'house'],
-  ['us82', 58, 1, 11, 14, 12, 6, 'brick', 'BOOKS'],
-  ['us82', 204, 1, 11, 15, 12, 5.5, 'cream', 'PEACH CAFE'],
-  ['us82', 100, -1, 13, 15, 12, 5.5, 'cream', 'FLORIST'],
-  ['us82', 160, -1, 13, 14, 12, 6.5, 'brick', 'RECORDS'],
-  ['peach-pkwy', 130, 1, 32, 60, 22, 6.5, 'mall', 'PEACH PLAZA'],
-  ['peach-pkwy', 270, -1, 32, 46, 22, 7, 'mall', 'FURNITURE'],
-  ['peach-pkwy', 290, 1, 30, 40, 20, 6, 'mall', 'GROCERY'],
-  ['mall-blvd', 170, -1, 34, 70, 26, 8, 'mall', 'DOGWOOD MALL'],
-  ['mall-blvd', 330, 1, 30, 44, 20, 6, 'mall', 'TIRES & BRAKES'],
-  ['mall-blvd', 330, -1, 30, 40, 20, 6, 'mall', 'OUTLET SHOES'],
-  ['dogwood-dr', 130, -1, 30, 48, 20, 6, 'mall', 'PEACHTREE CENTER'],
-  ['dogwood-dr', 300, 1, 30, 44, 20, 6, 'mall', 'BURGERS'],
-  ['dogwood-dr', 310, -1, 30, 44, 20, 6.5, 'mall', 'HOME & GARDEN'],
-];
 const STYLES = {
   brick: { of: 'brick', wall: '#9a4f3a', trim: '#e8dfcf', roof: '#4a4543' },
   cream: { of: 'brick', wall: '#ddcda6', trim: '#7a3329', roof: '#5a5450' },
@@ -1320,7 +1126,7 @@ function buildBuildings(scene, net, solids) {
     let top = -Infinity;
     for (const [lx, lz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) {
       const q = new THREE.Vector3(lx, 0, lz).applyMatrix4(group.matrixWorld);
-      const y = net.terrainHeight(q.x, q.z);
+      const y = net.getTerrainHeight(q.x, q.z);
       base = Math.min(base, y);
       top = Math.max(top, y);
     }
@@ -1356,7 +1162,7 @@ function buildBuildings(scene, net, solids) {
   const at = net.lanePose(net.road['red-clay-rd'], 770, 1);
   const tx = at.x;
   const tz = at.z + 48;
-  const ty = net.terrainHeight(tx, tz);
+  const ty = net.getTerrainHeight(tx, tz);
   const tower = mergeGeometries([
     ...[[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([a, b]) => new THREE.CylinderGeometry(0.18, 0.22, 21, 6).translate(a, 9.5, b)),
     new THREE.CylinderGeometry(4.6, 4.6, 5, 18).translate(0, 22, 0),
@@ -1491,8 +1297,7 @@ export function buildWorld(...args) {
 export function* worldInParts(scene, net, drawStops = () => null, drawScenery = () => null) {
   const { update: updateSky, stars } = buildSky(scene);
   const earth = ground();
-  buildTerrain(scene, net, earth);
-  buildVerges(scene, net, earth);
+  buildGround(scene, net, earth);
   // Flat land all round the hills, but not under them, where water lies deeper
   const { minX, minZ, nx, nz, step } = net.terrain;
   const square = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector2(x, -z));

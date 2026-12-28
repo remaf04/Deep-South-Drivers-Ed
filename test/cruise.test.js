@@ -34,7 +34,7 @@ test('every lot is level with its road, on ground a car can cross', () => {
       for (let o = 0; o <= LOT.to; o += 3) {
         const { x, z } = stop.at(a, o);
         assert.ok(Math.abs(net.height(x, z) - road) < 0.35, `${stop.id} at ${a}, ${o}: ${(net.height(x, z) - road).toFixed(2)}`);
-        assert.ok(net.terrainHeight(x, z) < net.height(x, z) - 0.05, `${stop.id} buried at ${a}, ${o}`);
+        assert.ok(net.chunkHeight(x, z) < net.height(x, z) - 0.05, `${stop.id} buried at ${a}, ${o}`);
       }
     }
     // straight enough that the driveways meet the pavement

@@ -58,6 +58,39 @@ const SITES = [
   { id: 'peach', x: 3078, z: -1118, r: 15 },
 ];
 
+/** Shops and houses: [road, s, side (1 = right of travel), setback, width, depth, height, style, name]. */
+export const BUILDINGS = [
+  ['delta-hwy', 330, -1, 45, 16, 11, 6, 'barn'],
+  ['pine-rd', 300, 1, 40, 12, 9, 4, 'house'],
+  ['us82', 1300, 1, 42, 16, 11, 6, 'barn'],
+  ['us82', 1750, -1, 38, 12, 9, 4, 'house'],
+  ['red-clay-rd', 655, 1, 11, 15, 12, 5, 'brick', 'FEED & SEED'],
+  ['red-clay-rd', 685, -1, 11, 14, 12, 5.5, 'brick', 'HARDWARE'],
+  ['red-clay-rd', 720, 1, 11, 13, 12, 6.5, 'brick', 'DRUGS'],
+  ['red-clay-rd', 740, 1, 11, 13, 12, 5, 'cream', "MAE'S DINER"],
+  ['red-clay-rd', 755, -1, 11, 18, 12, 7, 'brick', 'FIRST BANK'],
+  ['red-clay-rd', 800, -1, 11, 14, 12, 5, 'cream', 'BARBER SHOP'],
+  ['red-clay-rd', 800, 1, 11, 16, 12, 6, 'brick', 'BAIT & TACKLE'],
+  ['county-12', 45, 1, 11, 16, 12, 5.5, 'brick', 'TOWN HALL'],
+  ['county-12', 50, -1, 11, 14, 12, 5, 'cream', 'BBQ'],
+  ['county-12', 100, 1, 13, 12, 9, 4, 'house'],
+  ['county-12', 110, -1, 13, 12, 9, 4, 'house'],
+  ['county-12', 150, 1, 14, 12, 9, 4, 'house'],
+  ['us82', 58, 1, 11, 14, 12, 6, 'brick', 'BOOKS'],
+  ['us82', 204, 1, 11, 15, 12, 5.5, 'cream', 'PEACH CAFE'],
+  ['us82', 100, -1, 13, 15, 12, 5.5, 'cream', 'FLORIST'],
+  ['us82', 160, -1, 13, 14, 12, 6.5, 'brick', 'RECORDS'],
+  ['peach-pkwy', 130, 1, 32, 60, 22, 6.5, 'mall', 'PEACH PLAZA'],
+  ['peach-pkwy', 270, -1, 32, 46, 22, 7, 'mall', 'FURNITURE'],
+  ['peach-pkwy', 290, 1, 30, 40, 20, 6, 'mall', 'GROCERY'],
+  ['mall-blvd', 170, -1, 34, 70, 26, 8, 'mall', 'DOGWOOD MALL'],
+  ['mall-blvd', 330, 1, 30, 44, 20, 6, 'mall', 'TIRES & BRAKES'],
+  ['mall-blvd', 330, -1, 30, 40, 20, 6, 'mall', 'OUTLET SHOES'],
+  ['dogwood-dr', 130, -1, 30, 48, 20, 6, 'mall', 'PEACHTREE CENTER'],
+  ['dogwood-dr', 300, 1, 30, 44, 20, 6, 'mall', 'BURGERS'],
+  ['dogwood-dr', 310, -1, 30, 44, 20, 6.5, 'mall', 'HOME & GARDEN'],
+];
+
 /** Overhead signs with an interstate's shield: [road, s, dir, panels: [number, direction, city, what]]. */
 export const OVERHEAD = [
   ['us82', 2262, 1, [['20', 'WEST', 'Vicksburg', '\u2190'], ['55', 'NORTH', 'Memphis', '\u2192']]],
@@ -101,7 +134,9 @@ export class Land {
     this.channels = CHANNELS.map((c) => {
       const span = this.spans.find((o) => o.id === c.span);
       const deck = net.sample(span.road, (span.from + span.to) / 2).h;
-      return { ...c, level: c.level ?? deck - c.drop, floor: c.floor ?? deck - c.deep, path: smooth(c.path.map(([e, n]) => [e, -n])) };
+      const path = smooth(c.path.map(([e, n]) => [e, -n]));
+      const [xs, zs, far] = [path.map((p) => p[0]), path.map((p) => p[1]), c.half + c.bank + 40];
+      return { ...c, level: c.level ?? deck - c.drop, floor: c.floor ?? deck - c.deep, path, box: [Math.min(...xs) - far, Math.max(...xs) + far, Math.min(...zs) - far, Math.max(...zs) + far] };
     });
     this.sites = SITES.map((site) => {
       if (!site.road) return { ...site, yaw: 0 };
@@ -112,6 +147,25 @@ export class Land {
       return { ...site, road, eye, x: p.x - p.dz * lat, z: p.z + p.dx * lat, yaw: Math.atan2(p.dz * site.side, -p.dx * site.side), dx: p.dx, dz: p.dz };
     });
     this.fields = FIELDS.map(([road, side, from, to]) => strip({ road, side, from, to }));
+    this.yards = [VALLEY, ...this.sites, ...BUILDINGS.map(([id, s, side, setback, w, d]) => { // leveled before anything was built there
+      const road = net.road[id];
+      const p = net.sample(road, s);
+      const lat = side * ((side > 0 ? net.pavedRight(road, s) : road.paved) + setback + d / 2);
+      return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, r: Math.hypot(w, d) / 2 + (setback > 25 && w > 30 ? 10 : 3) };
+    })];
+  }
+
+  /** How even the ground was made, 0..1: in yards and parking lots, on fields and beside the water. */
+  settled(x, z) {
+    let most = 0;
+    for (const o of this.yards) {
+      if (Math.abs(x - o.x) > o.r + 24 || Math.abs(z - o.z) > o.r + 24) continue;
+      const d = Math.hypot(x - o.x, z - o.z);
+      if (d < o.r + 24) most = Math.max(most, 1 - smoothstep(o.r, o.r + 24, d));
+    }
+    for (const c of this.channels) if (most < 1 && x > c.box[0] && x < c.box[1] && z > c.box[2] && z < c.box[3]) most = Math.max(most, 1 - smoothstep(c.half + c.bank, c.half + c.bank + 40, toLine(c.path, x, z)));
+    if (most < 0.7 && this.fields.some((f) => { const at = this.beside(f, x, z); return at && at.out > FIELD.near - 4 && at.out < FIELD.far + 8; })) return 0.7;
+    return most;
   }
 
   /** Height of a cut above the road at s. */

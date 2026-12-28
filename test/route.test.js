@@ -270,7 +270,7 @@ test('terrain stays below the pavement and grades stay drivable', () => {
   for (const road of net.roads) {
     road.points.forEach((p, i) => {
       for (const lat of [-road.paved, 0, road.paved]) {
-        assert.ok(net.terrainHeight(p.x - p.dz * lat, p.z + p.dx * lat) < p.h - 0.05, `${road.id} buried at ${p.s}`);
+        assert.ok(net.chunkHeight(p.x - p.dz * lat, p.z + p.dx * lat) < p.h - 0.05, `${road.id} buried at ${p.s}`);
       }
       if (i) assert.ok(Math.abs(p.h - road.points[i - 1].h) / 2 < 0.1, `${road.id} too steep at ${p.s}`);
     });

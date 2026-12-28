@@ -31,7 +31,9 @@ It then runs full screen and without a connection. New versions download by them
 | `src/hardware.js` | What the ten vehicles have in and on them: lamp parts, grille bars, fog lamps and exhausts, as plain numbers |
 | `src/lamps.js`, `src/wheels.js` | Headlights and taillights with their covers; tires, rims, spokes and brakes |
 | `src/physics.js` | cannon-es car, pedals, steering, turn-signal stalk |
-| `src/network.js` | Route data, hills, lane lookup, traffic-light timing (no rendering) |
+| `src/network.js` | Route data, lane lookup, `getTerrainHeight(x, z)`, traffic-light timing (no rendering) |
+| `src/terrain.js` | The land: states, layered Simplex noise, ditches, the grid of heights (no rendering) |
+| `src/groundview.js` | Draws the land: hills in chunks, a finer strip along each road, their colors |
 | `src/route.js` | Exam scenarios, trip progress, driving instructions |
 | `src/traffic.js` | AI drivers: following, 4-way turns, lights, merging (no rendering) |
 | `src/hazards.js` | When and where trucks, deer, storms, flaggers and the train appear (no rendering) |
@@ -71,7 +73,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/batching.js` | Draws much standing scenery in few goes |
 | `src/impostors.js` | Flat pictures that stand in for distant trees and the rocket |
 | `src/pool.js` | Dust and spray that use the same memory over and over |
-| `src/world.js` | Terrain, pavement, signs, lights, trees, utility poles and buildings |
+| `src/world.js` | Pavement, signs, lights, trees, utility poles and buildings |
 | `src/rules.js` | Exam scoring (pure logic) |
 | `src/coach.js` | Practice Mode: coaching tips and their countdown (pure logic) |
 | `src/cabin.js` | The inside of the car: dashboard, gauges, seats, doors and steering wheel |

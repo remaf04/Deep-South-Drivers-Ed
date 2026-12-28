@@ -1069,4 +1069,19 @@ Stills of twenty videos, two for each vehicle, were laid beside the game's cars 
 
 ### Decisions
 - Shapes, sizes and logos stay as they were: the drawings are more exact than a photo, and there are no badges on any car.
-- Not used: the Equinox in the videos has the face of 2022, the Corolla is the one sold in Europe, and one of the two CR-V videos shows the body before this one.
+- Not used: in the first videos the Equinox has the face of 2022, the Corolla is the one sold in Europe, and one of the two CR-V videos shows the body before this one.
+- Three later videos replace them. **Corolla** (2020 LE): seats in light gray with dark, quilted middles, light doors and lower dashboard. **Equinox** (2018 LT): dark bars in the chrome grille frame, broader silver frames round the fog lights. The **CR-V** (2024 EX-L) has the same dashboard as the game's; the seats stay black, because the drawing and the photo are of a Sport Touring.
+
+## Ground beside the roads
+Hills came from a few sine waves on an 8 m grid, next to nothing in Mississippi, and the roadside was a plain slope.
+
+- **Hills:** three octaves of Simplex noise (190, 84 and 41 m) on top of the broad waves that the roads follow. The same land every time.
+- **Beside a two-lane road,** from the centerline: pavement and shoulder level to 6 m, a round ditch down to -0.8 m at 8 m, up again at 10 m, then a smoothstep into the hills by about 47 m.
+- **Two layers:** the hills in chunks of 256 m, and over them a strip with a row of points every 4 m along both sides of each road, dense where the ditch bends. A grid fine enough for the ditch would have over ten times as many points.
+- **One height:** `net.getTerrainHeight(x, z)` gives whatever is on top. Tires, trees, signs, poles, buildings, crops, deer and cones all stand on it.
+- **Colors** by height and slope: red-brown clay in the ditches and on steep banks, with grass growing through; straw on the rises, greener grass in the hollows. Alabama stays the reddest.
+
+### Decisions
+- Wider roads reach past 6 m, so there the ditch starts 1.2 m from the pavement's edge, as it does on the two-lane roads.
+- The ditch ends before intersections, ramps, bridges, the tunnel, the railroad and the rest stops. Before shops and houses it is less than half as deep, and the ground under buildings, parking lots and fields is nearly even.
+- The roads keep their heights, so nothing about driving on them, grading or fuel changes. Whoever leaves the pavement now drops into the ditch; tests drive all ten vehicles out of it again.

@@ -78,7 +78,7 @@ const PIECES = {
 
 /** Highest and lowest ground under a building of that size. */
 function ground(net, { x, z, yaw }, w, d) {
-  const all = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([a, b]) => net.terrainHeight(x + ((a * w) / 2) * Math.cos(yaw) + ((b * d) / 2) * Math.sin(yaw), z - ((a * w) / 2) * Math.sin(yaw) + ((b * d) / 2) * Math.cos(yaw)));
+  const all = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([a, b]) => net.getTerrainHeight(x + ((a * w) / 2) * Math.cos(yaw) + ((b * d) / 2) * Math.sin(yaw), z - ((a * w) / 2) * Math.sin(yaw) + ((b * d) / 2) * Math.cos(yaw)));
   return { top: Math.max(...all), low: Math.min(...all) };
 }
 /** A frame for a site whose floor is just over the highest ground under it, and a footing down to the lowest. */
@@ -169,7 +169,7 @@ const BUILD = {
     b.letter(sheet, sheet.plate('waffle', 12.6, 1.05, 0, 3.45, 4.8, 1));
     // The tall sign by the road
     const [px, pz] = [-10.5, 11.2];
-    const base = net.terrainHeight(b.world(px, pz).x, b.world(px, pz).z) - b.y - 0.3;
+    const base = net.getTerrainHeight(b.world(px, pz).x, b.world(px, pz).z) - b.y - 0.3;
     for (const k of [-0.9, 0.9]) b.add('#6b6f72', pole(0.13, 0.13, 7.4 - base, px, base, pz + k));
     b.add('#26221c', box(0.24, 2.4, 5.9, px, 8, pz));
     for (const k of [-1, 1]) b.letter(sheet, sheet.plate('pylon', 5.7, 2.1, px + k * 0.16, 8, pz, 1, k * (Math.PI / 2)));
@@ -223,7 +223,7 @@ const BUILD = {
   },
 
   guitar(net, site, sheet) {
-    const base = net.terrainHeight(site.x, site.z);
+    const base = net.getTerrainHeight(site.x, site.z);
     const b = new Sight({ ...site, y: base, yaw: Math.atan2(-site.dx, -site.dz) + 0.12 }); // towards whoever comes up the road
     const outline = (k = 1) => {
       const pts = [[0, 4.1], [1.25, 4.5], [1.95, 3.7], [1.45, 2.6], [1.5, 1.9], [2.6, 0.7], [2.5, -1], [1.2, -1.95], [0, -2.1], [-1.2, -1.95], [-2.5, -1], [-2.6, 0.7], [-1.5, 1.9], [-1.35, 2.7], [-1.6, 3.5], [-0.85, 4]];
@@ -286,7 +286,7 @@ const BUILD = {
   },
 
   peach(net, site) {
-    const b = new Sight({ ...site, y: net.terrainHeight(site.x, site.z), yaw: 0.5 });
+    const b = new Sight({ ...site, y: net.getTerrainHeight(site.x, site.z), yaw: 0.5 });
     b.add('#e8e3d6', pole(3.4, 1.7, 5, 0, -1, 0, 24), pole(1.7, 1.5, 17, 0, 4, 0, 24), pole(1.5, 4.4, 4.2, 0, 21, 0, 24)).add('#5b6367', box(1.2, 2.3, 0.1, 0, 1, 3.05));
     const fruit = new THREE.SphereGeometry(7.6, 40, 28);
     const p = fruit.attributes.position;

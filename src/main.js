@@ -48,6 +48,7 @@ import { hit, nextStation, Tuner } from './tuner.js';
 import { NightWatch } from './night.js';
 import { Glows, isNight } from './nightview.js';
 import { loader, models } from 'virtual:models';
+import recordings from 'virtual:recordings';
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true, stencil: true });
 const phone = matchMedia('(pointer: coarse)').matches;
@@ -102,7 +103,8 @@ function enter(level) {
 }
 enter(country);
 
-const sound = new Sound();
+const sound = new Sound({ recordings, voices: phone ? 2 : 3 });
+document.getElementById('credits-recordings').hidden = !Object.keys(recordings).length;
 const signals = new TurnSignals((tick) => sound.relay(tick));
 const recorder = new Recorder();
 const newExam = () => new Exam((event) => {
@@ -197,6 +199,7 @@ function applySettings() {
   if (!running && !paused && ui.inMenu) { // the menu shows the choices
     turnTo(menuTime());
     show(values.vehicle);
+    sound.drive(vehicleOf(values.vehicle));
     if (here === country) {
       const { weather } = hazards;
       if (ui.tab === 'drive') new Sky(values.weather).settle(weather);
@@ -248,6 +251,7 @@ function fetchBody(slug) {
 
 /** Everything that is made to its measure: the physics, the model and what hangs in it. */
 function ride(slug) {
+  sound.drive(vehicleOf(slug));
   if (CAR.slug === slug) return;
   useVehicle(slug);
   car.fit();
@@ -519,7 +523,7 @@ addEventListener('keydown', (e) => {
   }
   if (LOOK_KEYS[e.code]) glance.press(LOOK_KEYS[e.code]);
   if (e.code === 'KeyF') settings.set('fps', !settings.values.fps);
-  if (e.code === 'KeyM') { sound.setMuted(!sound.muted); applySettings(); }
+  if (e.code === 'KeyM') nextVolume();
   command(COMMAND_KEYS[e.code]);
 });
 
@@ -532,6 +536,7 @@ const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
 function command(name) {
   if (!name || !running || crash !== null) return;
   if (name === 'drawer') { ui.toggleDrawer(); return; }
+  if (name === 'sound') { ui.keepDrawer(); nextVolume(); return; }
   if (checking() && !['camera', 'menu', 'radio'].includes(name)) { inspect(name); return; }
   ui.keepDrawer();
   if (name === 'horn') sound.horn();
@@ -553,6 +558,12 @@ function command(name) {
   if (name === 'daytime' && trip.parked) turnTime();
   if (name === 'menu') pauseDrive();
 }
+/** Sound at full, quiet or off, on top of the volume in the settings. */
+function nextVolume() {
+  ui.drawSound(sound.next());
+  applySettings(); // the examiner is silent as well when all is off
+}
+
 /** Another station, or none; the dashboard screen shows it for a moment. */
 function tuneTo(station) {
   settings.set('radio', station);
@@ -623,7 +634,7 @@ addEventListener('keyup', (e) => {
   if (LOOK_KEYS[e.code]) glance.release(LOOK_KEYS[e.code]);
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { narrator.hush(); sound.sleep(); } else sound.wake(); });
-for (const type of ['pointerup', 'keydown']) addEventListener(type, () => sound.wake()); // a phone may need a tap to let it play on
+for (const type of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(type, () => sound.start(), { passive: true }); // the first tap or key lets it play; a phone may want another after a call
 addEventListener('blur', () => {
   keys.clear();
   for (const side of Object.values(LOOK_KEYS)) glance.release(side);
@@ -636,6 +647,10 @@ function playerNow() {
   const f = car.forward;
   return { x, z, dx: f.x, dz: f.z, speed: car.speed };
 }
+
+const fromEar = new THREE.Vector3();
+/** Where another car is from the camera, for the ear: right, up, back. */
+const toEar = ({ x, y, z }) => camera.worldToLocal(fromEar.set(x, y + 0.8, z));
 
 /** Free Cruise goes on after a crash: back in a lane, with the wreck gone. */
 function recover() {
@@ -988,7 +1003,7 @@ function frame(now) {
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity), model.root);
   drawGlows();
-  sound.update(car.speed, car.throttle, running, weather.rain, hazards.noise(model.root.position.x, model.root.position.z), isNight());
+  sound.update({ dt, car, running, inside: cockpit, rain: weather.rain, crossing: hazards.noise(model.root.position.x, model.root.position.z), night: isNight(), traffic: { cars: traffic.cars, ear: camera.position, toEar } });
   if (hazards.clap) { sound.thunder(hazards.clap); hazards.clap = 0; }
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;

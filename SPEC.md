@@ -982,3 +982,23 @@ The Accord and CR-V files did not change by a byte. The other eight got the same
 - 23,396 to 24,682 triangles up close; the limit is 25,000.
 - The two trucks with a single exhaust in real life have one on each side here, because the bodies are mirrored.
 - The drawings and downloaded models were used for measuring and comparing only. Neither is in the game.
+
+## Every vehicle sounds like itself
+Each vehicle has an `audio` block in `vehicles.config.js`; whatever it leaves out comes from its class.
+
+- **Pickups:** V8s that idle at 640 to 650 rpm, with the uneven burble of two banks, a deep exhaust and clear shifts. The F-150 has ten gears, the Silverado 1500 and Ram 1500 eight. A turbo V6 for the F-150 is a change of four numbers, noted beside it.
+- **Sedans:** smooth four-cylinders that idle at 720 to 780 rpm. The Camry (eight gears) and Accord (ten, with a faint turbo) shift in steps; the Civic and Corolla hold one drone, as their belt-driven gearboxes do.
+- **SUVs:** softer and a little deeper. The RAV4 has eight gears, the Equinox six and a turbo, the CR-V a belt and a turbo.
+- **Horns:** two notes each, all ten different; the pickups' are the lowest.
+- **Real recordings:** `idle.mp3`, `accel.mp3`, `engine_mid.mp3` and `horn.mp3` in `public/audio/<vehicle>/` take over from the game's own sounds, file by file. Only those of the chosen vehicle are fetched.
+- **No restarts:** idle, pulling and coasting are three loops that always run. They fade into each other, so a shift changes only pitch and loudness.
+- **Inside and outside:** from the driver's seat, everything outside the car is muffled above 850 to 1,000 Hz and slightly softer.
+- **Road:** tires from about 25 mph, wind a little later.
+- **Traffic:** the three nearest cars (two on phones) within 65 m, with their own engines, tires, direction and the drop in pitch as they pass.
+- **Controls:** a sound button in the HUD and `M` go through full, quiet and off. The volume in Settings stays as it was.
+
+### Decisions
+- Gears change only what is heard. Physics, grading and top speeds are the same.
+- Gear ratios are those of the real vehicles, rounded; idle and redline speeds, horn notes and exhaust tones are chosen by ear and measurement to fit each kind of engine, not recorded from the real cars.
+- Files that are not there are never asked for: the build looks which ones exist.
+- Sound starts with the first tap or key, which phones require.

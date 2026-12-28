@@ -76,6 +76,7 @@
     </button>
   </section>
 
+  <button id="volume" type="button" data-sound="full" aria-label="Sound: full (M)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 15v10h7l10 8V7l-10 8z"/><path class="low" d="M27 15c3 3 3 7 0 10"/><path class="high" d="M31 10c6 5 6 15 0 20"/><path class="none" d="M27 15l9 10M36 15l-9 10"/></svg><kbd>M</kbd></button>
   <button id="radio" type="button" aria-pressed="false"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 15h26v18H7zM12 15 28 6"/><circle cx="15" cy="24" r="4"/><path d="M24 21h5M24 27h5"/></svg><span id="radio-name"></span><kbd>T</kbd></button>
 
   <p id="tip" role="status" hidden>Rotate phone horizontally for wider road view
@@ -104,10 +105,11 @@
     <div class="keys" id="touch-drawer">
       <button type="button" data-command="drawer" aria-expanded="false" aria-label="More controls"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 12h12M27 12h6M7 28h4M19 28h14"/><circle cx="23" cy="12" r="4"/><circle cx="15" cy="28" r="4"/></svg></button>
       <button type="button" class="more" data-command="cabin" aria-label="Seatbelt, seat and mirrors"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="9" r="5"/><path d="M8 35c0-11 4-17 12-17s12 6 12 17M12 22l17 13"/></svg></button>
-      <button type="button" class="more" data-command="horn" aria-label="Horn"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 16v8h7l12 8V8l-12 8zM30 15c3 3 3 7 0 10"/></svg></button>
+      <button type="button" class="more" data-command="horn" aria-label="Horn"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 13h20c5 0 9-2 11-5v16c-2-3-6-5-11-5H13a5.5 5.5 0 0 0 0 11h8a5.5 5.5 0 0 0 5-8M4 10v6"/></svg></button>
       <button type="button" class="more" data-command="hazards" aria-label="Hazard lights"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6 36 33H4zM20 17l7 11H13z"/></svg></button>
       <button type="button" class="more" data-command="defrost" aria-label="Defroster"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 12c9-6 21-6 30 0l-4 14c-7-3-15-3-22 0zM13 36c-3-4 3-6 0-10M20 35c-3-4 3-6 0-10M27 36c-3-4 3-6 0-10"/></svg></button>
       <button type="button" class="more" data-command="radio" aria-pressed="false"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 15h26v18H7zM12 15 28 6"/><circle cx="15" cy="24" r="4"/><path d="M24 21h5M24 27h5"/></svg></button>
+      <button type="button" class="more" data-command="sound" data-sound="full" aria-label="Sound: full"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 15v10h7l10 8V7l-10 8z"/><path class="low" d="M27 15c3 3 3 7 0 10"/><path class="high" d="M31 10c6 5 6 15 0 20"/><path class="none" d="M27 15l9 10M36 15l-9 10"/></svg></button>
       <button type="button" class="more" data-command="park" aria-label="Parking brake"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11"/><path d="M17 26V14h4a3.5 3.5 0 0 1 0 7h-4M6 9a18 18 0 0 0 0 22M34 9a18 18 0 0 1 0 22"/></svg></button>
       <span class="more" id="station" role="status"></span>
     </div>
@@ -186,7 +188,7 @@
 
     <section class="tab" id="tab-credits" role="tabpanel" aria-labelledby="go-credits">
       <h2>Made for the browser</h2>
-      <p>The roads, traffic, landmarks, music and sounds are all drawn or made up by the game itself as it runs. So are the cars, except any named under Car models.</p>
+      <p>The roads, traffic, landmarks, music and sounds are all drawn or made up by the game itself as it runs<span id="credits-recordings" hidden>, except the recorded sounds of some cars</span>. So are the cars, except any named under Car models.</p>
       <h2>Software</h2>
       <ul>
         <li><b>Three.js</b><span>3D graphics. Copyright © 2010-2026 three.js authors. MIT License.</span></li>

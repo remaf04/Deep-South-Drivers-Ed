@@ -1,6 +1,6 @@
 # Deep South Driver's Ed Simulator
 
-Milestone 30: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. Story Mode links it all in six graded chapters, saves your progress and ends with a driver's license. Tap a deduction on the scorecard to see the moment from above, read what to do instead and practice just that skill, which never counts. The examiner speaks directions, warnings and coaching tips with the device's own voice, and Settings has the volumes, steering feel and text size. A Day / Night switch puts every road test in the dark, with low and high beams (`H` and `N`), oncoming headlights to dim for and deer whose eyes shine back. The dashboard screen becomes a reverse camera with guide lines in R. Free play lets you choose one of ten everyday American vehicles, each with its own size, seat height, turning circle and brakes, and the traffic is made of the same ten. The dashboard radio (`T`) has four stations of original music that the game makes up as it plays, and you hear the tires, the wind, rain on the roof and, stopped at night, crickets. The newest version has a new look: weathered asphalt and dry grass, a sky that shows in paint and glass, fuller trees, guardrails and billboards, wet roads and tire spray in storms only, and a finer cockpit with two dials. Free Cruise opens the whole four-state map without a score or a route: pull off at welcome centers, gas stations and a rest area to switch vehicles or change the time of day. The four states now have their landmarks: a steel river bridge, cotton fields and a neon juke joint in Mississippi, red-clay cuts, a covered bridge and a distant moon rocket in Alabama, a lit tunnel, a painted barn and a mountain overlook in Tennessee, and a courthouse square, a Peach water tower and the Atlanta skyline in Georgia. Cars have curved bodies, shops have real windows and awnings, and the cockpit frame is slimmer. The menu has five tabs. On `Drive` you pick a car, a road and a place to start from in three steps, then the weather, the time of day and one of six cameras (`C` switches them). See `SPEC.md` for the full plan.
+Milestone 30: a drive through Mississippi, Alabama, Tennessee and Georgia with AI traffic, log trucks, deer, rainstorms and work zones, plus a downtown test with pedestrians and parallel parking. It now has a railroad crossing, flashing yellow arrows, 4-way stop right-of-way, blind-spot checks and curve advisory signs. Phones get a steering wheel, a throttle lever and a D/R gear button, and swiping the road view looks over your shoulder. Practice Mode gives coaching tips before it takes points; Exam Mode does not. A parking lot course teaches the basics in four guided drills. The DMV road test starts with the examiner's safety check, then a short street route, a 50-foot reverse, a three-point turn, a pull-over and a parallel park. Story Mode links it all in six graded chapters, saves your progress and ends with a driver's license. Tap a deduction on the scorecard to see the moment from above, read what to do instead and practice just that skill, which never counts. The examiner speaks directions, warnings and coaching tips with the device's own voice, and Settings has the volumes, steering feel and text size. A Day / Night switch puts every road test in the dark, with low and high beams (`H` and `N`), oncoming headlights to dim for and deer whose eyes shine back. The dashboard screen becomes a reverse camera with guide lines in R. Free play lets you choose one of ten everyday American vehicles, each with its own size, seat height, turning circle and brakes, and the traffic is made of the same ten. The dashboard radio (`T`) has four stations of original music that the game makes up as it plays, and you hear the tires, the wind, rain on the roof and, stopped at night, crickets. Each of the ten vehicles has its own engine, gearbox and horn to the ear, softer from the driver's seat, and the nearest cars are heard as they pass (`M`: full, quiet, off). The newest version has a new look: weathered asphalt and dry grass, a sky that shows in paint and glass, fuller trees, guardrails and billboards, wet roads and tire spray in storms only, and a finer cockpit with two dials. Free Cruise opens the whole four-state map without a score or a route: pull off at welcome centers, gas stations and a rest area to switch vehicles or change the time of day. The four states now have their landmarks: a steel river bridge, cotton fields and a neon juke joint in Mississippi, red-clay cuts, a covered bridge and a distant moon rocket in Alabama, a lit tunnel, a painted barn and a mountain overlook in Tennessee, and a courthouse square, a Peach water tower and the Atlanta skyline in Georgia. Cars have curved bodies, shops have real windows and awnings, and the cockpit frame is slimmer. The menu has five tabs. On `Drive` you pick a car, a road and a place to start from in three steps, then the weather, the time of day and one of six cameras (`C` switches them). See `SPEC.md` for the full plan.
 
 ```
 npm install
@@ -98,12 +98,35 @@ It then runs full screen and without a connection. New versions download by them
 | `src/screen.js` | Fills the strip an iPhone can leave below a game opened from the Home Screen |
 | `src/install.js`, `src/sw.js` | Install button, offline copy, automatic updates |
 | `src/main.js` | Input, fixed 60 Hz loop, cameras, mirror |
-| `src/car.js`, `src/audio.js` | Car model and lamps; procedural sound |
+| `src/car.js`, `src/audio.js` | Car model and lamps; everything that is heard, put together |
+| `src/audio/vehicleAudio.js` | The student's engine, turbo and horn: real recordings, or sounds the game makes, following the engine's speed |
+| `src/audio/drivetrain.js` | Engine speed, gears and shifts for the ear, from speed and gas pedal (pure logic) |
+| `src/audio/loops.js` | Makes engine sounds pulse by pulse, and lets any recording go round without a click (pure logic) |
+| `src/audio/recordings.js` | Which real recordings there are, and fetches those of the chosen vehicle |
+| `src/audio/passing.js` | The two or three nearest other cars, placed around the listener |
 | `src/songs.js` | The four radio stations: songs made up from a seed, note by note (pure logic) |
 | `src/radio.js` | The radio's instruments, made with Web Audio |
 | `src/screens.js` | How the dashboard screen looks in each car |
 | `src/tuner.js` | The dashboard screen's pages, tabs and station buttons |
 | `src/ambience.js` | How loud tires, wind, rain and crickets are; the sound of rain and crickets (pure logic) |
+
+## Real engine and horn recordings
+
+Every vehicle has a sound of its own that the game makes from the `audio` block in `src/vehicles.config.js`. To use a real recording instead, put it here and build again; each file that is missing keeps the game's own sound:
+
+```
+public/audio/<vehicle>/idle.mp3         standing still, engine idling
+public/audio/<vehicle>/accel.mp3        pulling, at a steady engine speed
+public/audio/<vehicle>/engine_mid.mp3   rolling along; also stands in for accel.mp3 if that is missing
+public/audio/<vehicle>/horn.mp3         one press
+```
+
+`<vehicle>` is `ford-f150`, `chevrolet-silverado-1500`, `ram-1500`, `toyota-camry`, `honda-accord`, `honda-civic`, `toyota-corolla`, `toyota-rav4`, `honda-cr-v` or `chevrolet-equinox`.
+
+- **Steady speed:** record the engine loops at one engine speed for 2 to 6 seconds, not while it revs up. The game raises and lowers the pitch itself.
+- **Engine speed:** the game takes `accel.mp3` to be at 3,000 rpm (pickups 2,500) and `engine_mid.mp3` at 2,200 (pickups 1,800). If yours differ, say so in the vehicle's `audio` block: `recorded: { accel: 3500 }`.
+- **Loudness and ends:** silence at the ends is cut off, the loop is closed, and loudness is evened out.
+- **Rights:** only use recordings you made or have a license for; the repository and the game are public.
 
 ## Vehicle models
 

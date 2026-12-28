@@ -149,7 +149,8 @@ test('tires and wind grow with speed; rain and crickets have their time', () => 
   }
   assert.equal(mix({ speed: 11 }).wind, 0, 'no wind in town');
   assert.ok(mix({ speed: 31 }).wind > 4 * mix({ speed: 18 }).wind, 'a rush on the interstate');
-  assert.ok(mix({ speed: 10 }).hum > 0);
+  assert.equal(mix({ speed: 10 }).hum, 0, 'up to 22 mph only the engine');
+  assert.ok(mix({ speed: 13 }).hum > 0.02, 'heard from 25 mph on');
   assert.deepEqual(mix({ speed: -5 }), mix({ speed: 5 }));
   assert.ok(mix({ speed: 0, rain: 1 }).drops > 0 && mix({ speed: 0, rain: 1 }).rain > 0);
   assert.ok(mix({ speed: 0, night: true }).crickets > 0);

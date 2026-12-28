@@ -6,6 +6,18 @@ import { lookOf } from './looks.js';
 const G = 9.81;
 export const HUB_HEIGHT = 0.05; // m above the chassis origin where the springs hang
 
+/** How a vehicle sounds: its own numbers over those of its class. */
+function voiceOf(id, kind, own = {}) {
+  const usual = CLASSES[kind].audio;
+  const audio = { ...usual, ...own };
+  audio.recorded = { idle: audio.idle, ...usual.recorded, ...own.recorded };
+  const falling = (list, least) => Array.isArray(list) && list.length >= least && list.every((r, i) => r > 0 && !(r >= list[i - 1]));
+  const wrong = Object.keys(usual).find((key) => typeof usual[key] === 'number' && !(audio[key] >= 0 && audio[key] < Infinity))
+    ?? (!falling(audio.gears, 1) ? 'gears' : null) ?? (audio.cvt && !(falling(audio.cvt, 2) && audio.cvt.length === 2) ? 'cvt' : null) ?? (!(audio.idle > 0 && audio.redline > audio.idle * 2) ? 'redline' : null);
+  if (wrong) throw new Error(`vehicles.config.js: ${wrong} in the audio of ${id} can't be right`);
+  return Object.freeze(audio);
+}
+
 /** An entry of vehicles.config.js with everything its class adds, and what follows from it. */
 export function resolve(entry) {
   const { id, class: kind } = entry;
@@ -13,9 +25,9 @@ export function resolve(entry) {
   if (!Object.hasOwn(CLASSES, kind)) throw new Error(`vehicles.config.js: ${id} has no class out of ${Object.keys(CLASSES).join(', ')}`);
   const v = {
     name: id, blurb: '', filePath: `models/${id}.glb`, isTraffic: false, turn: 0, glass: 'clear', lacquer: false, castShadow: true, receiveShadow: true,
-    ...CLASSES[kind], ...entry,
+    ...CLASSES[kind], ...entry, audio: voiceOf(id, kind, entry.audio),
   };
-  for (const key of Object.keys(CLASSES[kind])) if (!(v[key] >= 0 && v[key] < Infinity)) throw new Error(`vehicles.config.js: ${key} of ${id} is ${v[key]}, not a number`);
+  for (const key of Object.keys(CLASSES[kind])) if (key !== 'audio' && !(v[key] >= 0 && v[key] < Infinity)) throw new Error(`vehicles.config.js: ${key} of ${id} is ${v[key]}, not a number`);
   const { length, width, wheelbase, wheelRadius } = v;
   return Object.freeze({
     ...lookOf(v), ...v,

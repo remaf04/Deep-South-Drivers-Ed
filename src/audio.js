@@ -1,18 +1,46 @@
-// Procedural sound: turn-signal relay, engine, tires, wind and weather, deduction chime, coaching cue, railroad bell, radio.
+// All sound of the game: turn-signal relay, tires, wind and weather, deduction chime, coaching cue, railroad bell, radio, and
+// the vehicles, which src/audio looks after.
 import { mix, nightCrickets, roofRain } from './ambience.js';
+import { Passing, RIG } from './audio/passing.js';
+import { Recordings } from './audio/recordings.js';
+import { glide, VehicleAudio } from './audio/vehicleAudio.js';
+import { DEFAULT, vehicleOf } from './garage.js';
 import { Radio } from './radio.js';
 import { OFF } from './songs.js';
 
+const OPEN = 18000; // Hz: nothing in between
+const INSIDE = 0.82; // of the loudness outside
+/** What the button and the M key go through. */
+export const STEPS = [{ name: 'full', share: 1 }, { name: 'quiet', share: 0.35 }, { name: 'off', share: 0 }];
+
+/** What another car on the road has under its hood. */
+function engineIn(car) {
+  if (car.kind === 'truck') return { audio: RIG, wheelRadius: 0.5 };
+  return vehicleOf(car.kind) ?? vehicleOf(DEFAULT);
+}
+
 export class Sound {
-  constructor() {
+  /** recordings: which real ones there are, see recordings.js; voices: how many other cars are heard at once. */
+  constructor({ recordings = {}, voices = 3 } = {}) {
     this.ctx = null;
-    this.muted = false;
+    this.recordings = new Recordings(recordings);
+    this.voices = voices;
+    this.driven = null;
+    this.step = STEPS[0];
     this.volume = 1; // from the settings
     this.ducked = false; // the examiner is speaking
     this.station = OFF;
   }
 
-  /** Must be called from a user gesture; safe to call repeatedly. */
+  /** The student's vehicle. Its recordings are fetched right away, before there may be any sound; no others are. */
+  drive(vehicle) {
+    if (this.driven?.slug === vehicle.slug) return;
+    this.driven = vehicle;
+    this.recordings.of(vehicle.slug);
+    this.vehicle?.use(this.driven);
+  }
+
+  /** Must be called from a tap or a key press, or browsers keep it silent; safe to call repeatedly. */
   start() {
     if (this.ctx) {
       this.wake();
@@ -26,23 +54,20 @@ export class Sound {
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
-    // Engine: two detuned oscillators through a throttle-controlled low-pass
-    this.engineGain = new GainNode(ctx, { gain: 0 });
-    this.engineFilter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 300 });
-    this.engineFilter.connect(this.engineGain).connect(this.master);
-    this.engine = [['sawtooth', 1], ['triangle', 0.5]].map(([type, ratio]) => {
-      const osc = new OscillatorNode(ctx, { type, frequency: 40 * ratio });
-      osc.connect(this.engineFilter);
-      osc.start();
-      return { osc, ratio };
-    });
+    // What is outside the car goes through this, which closes around the driver in the view from the seat
+    this.outside = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: OPEN, Q: 0.4 });
+    this.shell = new GainNode(ctx, { gain: 1 });
+    this.outside.connect(this.shell).connect(this.master);
+    this.vehicle = new VehicleAudio(ctx, this.outside, this.recordings, this.noise);
+    if (this.driven) this.vehicle.use(this.driven);
+    this.passing = new Passing(ctx, this.outside, this.noise, engineIn, this.voices);
 
     // Tires on asphalt, the wind, rain on the road and on the roof, and crickets: mix() sets them every frame
-    const round = (buffer, filter, playbackRate = 1) => {
+    const round = (buffer, filter, playbackRate = 1, into = this.outside) => {
       const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, playbackRate });
       const tone = new BiquadFilterNode(ctx, filter);
       const gain = new GainNode(ctx, { gain: 0 });
-      source.connect(tone).connect(gain).connect(this.master);
+      source.connect(tone).connect(gain).connect(into);
       source.start();
       return { source, tone, gain };
     };
@@ -59,14 +84,14 @@ export class Sound {
     this.gust = new GainNode(ctx, { gain: 0 });
     gust.connect(this.gust).connect(this.wind.gain.gain);
     gust.start();
-    this.rain = round(this.noise, { type: 'highpass', frequency: 1400 }, 0.8);
-    this.drops = round(record(roofRain(rate)), { type: 'lowpass', frequency: 2600 });
+    this.rain = round(this.noise, { type: 'highpass', frequency: 1400 }, 0.8, this.master);
+    this.drops = round(record(roofRain(rate)), { type: 'lowpass', frequency: 2600 }, 1, this.master); // on the roof: loudest inside
     this.crickets = round(record(...nightCrickets(rate)), { type: 'highpass', frequency: 2500 });
 
     // A passing train
     const roll = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true, playbackRate: 0.35 });
     this.trainGain = new GainNode(ctx, { gain: 0 });
-    roll.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 260 })).connect(this.trainGain).connect(this.master);
+    roll.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 260 })).connect(this.trainGain).connect(this.outside);
     roll.start();
     this.nextStrike = 0;
 
@@ -104,15 +129,22 @@ export class Sound {
       const gain = new GainNode(ctx, { gain: 0 });
       gain.gain.setValueAtTime(Math.max(0.001, level * share * 0.5), t);
       gain.gain.exponentialRampToValueAtTime(0.0005, t + 0.3);
-      osc.connect(gain).connect(this.master);
+      osc.connect(gain).connect(this.outside);
       osc.start(t);
       osc.stop(t + 0.32);
     }
   }
 
-  get level() { return this.muted ? 0 : 0.8 * this.volume * (this.ducked ? 0.35 : 1); }
+  get level() { return 0.8 * this.volume * this.step.share * (this.ducked ? 0.35 : 1); }
+  get muted() { return this.step.share === 0; }
 
-  setMuted(muted) { this.muted = muted; this.fade(0.02); }
+  /** Full, quiet, off, and full again. */
+  next() {
+    this.step = STEPS[(STEPS.indexOf(this.step) + 1) % STEPS.length];
+    this.fade(0.02);
+    return this.step;
+  }
+
   setVolume(volume) { this.volume = volume; this.fade(0.02); }
   duck(on) { this.ducked = on; this.fade(on ? 0.06 : 0.25); }
   fade(time) { this.master?.gain.setTargetAtTime(this.level, this.ctx.currentTime, time); }
@@ -151,26 +183,8 @@ export class Sound {
     click.start(t, Math.random() * 0.9, 0.04);
   }
 
-  /** The horn: two notes a third apart. */
-  horn() {
-    if (!this.ctx) return;
-    const { ctx } = this;
-    const t = ctx.currentTime;
-    const gain = new GainNode(ctx, { gain: 0 });
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
-    gain.gain.setValueAtTime(0.16, t + 0.4);
-    gain.gain.linearRampToValueAtTime(0, t + 0.48);
-    gain.connect(this.master);
-    const tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1900 });
-    tone.connect(gain);
-    for (const frequency of [415, 523]) {
-      const osc = new OscillatorNode(ctx, { type: 'sawtooth', frequency });
-      osc.connect(tone);
-      osc.start(t);
-      osc.stop(t + 0.5);
-    }
-  }
+  /** The horn of the student's vehicle. */
+  horn() { this.vehicle?.horn(); }
 
   crash() {
     if (!this.ctx) return;
@@ -219,32 +233,30 @@ export class Sound {
     });
   }
 
-  /** crossing: { bell, rumble }, 0..1 by distance from the railroad crossing and the train. */
-  update(speed, throttle, running, rain = 0, { bell = 0, rumble = 0 } = {}, night = false) {
+  /**
+   * Every frame. dt: s; car: { speed, throttle, reversing }; inside: the view from the seat; crossing: { bell, rumble },
+   * 0..1 by distance from the railroad crossing and the train; traffic: { cars, ear, toEar }, see passing.js.
+   */
+  update({ dt, car, running, inside = false, rain = 0, crossing: { bell = 0, rumble = 0 } = {}, night = false, traffic = null }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const v = Math.abs(speed);
-    // Five-speed automatic: rpm climbs through each gear, then drops
-    const tops = [7, 12, 18, 26, 60];
-    const gear = tops.findIndex((top) => v < top);
-    const low = gear > 0 ? tops[gear - 1] * 0.62 : 0;
-    const rev = Math.min(1, (v - low) / (tops[gear] - low));
-    const frequency = 38 + rev * 62 + throttle * 8;
-    for (const { osc, ratio } of this.engine) osc.frequency.setTargetAtTime(frequency * ratio, t, 0.08);
-    this.engineFilter.frequency.setTargetAtTime(180 + throttle * 500 + rev * 200, t, 0.08);
-    this.engineGain.gain.setTargetAtTime(running ? 0.05 + throttle * 0.07 : 0, t, 0.1);
+    const { speed } = car;
+    this.vehicle.update(dt, car, running);
+    this.passing.update(dt, traffic?.cars ?? [], traffic?.ear ?? { x: 0, z: 0 }, traffic?.toEar, running && !!traffic);
+    glide(this.outside.frequency, inside ? this.driven?.audio.cabin ?? 1000 : OPEN, t, 0.09);
+    glide(this.shell.gain, inside ? INSIDE : 1, t, 0.09);
     if (running && bell > 0.01 && t >= this.nextStrike) {
       this.nextStrike = t + 0.34;
       this.strike(bell);
     }
-    this.trainGain.gain.setTargetAtTime(running ? rumble * 1.2 : 0, t, 0.15);
+    glide(this.trainGain.gain, running ? rumble * 1.2 : 0, t, 0.15);
     const now = mix({ speed, rain, night, running });
-    for (const name of ['hum', 'wind', 'rain', 'drops']) this[name].gain.gain.setTargetAtTime(now[name], t, running ? 0.15 : 0.05);
-    this.crickets.gain.gain.setTargetAtTime(now.crickets, t, now.crickets ? 0.9 : 0.12); // they start up again slowly
-    this.hum.tone.frequency.setTargetAtTime(now.humHz, t, 0.1);
-    this.hum.source.playbackRate.setTargetAtTime(now.humRate, t, 0.1);
-    this.wind.tone.frequency.setTargetAtTime(now.windHz, t, 0.1);
-    this.gust.gain.setTargetAtTime(now.wind * 0.3, t, 0.15);
+    for (const name of ['hum', 'wind', 'rain', 'drops']) glide(this[name].gain.gain, now[name], t, running ? 0.15 : 0.05);
+    glide(this.crickets.gain.gain, now.crickets, t, now.crickets ? 0.9 : 0.12); // they start up again slowly
+    glide(this.hum.tone.frequency, now.humHz, t, 0.1);
+    glide(this.hum.source.playbackRate, now.humRate, t, 0.1);
+    glide(this.wind.tone.frequency, now.windHz, t, 0.1);
+    glide(this.gust.gain, now.wind * 0.3, t, 0.15);
     this.radio.update(running);
   }
 }

@@ -19,7 +19,9 @@ const sedan = resolve({ id: 'some-sedan', class: 'sedan' });
 test('an id and a class are enough', () => {
   for (const kind of Object.keys(CLASSES)) {
     const v = resolve({ id: 'new-one', class: kind });
-    for (const [key, value] of Object.entries(CLASSES[kind])) assert.equal(v[key], value, key);
+    const { audio, ...numbers } = CLASSES[kind];
+    for (const [key, value] of Object.entries(numbers)) assert.equal(v[key], value, key);
+    assert.deepEqual(v.audio, { ...audio, recorded: { idle: audio.idle, ...audio.recorded } });
     assert.equal(v.filePath, 'models/new-one.glb');
     assert.equal(v.targetLength, v.length);
     assert.equal(v.isTraffic, false);
@@ -316,5 +318,5 @@ test('whatever the game reads from the vehicle is there', () => {
 });
 
 test('every vehicle of the garage has what the physics reads', () => {
-  for (const v of VEHICLES) for (const key of Object.keys(CLASSES.sedan)) assert.ok(Number.isFinite(vehicleOf(v.slug)[key]), `${key} of ${v.slug}`);
+  for (const v of VEHICLES) for (const key of Object.keys(CLASSES.sedan).filter((k) => k !== 'audio')) assert.ok(Number.isFinite(vehicleOf(v.slug)[key]), `${key} of ${v.slug}`);
 });

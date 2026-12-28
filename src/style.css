@@ -436,6 +436,10 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 @media (orientation: portrait) and (max-height: 720px) { /* the small buttons are above the wheel here */
   #touch-drawer { left: auto; right: var(--edge-r); bottom: calc(var(--edge-y) + var(--stack) + 10px); direction: rtl; }
 }
+@media (orientation: portrait) and (min-height: 721px) and (max-width: 480px) { /* three rows, clear of the high beams; its own button stays where it is */
+  #touch-drawer { grid: repeat(3, 46px) / auto-flow 46px; }
+  #touch-drawer [data-command="drawer"] { grid-area: 2 / 1; }
+}
 @media (orientation: landscape) {
   .touch #touch-drawer { left: calc(var(--edge-l) + var(--wheel) + 14px); grid: repeat(3, 46px) / auto-flow 46px; align-content: end; }
   .touch #touch-drawer { bottom: var(--edge-y); }
@@ -663,12 +667,17 @@ body:not(.night) #touch-aux [data-command="beams"] { display: none; }
 #radio svg { flex: none; width: 26px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .driving:not(.touch) #radio[aria-pressed="true"] { background: #1c5fa8; color: var(--white); }
 #radio kbd { flex: none; }
+/* Sound at full, quiet or off: a button above the radio, and one in the drawer on a phone */
+#volume { display: none; }
+.driving:not(.touch) #volume { position: absolute; left: 16px; bottom: 72px; pointer-events: auto; width: auto; min-height: 44px; margin: 0; padding: 6px 10px; display: flex; align-items: center; gap: 8px; border-radius: 10px; background: #14181acc; color: #c4ccd0; font-size: 14px; }
+#volume svg { width: 26px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+[data-sound="quiet"] .high, [data-sound="off"] :is(.low, .high), [data-sound]:not([data-sound="off"]) .none { display: none; }
 @media (max-width: 1100px) { #radio-name { width: 88px; text-align: left; } }
 @media (max-width: 860px) { #radio-name { display: none; } }
-@media (max-width: 640px) { .driving:not(.touch) #radio { bottom: 128px; } } /* above the row of signs */
+@media (max-width: 640px) { .driving:not(.touch) #radio { bottom: 128px; } .driving:not(.touch) #volume { bottom: 180px; } } /* above the row of signs */
 #fps { z-index: 1; }
 #station { position: absolute; left: 0; bottom: calc(100% + 8px); padding: 5px 11px; border-radius: 8px; background: #14181ad0; color: var(--white); font-size: 15px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
-.checking #touch-drawer :is(#station, [data-command="radio"]) { display: none; }
+.checking #touch-drawer :is(#station, [data-command="radio"], [data-command="sound"]) { display: none; }
 @media (orientation: portrait) and (max-height: 720px) { #station { left: auto; right: 0; direction: ltr; } }
 
 /* Free Cruise: no feedback, and what can be done where the car is parked */

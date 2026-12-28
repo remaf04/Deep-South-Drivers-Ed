@@ -6,13 +6,13 @@ const clamp = (v) => Math.min(1, Math.max(0, v));
 
 /**
  * speed in m/s; rain 0..1; night: it is dark; running: the drive goes on. Levels are gains.
- * hum: tires on asphalt, higher and louder with speed; wind: from about 30 mph, a rush at 70.
+ * hum: tires on asphalt, from about 25 mph, higher and louder with speed; wind: a little later, a rush at 70.
  */
 export function mix({ speed, rain = 0, night = false, running = true }) {
   if (!running) return { hum: 0, humHz: 120, humRate: 0.6, wind: 0, windHz: 500, rain: 0, drops: 0, crickets: 0 };
   const v = Math.abs(speed);
   return {
-    hum: 0.2 * clamp(v / 27) ** 1.3 * (1 - 0.3 * rain),
+    hum: 0.2 * clamp((v - 10) / 18) ** 1.1 * (1 - 0.3 * rain),
     humHz: 110 + v * 9,
     humRate: 0.55 + v * 0.018,
     wind: 0.16 * clamp((v - 12) / 20) ** 1.7,

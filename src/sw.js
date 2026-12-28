@@ -1,7 +1,7 @@
 // Offline copy of the game. vite.config.js fills in VERSION, FILES and MODELS at build time.
 const VERSION = '__VERSION__';
 const FILES = ['__FILES__'];
-const MODELS = { __MODELS__: '' }; // car models and what tells one version of each from the next
+const MODELS = { __MODELS__: '' }; // car models and recordings, and what tells one version of each from the next
 const PREFIX = 'drivers-ed-';
 const CACHE = PREFIX + VERSION;
 const GARAGE = `${PREFIX}models`; // these are large: each is kept once its car has been driven, also when the game changes

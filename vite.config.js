@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { defineConfig } from 'vite';
+import { sortClips } from './src/audio/recordings.js';
 import { VEHICLES } from './src/garage.js';
 import { describe } from './src/modelfile.js';
 
@@ -20,7 +21,7 @@ function offlineCopy() {
       const source = readFileSync(join(root, 'src/sw.js'), 'utf8');
       const hash = createHash('sha256').update(source);
       for (const f of files) hash.update(f).update(readFileSync(join(dir, f)));
-      const isModel = (f) => f.endsWith('.glb');
+      const isModel = (f) => f.endsWith('.glb') || (f.startsWith('audio/') && f.endsWith('.mp3')); // kept once its car has been driven
       const list = files.filter((f) => !isModel(f)).map((f) => (f === 'index.html' ? './' : `./${f}`));
       const models = Object.fromEntries(files.filter(isModel).map((f) => [`./${f}`, createHash('sha256').update(readFileSync(join(dir, f))).digest('hex').slice(0, 12)]));
       writeFileSync(join(dir, 'sw.js'), source
@@ -64,8 +65,36 @@ function vehicleModels() {
   };
 }
 
+/** 'virtual:recordings' says which real recordings are in public/audio, by vehicle: { 'ford-f150': ['idle', 'accel'] }. */
+function vehicleRecordings() {
+  const ID = 'virtual:recordings';
+  let folder;
+  return {
+    name: 'vehicle-recordings',
+    configResolved(config) { folder = join(config.publicDir, 'audio'); },
+    resolveId(id) { return id === ID ? `\0${ID}` : null; },
+    load(id) {
+      if (id !== `\0${ID}`) return null;
+      const files = !existsSync(folder) ? [] : readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((f) => f.isFile() && !f.name.startsWith('.')).map((f) => join(f.parentPath, f.name).slice(join(folder, sep).length).split(sep).join('/'));
+      const { there, strange } = sortClips(files, VEHICLES.map((v) => v.slug));
+      for (const f of strange) this.warn(`public/audio/${f} is not played: it should be <vehicle>/idle.mp3, accel.mp3, engine_mid.mp3 or horn.mp3`);
+      return `export default ${JSON.stringify(there)};`;
+    },
+    configureServer(server) {
+      const changed = (file) => {
+        if (!file.startsWith(folder)) return;
+        const module = server.moduleGraph.getModuleById(`\0${ID}`);
+        if (module) server.moduleGraph.invalidateModule(module);
+        server.ws.send({ type: 'full-reload' });
+      };
+      for (const type of ['add', 'unlink', 'change']) server.watcher.on(type, changed);
+    },
+  };
+}
+
 export default defineConfig({
   base: './',
   build: { chunkSizeWarningLimit: 1900 }, // three.js is most of the bundle
-  plugins: [vehicleModels(), offlineCopy()],
+  plugins: [vehicleModels(), vehicleRecordings(), offlineCopy()],
 });

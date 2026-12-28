@@ -20,7 +20,7 @@ export const CAMRY = {
     redlens: ['#7d0b11', 'lens', 'brake'],
     redlight: ['#d2232a', 'lens', 'brake'],
     redwall: ['#4a070b', 'lens', 'brake'],
-    smoke: ['#22262a', 'lens', 'fixed'],
+    smoke: ['#22262a', 'lens', 'reverse'],
     signal: ['#cdd4d7', 'lens', 'turn'],
     redplain: ['#a30d14', 'lens', 'fixed'],
     plate: ['#e9e6d8', 'matte', 'fixed'],

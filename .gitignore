@@ -1,2 +1,4 @@
 node_modules
 dist
+tools/camry/made
+__pycache__

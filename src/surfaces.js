@@ -548,13 +548,13 @@ export function trimwork(extra = {}) {
 /**
  * How the parts of a lit lamp shine, by their own color in diffuseColor: lenses and strips the brightest, the dark housing
  * hardly, and what has another color of its own (amber beside a headlight, a clear pane in a tail lamp) not at all.
- * lit(kind, seen): how much a point glows. kind: 0 a headlight, 1 a brake or tail lamp, 2 a turn signal.
+ * lit(kind, seen): how much a point glows. kind: 0 a headlight, 1 a brake or tail lamp, 2 a turn signal, 3 a clear pane, all of which shines.
  */
 const LAMPLIGHT = `
   float lit(float kind, vec3 seen) {
     float full = smoothstep(0.05, 0.4, dot(seen, vec3(0.2126, 0.7152, 0.0722)));
     float most = max(seen.r, 0.02), tone = clamp((seen.r - (kind < 0.5 ? seen.b : seen.g)) / most, 0.0, 1.0);
-    return kind < 0.5 ? (0.015 + 0.985 * full) * (1.0 - smoothstep(0.3, 0.7, tone)) : kind < 1.5 ? (0.45 + 0.55 * smoothstep(0.14, 0.3, most * 0.4)) * smoothstep(0.2, 0.6, tone) : 0.12 + 0.88 * full;
+    return kind < 0.5 ? (0.015 + 0.985 * full) * (1.0 - smoothstep(0.3, 0.7, tone)) : kind < 1.5 ? (0.45 + 0.55 * smoothstep(0.14, 0.3, most * 0.4)) * smoothstep(0.2, 0.6, tone) : kind < 2.5 ? 0.12 + 0.88 * full : 1.0;
   }`;
 /** Puts it into a shader. kind and glow: as lit() has them, kind below 0 for what does not shine; keeps: does it keep its color in any light? */
 const shining = (shader, kind, glow, keeps, marks = keeps) => shader.fragmentShader
@@ -568,7 +568,7 @@ const colorIn = (hex) => { const c = new THREE.Color(hex); return `vec3(${[c.r, 
 export function lampwork(kind, color, dim = false) {
   const material = trimwork();
   const { onBeforeCompile } = material;
-  const tone = kind === 'head' ? '0.0' : kind === 'turn' ? '2.0' : '1.0';
+  const tone = kind === 'head' ? '0.0' : kind === 'turn' ? '2.0' : kind === 'clear' ? '3.0' : '1.0';
   material.onBeforeCompile = (shader) => {
     onBeforeCompile(shader);
     Object.assign(shader.uniforms, { lampMark });

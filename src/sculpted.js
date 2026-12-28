@@ -67,17 +67,64 @@ function mirrored(g) {
 }
 
 const unpacked = new Map();
-/** A vehicle in the parts that buildModel() in vehicles.js gives. look: one of LOOKS there. */
-export function sculpted({ slug, axle, track, wheelRadius: r }, look) {
+const piecesOf = (slug) => {
   const body = SCULPTED[slug];
   if (!unpacked.has(slug)) unpacked.set(slug, unpack(body, cabinCode(...body.cabin, 0)));
-  const { half, wheel, single, still } = unpacked.get(slug)[look];
-  const both = (g) => mergeGeometries([g, mirrored(g)]);
+  return unpacked.get(slug);
+};
+const both = (g) => mergeGeometries([g, mirrored(g)]);
+
+/** A vehicle in the parts that buildModel() in vehicles.js gives. look: one of LOOKS there. */
+export function sculpted({ slug, axle, track, wheelRadius: r }, look) {
+  const { half, wheel, single, still } = piecesOf(slug)[look];
   const spots = [-axle, axle].flatMap((x) => [-1, 1].map((s) => ({ x, s })));
   const at = (g, { x, s }) => (s > 0 ? g.clone() : mirrored(g)).translate(x, r, (s * track) / 2);
-  const alone = [...(single ? [single.fixed] : []), ...(still ? spots.map((spot) => at(still.fixed, spot)) : [])]; // wipers and the fin; calipers
+  const rest = [half.fixed, half.window, ...(half.reverse ? [half.reverse] : [])].map(both);
+  const alone = [...(single ? [single.fixed] : []), ...(still ? spots.map((spot) => at(still.fixed, spot)) : [])]; // wipers; calipers
   return {
     shell: both(half.shell), cover: half.cover ? both(half.cover) : null, head: both(half.head), brake: both(half.brake), left: mirrored(half.turn), right: half.turn,
-    ...onWheels([both(half.fixed), both(half.window), ...alone], spots.map((spot) => ({ g: at(wheel.fixed, spot), x: spot.x, r }))),
+    ...onWheels([...rest, ...alone], spots.map((spot) => ({ g: at(wheel.fixed, spot), x: spot.x, r }))),
+  };
+}
+
+/** The triangles of g whose middle is(x, y, z), as a shape of their own. */
+function only(g, is) {
+  const { array: p } = g.attributes.position;
+  const kept = [];
+  for (let i = 0; i < p.length; i += 9) if (is(...[0, 1, 2].map((k) => (p[i + k] + p[i + 3 + k] + p[i + 6 + k]) / 3))) kept.push(i / 3);
+  const part = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize: n }] of Object.entries(g.attributes)) {
+    const own = new Float32Array(kept.length * 3 * n);
+    kept.forEach((corner, k) => own.set(array.subarray(corner * n, (corner + 3) * n), k * 3 * n));
+    part.setAttribute(name, new THREE.BufferAttribute(own, n));
+  }
+  return part;
+}
+
+/** A lamp the way lampBoxes() in coachwork.js gives them, with its own shape. It glows from the middle of main. */
+function lampOf(geometry, main = geometry) {
+  main.computeBoundingBox();
+  const { min, max } = main.boundingBox;
+  const { x: deep, y: tall, z: wide } = main.boundingBox.getSize(new THREE.Vector3());
+  return Object.assign([deep, tall, wide, max.x > 0 ? max.x : min.x, (min.y + max.y) / 2, (min.z + max.z) / 2], { geometry });
+}
+
+/**
+ * The same vehicle for the student, whose car lights each lamp by itself, sweeps its wipers, steers and rolls: without wipers,
+ * wheels and lamps in fixed. wheel(side) and caliper(side) stand round their hub, side -1 on the left and 1 on the right.
+ */
+export function sculptedOwn({ slug }) {
+  const { half, wheel, still } = piecesOf(slug).fine;
+  const pair = (g) => [lampOf(mirrored(g)), lampOf(g.clone())];
+  const turns = [only(half.turn, (x) => x < 0), only(half.turn, (x) => x > 0)]; // the back, the front
+  const high = (x, y) => y > 1.2; // the brake lamp in the back glass
+  const sided = (g) => (side) => (side > 0 ? g.clone() : mirrored(g));
+  return {
+    shell: both(half.shell), fixed: both(half.fixed), windows: both(half.window), cover: both(half.cover), wheel: sided(wheel.fixed), caliper: sided(still.fixed),
+    lamps: {
+      head: [mirrored(half.head), half.head.clone()].map((g) => lampOf(g, only(g, (x, y) => y > 0.5))), // not from the fog lamps
+      brake: pair(only(half.brake, (...at) => !high(...at))), high: lampOf(both(only(half.brake, high))), reverse: pair(half.reverse),
+      left: turns.map((g) => lampOf(mirrored(g))), right: turns.map((g) => lampOf(g)),
+    },
   };
 }

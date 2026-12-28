@@ -681,7 +681,7 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 - When you drive any of the ten vehicles but the Ram 1500, the game uses a detailed model by another artist, in all views and in the menu.
 - These nine files are the only exception to the "zero external assets" rule. Everything else, including the Ram 1500, is still drawn by the game.
 - Only models that a free game may share (CC BY 4.0, CC0 or CC BY-NC-SA 4.0) are allowed, with the maker's emblems and lettering removed. The Credits page names each model, artist and license, and what was changed. A test refuses any other license.
-- The Camry, RAV4, Equinox, F-150 and Silverado are CC BY-NC-SA 4.0: the game must stay free, without ads and without promoting a business. If that changes, those five files come out first.
+- The Camry, RAV4, Equinox, F-150 and Silverado are CC BY-NC-SA 4.0: the game must stay free, without ads and without promoting a business. If that changes, those five files come out first. (Since then the Camry has a body of its own and its file is gone; see the end. Four are left.)
 - Traffic and parked cars keep the drawn bodies, so that busy streets stay smooth.
 - A model is fetched the first time its car is chosen. Until it arrives, or if it can't be loaded, the drawn car is used. Once driven, it also works offline; the rest of the game works offline from the first visit.
 - Size, handling, physics and grading don't change.
@@ -901,3 +901,23 @@ Every drawn detail on the ten bodies is now a solid part. No picture is left on 
 - On phones, other drivers' cars keep the simpler paint without clear coat, as before.
 - Outlines, sizes, physics and the downloaded models are unchanged.
 - Tests check that no vehicle material has a picture, that lamps are at least 3.5 cm deep behind their covers, that grille bars stand before their plates, and that one can look between the spokes at the brake and barrel.
+
+## The Toyota Camry, made from scratch
+The Camry, the default car, has a new body made for this game. It replaces both the downloaded model that the student drove and the drawn body of other drivers' Camrys.
+
+- **One smooth body** instead of panels: shaped from the measured outlines, with creases in the doors, hood and trunk, thin gaps round doors, hood and trunk lid, and shade in the corners.
+- **Front:** a slim upper grille whose slats run through the middle, honeycomb mesh below, headlights behind clear covers and a silver lip.
+- **Rear:** sunken tail lamps, a spoiler, a diffuser with dark panels and a fin in its middle, and bright twin tail pipes in a black opening on each side.
+- **Roof** in black that ends in one line at the corner of the back glass, with a shark fin.
+- **Wheels** with ten thin spokes in five pairs, brake discs and calipers.
+- **The student's car** steers and rolls its wheels, sweeps its wipers, and has working headlights, tail, brake and reverse lights and turn signals.
+
+### Decisions
+- No badges, letters or logos anywhere.
+- The downloaded Camry's file is deleted. The shape comes from our own outlines; that model was only looked at for comparison.
+- Length, width, wheelbase and wheels are exactly those in `vehicles.config.js` at every distance. The height is exact up close and up to 3 cm less from 80 m. A test holds them to it.
+- It has 24,514 triangles up close, 2,332 from 45 m and 1,068 from 80 m, against about 63,550 at any distance for the downloaded one.
+- It wears the sign on its roof but no green stripe, like the downloaded cars.
+- Seen from outside, wipers of all the game's own bodies now lie on the glass; before, they were partly sunk into it.
+- The scripts that make the body are in `tools/camry`.
+- Physics, grading and the view from the seat are unchanged.

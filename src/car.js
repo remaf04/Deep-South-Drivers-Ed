@@ -12,6 +12,7 @@ import { lampwork, lenswork, paintwork, shade, shadePlane, trimwork } from './su
 import { buildBody, lampBoxes, lampShape } from './coachwork.js';
 import { windshieldOf } from './looks.js';
 import { modelLamps, skinLamps } from './modellamps.js';
+import { isSculpted, sculptedOwn } from './sculpted.js';
 import { bodyOf, caliper, smooth, wheel } from './vehicles.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
 
@@ -38,8 +39,8 @@ const spotsOf = (list) => list.flatMap(({ geometry }) => {
 
 /** Two wipers and the raindrops they clear, on a windshield plane. */
 class Windshield {
-  /** foot: base of the glass; lean: unit vector up the glass, both in the x-y plane of the car; wide: how much wider the cab is than a sedan's. */
-  constructor(foot, lean, wipers, { half, drops, tall = 0.92, wide = 1 }) {
+  /** foot: base of the glass; lean: unit vector up the glass, both in the x-y plane of the car; wide: how much wider the cab is than a sedan's; face: 1 seen from the seat, -1 from outside. */
+  constructor(foot, lean, wipers, { half, drops, tall = 0.92, wide = 1, face = 1 }) {
     const { pivots, reach, rest } = wipers;
     this.rest = rest; // angle of the parked arms
     this.swing = swingLimit(wipers.glass, wipers) - rest;
@@ -51,9 +52,9 @@ class Windshield {
     this.reach = reach;
     this.arms = pivots.map((x) => {
       const arm = new THREE.Group();
-      arm.position.set(x * wide, PIVOT_Y, 0.015);
+      arm.position.set(x * wide, PIVOT_Y, 0.015 * face);
       const blade = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.72, 0.022, 0.012).translate(reach * 0.64, 0, 0), mat('#0d0f10'));
-      const rod = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.62, 0.012, 0.012).translate(reach * 0.31, 0, 0.012), mat('#17191b'));
+      const rod = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.62, 0.012, 0.012).translate(reach * 0.31, 0, 0.012 * face), mat('#17191b'));
       arm.add(blade, rod);
       this.root.add(arm);
       return arm;
@@ -135,6 +136,7 @@ export class CarModel {
     if (this.body) { discard(this.root, [this.glow]); this.root.clear(); }
     const { front: L, wheelRadius: r, axle } = CAR;
     const custom = bodyOf(CAR.slug);
+    const made = !custom && isSculpted(CAR.slug) ? sculptedOwn(CAR) : null;
     const body = new THREE.Group();
     this.body = body;
     body.position.y = -CAR.rideHeight; // model is drawn from the ground up
@@ -144,7 +146,7 @@ export class CarModel {
     body.add(this.nose, this.cabin);
 
     const shaded = (mesh) => Object.assign(mesh, { castShadow: CAR.castShadow, receiveShadow: CAR.receiveShadow });
-    // Every car of the school is white, with a green stripe and the sign on its roof.
+    // Every car of the school is white, with the sign on its roof; those put together from panels have a green stripe too.
     const parts = buildBody(CAR);
     const [coat, shades] = [paintwork(PAINT), trimwork()];
     if (custom) {
@@ -152,6 +154,10 @@ export class CarModel {
         const own = () => Object.assign(material.clone(), tinted ? { color: new THREE.Color(PAINT) } : {}); // as its maker had it
         this.nose.add(shaded(new THREE.Mesh(geometry.clone(), tinted && CAR.lacquer ? paintwork(PAINT) : own())));
       }
+    } else if (made) {
+      const solid = (g, material) => Object.assign(new THREE.Mesh(g, material), { castShadow: true });
+      this.nose.add(solid(made.shell, paintwork(PAINT, { vertexColors: true })), solid(made.fixed, shades), new THREE.Mesh(made.cover, lenswork()));
+      this.cabin.add(solid(made.windows, shades));
     } else {
       this.nose.add(merged(parts.painted, coat), merged(parts.trim, shades));
       this.cabin.add(merged(parts.windows, shades));
@@ -167,7 +173,7 @@ export class CarModel {
     const red = lamp('#6b1014', '#ff2418', 'brake');
     const amber = lamp('#6a1c12', '#ffa412', 'turn'); // unlit, one at the back is as dark as the tail lamp around it, and one at the front clear
     const clear = { off: custom ? mat('#aaa294') : shades, on: amber.on };
-    const white = lamp('#8d9296', '#ffffff', 'head');
+    const white = lamp('#8d9296', '#ffffff', made ? 'clear' : 'head');
     const head = lamp('#dfe5e8', '#ffffff', 'head');
     const tail = custom ? new THREE.MeshBasicMaterial({ color: '#a01812' }) : lampwork('brake', '#b51a13', true);
     const glassy = custom?.lamps; // the lamps of the model itself light up
@@ -217,7 +223,7 @@ export class CarModel {
         mine?.(on, dim);
       };
     };
-    const lamps = glassy ? modelLamps(custom, CAR) : custom ? skinLamps(custom, lampBoxes(CAR)) : lampBoxes(CAR);
+    const lamps = glassy ? modelLamps(custom, CAR) : custom ? skinLamps(custom, lampBoxes(CAR)) : made?.lamps ?? lampBoxes(CAR);
     const stops = lights.brake ?? lights.tail; // without brake lights of their own, the tail lights get brighter
     for (const [kind, list] of [['brake', stops], ['reverse', lights.reverse], ['head', lights.head]]) if (list) lamps[kind] = spotsOf(list);
     for (const side of ['left', 'right']) if (lights[side]) lamps[side] = lamps[side].map((at, i) => spotsOf(lights[side]).find(([, , , x]) => (i ? x > 0 : x < 0)) ?? at); // the back, the front
@@ -252,10 +258,11 @@ export class CarModel {
           for (const { geometry, material } of list) group.add(shaded(new THREE.Mesh(geometry.clone(), material.clone())));
         }
       } else if (!custom) {
-        const mesh = new THREE.Mesh(smooth([wheel(CAR, r, 0.24, i % 2 ? 1 : -1)]), shades);
+        const side = i % 2 ? 1 : -1;
+        const mesh = new THREE.Mesh(made ? made.wheel(side) : smooth([wheel(CAR, r, 0.24, side)]), shades);
         mesh.castShadow = true;
         spin.add(mesh);
-        steer.add(new THREE.Mesh(caliper(r, 0.24, i % 2 ? 1 : -1), shades));
+        steer.add(new THREE.Mesh(made ? made.caliper(side) : caliper(r, 0.24, side), shades));
       }
       steer.add(spin);
       steer.position.set(i < 2 ? axle : -axle, 0, (i % 2 ? 1 : -1) * (CAR.track / 2));
@@ -266,7 +273,7 @@ export class CarModel {
     const { top, foot } = windshieldOf(CAR);
     const slope = Math.hypot(top[0] - foot[0], top[1] - foot[1]);
     const lean = [(top[0] - foot[0]) / slope, (top[1] - foot[1]) / slope];
-    this.glass = new Windshield([foot[0] + lean[1] * 0.012, foot[1] - lean[0] * 0.012], lean, OUTSIDE_WIPERS, { half: 0.7, drops: 0 });
+    this.glass = new Windshield([foot[0] + lean[1] * 0.012, foot[1] - lean[0] * 0.012], lean, OUTSIDE_WIPERS, { half: 0.7, drops: 0, face: -1 });
     this.glass.root.visible = !custom;
     this.cabin.add(this.glass.root);
     // What the driver sees from the seat, in place of the cabin and the nose

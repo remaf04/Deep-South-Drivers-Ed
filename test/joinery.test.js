@@ -8,7 +8,7 @@ import { VEHICLES } from '../src/garage.js';
 import { HARDWARE } from '../src/hardware.js';
 import { carve, panel, rim, sweep, within } from '../src/joinery.js';
 import { outlineOf } from '../src/looks.js';
-import { isSculpted, sculpted } from '../src/sculpted.js';
+import { isSculpted, sculpted, sculptedOwn } from '../src/sculpted.js';
 import { FINISH, fleetwork, lampwork, lenswork, paintwork, trimwork } from '../src/surfaces.js';
 import { buildModel, LOOKS, wholeOf } from '../src/vehicles.js';
 import { spokesOf, wheel } from '../src/wheels.js';
@@ -99,6 +99,22 @@ test('a sculpted body is the same on both sides, light enough for traffic, and l
       assert.ok(wrong < (p.count / 3) * 0.02, `${v.name} ${look}: ${wrong} inside out`);
     }
   }
+});
+
+test("the student's sculpted car is the same car, with lamps, wheels and wipers that can move by themselves", () => {
+  const v = VEHICLES.find((one) => one.slug === 'toyota-camry');
+  const { shell, fixed, windows, wheel, caliper, lamps } = sculptedOwn(v);
+  const count = (...shapes) => shapes.reduce((n, g) => n + g.attributes.position.count / 3, 0);
+  const { head, brake, high, reverse, left, right } = lamps;
+  const lit = [...head, ...brake, high, ...reverse, ...left, ...right].map((at) => at.geometry);
+  const round = [-1, 1].flatMap((side) => [wheel(side), caliper(side)]);
+  const wipers = 96;
+  assert.equal(count(shell, fixed, windows, ...lit, ...round, ...round) + wipers / 2, count(wholeOf(v.slug, 'fine')));
+  for (const pair of [head, brake, reverse]) assert.ok(pair[0][5] < -0.4 && pair[1][5] > 0.4, 'left, then right');
+  for (const [side, [behind, ahead]] of [[-1, left], [1, right]]) assert.ok(behind[3] < -2 && ahead[3] > 1.8 && behind[5] * side > 0.4 && ahead[5] * side > 0.4, 'the back, then the front');
+  assert.ok(head.every((at) => at[4] > 0.65 && at[4] < 0.8), 'headlights glow from the headlight, not from the fog lamp');
+  assert.ok(high[4] > 1.2 && Math.abs(high[5]) < 0.01);
+  for (const g of round) { g.computeBoundingBox(); assert.ok(Math.abs(g.boundingBox.min.y) <= v.wheelRadius + 0.001, 'round their hub'); }
 });
 
 test('grilles are bars that stand before a sunken plate', () => {

@@ -26,6 +26,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/looks.js` | What the driver sees of each vehicle from the seat, its wheels, and its outlines at its real size |
 | `src/outlines.js` | The outlines of the ten vehicles from the side, front, back and above, as plain numbers in metres |
 | `src/coachwork.js` | Builds the bodies from those outlines: skin, glass, grilles, bumpers, mirrors and lamps |
+| `src/sculpted.js`, `src/sculpted.camry.js` | The Toyota Camry's body, made by `tools/camry` |
 | `src/joinery.js` | Tools for solid parts: cuts openings into a body, sinks panels in, and runs bars along it |
 | `src/hardware.js` | What the ten vehicles have in and on them: lamp parts, grille bars, fog lamps and exhausts, as plain numbers |
 | `src/lamps.js`, `src/wheels.js` | Headlights and taillights with their covers; tires, rims, spokes and brakes |
@@ -106,7 +107,7 @@ It then runs full screen and without a connection. New versions download by them
 
 ## Vehicle models
 
-The game draws all ten vehicles itself. When you drive any of them but the Ram 1500, it uses a finer model by another artist instead:
+The game has a body of its own for all ten vehicles. When you drive any of them but the Toyota Camry and the Ram 1500, it uses a finer model by another artist instead:
 
 | Vehicle | Model | Artist | License |
 | --- | --- | --- | --- |
@@ -114,7 +115,6 @@ The game draws all ten vehicles itself. When you drive any of them but the Ram 1
 | Honda Civic | [Honda Civic Sedan](https://sketchfab.com/3d-models/honda-civic-sedan-984ce5b8b71b4290be22b9f5cba78c1c) | [Nieve5677](https://sketchfab.com/niev) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Honda CR-V | [2025 Honda CR-V 1.5 VTEC Turbo CVT](https://sketchfab.com/3d-models/2025-honda-cr-v-15-vtec-turbo-cvt-91c6673859444597bf006a0ef8570005) | [Palma123 JAAT](https://sketchfab.com/palma123.jaat) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Toyota Corolla | [Toyota Corolla 2020](https://sketchfab.com/3d-models/toyota-corolla-2020-6d7d34ee42734d1ab28a6b1f1c5fc4fc) | [ItsDiyor](https://sketchfab.com/ItsDiyor) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Toyota Camry | [2019 Toyota Camry Hybrid XSE](https://sketchfab.com/3d-models/2019-toyota-camry-hybrid-xse-2970152b253d4dd29bb7e7b702d2ce60) | [Ddiaz Design](https://sketchfab.com/ddiaz-design) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
 | Toyota RAV4 | [2021 Toyota RAV4 Prime Hybrid E-Four](https://sketchfab.com/3d-models/2021-toyota-rav4-prime-hybrid-e-four-411da54827634c5abd462ab4e9e0eb34) | [Ddiaz Design](https://sketchfab.com/ddiaz-design) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
 | Chevrolet Equinox | [2018 Chevrolet Equinox Premier](https://sketchfab.com/3d-models/2018-chevrolet-equinox-premier-ffb97bdc35e44ce6a03cebc1eef7d025) | [Ddiaz Design](https://sketchfab.com/ddiaz-design) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
 | Ford F-150 | [2015 Ford F-150 Lariat Super Cab](https://sketchfab.com/3d-models/2015-ford-f-150-lariat-super-cab-a684f94fa7c747dba8f79e8569054578) | [Ddiaz Design](https://sketchfab.com/ddiaz-design) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
@@ -122,7 +122,11 @@ The game draws all ten vehicles itself. When you drive any of them but the Ram 1
 
 All were simplified, repainted and fitted to the game, and the maker's emblems and lettering were removed. Traffic and parked cars keep the drawn bodies, because a downtown street shows dozens at once.
 
-**The five CC BY-NC-SA models are for non-commercial use only.** The game may use them while it is free, shows no ads and promotes no business. If that changes, delete those five files from `public/models` first; the game then draws those cars itself. The changed files in this repository keep the same license, CC BY-NC-SA 4.0, and so must anything made from them.
+**The four CC BY-NC-SA models are for non-commercial use only.** The game may use them while it is free, shows no ads and promotes no business. If that changes, delete those four files from `public/models` first; the game then draws those cars itself. The changed files in this repository keep the same license, CC BY-NC-SA 4.0, and so must anything made from them.
+
+### The Toyota Camry
+
+The Camry, the school's own car, is the same whether you or others drive it. It was made for this game: `tools/camry` works its shape out from the measured outlines in `src/outlines.js` and writes `src/sculpted.camry.js`. [How to run it](tools/camry/README.md).
 
 ### Add a vehicle
 

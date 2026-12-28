@@ -53,7 +53,7 @@ const TIP_LONG = 4;
 const TIP_SHORT = 2;
 const TIP_NEAR = { slow: 50, move: 45 }; // m, or TIP_LONG seconds away at higher speeds
 // The parking lot
-const LOT_TOLERANCE = 2; // mph over its limit
+const LOT_TOLERANCE = 5; // mph over its limit
 const LOT_REPEAT = 3; // s until speeding, a jerk or the curb costs again
 const FLOORED = 0.85; // of the gas pedal
 const SLAMMED = 0.8; // of the brake pedal

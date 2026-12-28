@@ -103,7 +103,7 @@ function graded(coaching = false) {
   const exam = new Exam();
   exam.coaching = coaching;
   exam.restart();
-  const go = (seconds, state = {}, lot = {}) => { for (let i = 0; i < Math.round(seconds * 60); i++) exam.update(STEP, { mph: Math.abs(state.speed ?? 0) * 2.237, limit: 10, signal: null, look: null, place: { type: 'lot', limit: 10 }, ...state, lot: { events: [], firm: false, drill: 0, ...lot } }); };
+  const go = (seconds, state = {}, lot = {}) => { for (let i = 0; i < Math.round(seconds * 60); i++) exam.update(STEP, { mph: Math.abs(state.speed ?? 0) * 2.237, limit: 15, signal: null, look: null, place: { type: 'lot', limit: 15 }, ...state, lot: { events: [], firm: false, drill: 0, ...lot } }); };
   return { exam, go, lost: () => exam.log.map((e) => `${e.points} ${e.message}`) };
 }
 
@@ -126,12 +126,12 @@ test('pedals: flooring it or slamming the brakes costs 2, unless someone is in t
   assert.deepEqual(coached.lost(), [jerky]);
 });
 
-test('over 12 mph costs 2, and again every 3 seconds', () => {
+test('over 20 mph costs 2, and again every 3 seconds', () => {
   const s = graded();
-  s.go(5, { speed: 11.9 / 2.237 });
+  s.go(5, { speed: 19.9 / 2.237 });
   assert.deepEqual(s.lost(), []);
-  s.go(5, { speed: 14 / 2.237 });
-  assert.deepEqual(s.lost(), Array(2).fill('2 Speeding in the parking lot, 14 in a 10 zone'));
+  s.go(5, { speed: 22 / 2.237 });
+  assert.deepEqual(s.lost(), Array(2).fill('2 Speeding in the parking lot, 22 in a 15 zone'));
 });
 
 test('a held key is gentle on the lot, and never jerky on its own', () => {

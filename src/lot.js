@@ -11,6 +11,7 @@ export const STALL = { width: 3, depth: 5.6 };
 export const AISLES = { south: -14, north: 12, front: 26, west: -76, middle: 14, east: 72 };
 const { south: S, north: N, middle: M, east: E } = AISLES;
 export const LANE = 1.9; // keep right: metres from the middle of an aisle
+export const LOT_LIMIT = 15; // mph
 
 /** Paved ground, one outline: the lot, the lane along the stores and the way out. */
 export const OUTLINE = [
@@ -116,7 +117,7 @@ export class LotNetwork {
 
   height = (x, z) => (this.raised(x, -z) ? CURB : 0);
 
-  locate() { return { type: 'lot', limit: 10 }; }
+  locate() { return { type: 'lot', limit: LOT_LIMIT }; }
 
   /** What a car can hit; signs add their own posts. */
   solids() {
@@ -522,7 +523,7 @@ export class LotHazards {
     this.traffic = traffic;
     this.rng = rng;
     this.easy = true; // keys press the pedals gently
-    this.tolerance = 2; // mph over the limit before the speed shows red
+    this.tolerance = 5; // mph over the limit before the speed shows red
     this.failedYield = { kind: 'lotyield', message: 'Failed to yield in parking lot' };
     this.warnAhead = 1.2; // s of driving, on top of YIELD_WARN
     this.weather = { cloud: 0, rain: 0, wet: 0, raining: false };
@@ -648,7 +649,8 @@ export class LotHazards {
     if (ped.behind) return step?.id === 'reverse' || (step?.id === 'forward' && x > DRILL_X - 5 && dz < -0.6);
     if (step?.bar !== ped.bar) return false;
     const far = Math.hypot((ped.from[0] + ped.to[0]) / 2 - x, -(ped.from[1] + ped.to[1]) / 2 - z);
-    return far < (ped.far ?? NEAR[1]) && far > Math.max(NEAR[0], 5 + speed * 2.2);
+    const room = Math.max(NEAR[0], 5 + speed * 2.2); // to stop
+    return far < Math.max(ped.far ?? NEAR[1], room + 5) && far > room;
   }
 
   /** Is the student's own car where they are about to walk? */

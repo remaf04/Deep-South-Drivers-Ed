@@ -10,7 +10,7 @@ const BACKDROP = '#c9d8d6';
 
 export class Portraits {
   /** onPicture(slug, canvas) is told of each one. */
-  constructor(renderer, onPicture) { Object.assign(this, { renderer, onPicture, left: [] }); }
+  constructor(renderer, onPicture) { Object.assign(this, { renderer, onPicture, left: [], taken: 0 }); }
 
   /** A vehicle whose body is ready for its picture. */
   add(slug) { this.left.push(vehicleOf(slug)); }
@@ -50,6 +50,7 @@ export class Portraits {
     scene.remove(...meshes);
     paint.dispose();
     this.onPicture(v.slug, canvas);
+    this.taken++;
     if (!this.left.length) this.set = null;
   }
 

@@ -263,7 +263,6 @@ export class Cabin {
         [bar(at(-0.38, 1.3, 0.715), at(-0.38, 0.9, 0.8), 0.045, 0.015), DARK], // seat belt
         [post(at(-0.98, 0.88, 0.83), at(-0.98, 1.4, 0.72), 0.05, 0.045), this.trim.pillar],
         [post(at(-1.34, 1.4, 0.72), at(-1.75, 0.92, 0.8), 0.12, 0.05), this.trim.pillar],
-        [post(at(0.745, 0.822, 0.85), at(0.725, 0.925, 0.965), 0.026, 0.018), DARK], // arm of the side mirror
       ];
     });
   }

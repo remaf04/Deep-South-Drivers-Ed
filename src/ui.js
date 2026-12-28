@@ -264,12 +264,12 @@ class TouchControls {
 }
 
 export class UI {
-  constructor({ net, scenarios, quick, story, settings, onTab, onStart, onStory, onCruise, onGarageClosed, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, onSettings, onTestVoice, glance, view }) {
+  constructor({ net, scenarios, quick, story, settings, onTab, onStart, onStory, onCruise, onFrenzy, skills, skillsGot, onSkill, onGarageClosed, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, onSettings, onTestVoice, glance, view }) {
     Object.assign(this, { onPractice, canPractice, onGarageClosed, settings });
     this.story = story;
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go',
-        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'set-blur', 'set-bloom', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'volume', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coach-name', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go', 'frenzy-go', 'skills',
+        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'set-blur', 'set-bloom', 'set-tips', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'volume', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -309,6 +309,9 @@ export class UI {
       onCommand(button.dataset.command);
     });
     this.el['cruise-go'].addEventListener('click', () => onCruise());
+    this.el['frenzy-go'].addEventListener('click', () => onFrenzy());
+    this.skillsGot = skillsGot;
+    this.buildSkills(skills, onSkill);
     this.drawer = this.el.touch.querySelector('#touch-drawer');
     this.frames = { count: 0, since: 0 };
     this.watchSettings(onSettings, onTestVoice);
@@ -377,7 +380,7 @@ export class UI {
     on('test-voice', 'click', onTestVoice);
     on('reset-settings', 'click', () => settings.reset());
     on('set-voice', 'change', () => settings.set('voice', el['set-voice'].checked));
-    for (const name of ['fps', 'blur', 'bloom']) on(`set-${name}`, 'change', () => settings.set(name, el[`set-${name}`].checked));
+    for (const name of ['fps', 'blur', 'bloom', 'tips']) on(`set-${name}`, 'change', () => settings.set(name, el[`set-${name}`].checked));
     for (const name of ['sounds', 'speech']) {
       on(`set-${name}`, 'input', () => settings.set(name, el[`set-${name}`].value / 100));
     }
@@ -474,7 +477,7 @@ export class UI {
     }
     el.scenarios.classList.toggle('night', values.night);
     this.pages.update();
-    for (const name of ['fps', 'blur', 'bloom']) el[`set-${name}`].checked = values[name];
+    for (const name of ['fps', 'blur', 'bloom', 'tips']) el[`set-${name}`].checked = values[name];
     el.fps.hidden = !values.fps;
     if (document.body.classList.toggle('large', values.text === 'large') !== this.large) {
       this.large = values.text === 'large';
@@ -508,6 +511,30 @@ export class UI {
   }
 
   // -------------------------------------------------------------- menu
+
+  /** The situations of the Skills page, each a button. */
+  buildSkills(skills, onSkill) {
+    this.el.skills.append(...skills.map(({ id, name, blurb }, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.skill = id;
+      for (const [tag, text] of [['i', i + 1], ['b', name], ['small', blurb], ['span', '']]) button.append(Object.assign(document.createElement(tag), { textContent: text }));
+      button.addEventListener('click', () => onSkill(id));
+      const li = document.createElement('li');
+      li.append(button);
+      return li;
+    }));
+    this.drawSkills();
+  }
+
+  /** A mark on those that have been done right. */
+  drawSkills() {
+    for (const button of this.el.skills.querySelectorAll('button')) {
+      const got = this.skillsGot.has(button.dataset.skill);
+      button.classList.toggle('got', got);
+      button.lastElementChild.textContent = got ? 'Done' : '';
+    }
+  }
 
   buildMenu(net, scenarios, onStart) {
     const { map, scenarios: list, controls } = this.el;
@@ -602,7 +629,7 @@ export class UI {
   startExam(scenario, score = 100, practice = false) {
     document.body.classList.toggle('practice', practice || !!scenario.free); // no score on show
     document.body.classList.toggle('cruise', !!scenario.free);
-    const [title, note] = scenario.free ? ['FREE CRUISE', 'No score, just drive'] : ['PRACTICE', 'Does not count'];
+    const [title, note] = scenario.skill ? ['SKILLS PRACTICE', scenario.name] : scenario.frenzy ? ['TRAFFIC FRENZY', 'No crash yet'] : scenario.free ? ['FREE CRUISE', 'No score, just drive'] : ['PRACTICE', 'Does not count'];
     this.el.rehearsal.children[0].textContent = title;
     this.el.rehearsal.children[1].textContent = note;
     this.darken(!!scenario.night);
@@ -619,7 +646,11 @@ export class UI {
     this.setScore(score, false);
     this.toggleDrawer(scenario.level === 'dmv');
     delete this.shown.check;
+    delete this.shown.tally;
   }
+
+  /** Under the title of a drive without a score: how it is going. */
+  tally(text) { this.set('tally', text, (v) => { this.el.rehearsal.children[1].textContent = v; }); }
 
   /** A word that goes by itself: which camera it is now. */
   say(text) {
@@ -750,7 +781,7 @@ export class UI {
     this.set('coach-keys', tip?.keys.join(' ') ?? '', (v) => {
       el['coach-keys'].replaceChildren(...v.split(' ').filter(Boolean).map((key) => Object.assign(document.createElement('kbd'), { textContent: key })));
     });
-    this.set('coach-tone', tip?.tone ?? '', (v) => { el.coach.className = v; });
+    this.set('coach-tone', tip?.tone ?? '', (v) => { el.coach.className = v; el['coach-name'].textContent = v === 'aim' ? 'Tip:' : 'Coach:'; });
     if (tip) el['coach-bar'].style.transform = `scaleX(${Math.max(0, tip.left / tip.seconds).toFixed(3)})`;
     this.set('advice', this.touching ? (advice?.text ?? '').replace(/ \([A-Z]\)/, '') : advice?.text ?? '', (v) => { el.advice.textContent = v; el.advice.hidden = !v; });
     this.set('advice-kind', advice?.kind ?? '', (v) => { el.advice.className = v; });
@@ -856,7 +887,7 @@ export class UI {
       ['Looking back', of(looks, 'looks before backing up'), lost('look')],
       ['Yielding', yields.done ? of(yields, 'yields made') : 'No one in the way', lost('lotyield')],
       ['Pedal control', count('jerk') ? `Jerky ${times(count('jerk'))}` : 'Smooth', lost('jerk')],
-      ['Lot speed', count('lotspeed') ? `Over the limit ${times(count('lotspeed'))}` : 'Kept to 10 mph', lost('lotspeed')],
+      ['Lot speed', count('lotspeed') ? `Over the limit ${times(count('lotspeed'))}` : 'Kept to 15 mph', lost('lotspeed')],
       ['Cones and curbs', lost('cone') + lost('curb') ? `Touched or missed ${times(count('cone') + count('curb'))}` : 'No contact', lost('cone') + lost('curb')],
       ['Staying on course', lost('line') + lost('cut') ? 'Left the line or crossed stalls' : 'Kept to the line and the aisles', lost('line') + lost('cut')],
       tipRow, crashRow,

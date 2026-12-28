@@ -15,7 +15,7 @@ function offlineCopy() {
     configResolved(config) { root = config.root; },
     writeBundle({ dir }) {
       const files = readdirSync(dir, { recursive: true, withFileTypes: true })
-        .filter((f) => f.isFile() && f.name !== 'sw.js' && !f.name.startsWith('draco_')) // Draco: only for compressed models
+        .filter((f) => f.isFile() && f.name !== 'sw.js' && !f.name.startsWith('draco_') && !f.parentPath.endsWith('launch')) // Draco: only for compressed models; iPhones keep the launch pictures themselves
         .map((f) => join(f.parentPath, f.name).slice(join(dir, sep).length).split(sep).join('/'))
         .sort();
       const source = readFileSync(join(root, 'src/sw.js'), 'utf8');

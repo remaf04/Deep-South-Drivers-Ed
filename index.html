@@ -12,9 +12,68 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Driver's Ed">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-startup-image" href="./launch/750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1260x2736.png" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="./launch/1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<style>
+/* The loading screen: here, not in the style sheet, so that it is the first thing there is to see */
+html, html.loading body { background: #f7b267; }
+html:not(.loading) { background: #101614; }
+html.loading :is(#view, #hud, #menu) { visibility: hidden; }
+#loading { position: fixed; inset: 0; z-index: 100; overflow: hidden; background: linear-gradient(#f7b267, #fbd9a0 52%); color: #fff; font: 16px/1.4 "Overpass", "Highway Gothic", "Helvetica Neue", Arial, sans-serif; transition: opacity .4s; }
+#loading.done { opacity: 0; pointer-events: none; }
+#loading, #loading * { box-sizing: border-box; }
+#loading > * { position: absolute; }
+#loading-sun { left: 50%; top: 40%; width: 34vmin; height: 34vmin; margin-left: -17vmin; border-radius: 50%; background: #fff3d6; }
+#loading-land { inset: 62% 0 0; background: #a8482a; }
+#loading-trees { left: 0; top: 62%; width: calc(100% + 480px); height: 92px; margin-top: -90px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 92'%3E%3Cpath fill='%230b5a3c' d='M0 92V62L23 30L46 62L63 38L80 62L100 14L120 62L140 14L160 62L183 38L206 62L226 38L246 62L263 46L280 62L300 14L320 62L340 38L360 62L383 22L406 62L432 22L458 62L469 22L480 62V92z'/%3E%3C/svg%3E") repeat-x; animation: loading-slide 9s linear infinite; --far: -480px; }
+#loading-road { left: 0; right: 0; top: 68%; height: 84px; background: #33383b; border: solid #f4f1ea; border-width: 3px 0; }
+#loading-dashes { left: 0; top: calc(68% + 40px); width: calc(100% + 96px); height: 6px; background: repeating-linear-gradient(90deg, #ffc21a 0 48px, #ffc21a00 48px 96px); animation: loading-slide .8s linear infinite; --far: -96px; }
+#loading-car { left: 50%; top: calc(68% + 80px); width: 168px; margin: -72px 0 0 -84px; }
+#loading-car g { transform-box: fill-box; transform-origin: center; animation: loading-turn .7s linear infinite; }
+#loading-sign { left: 50%; top: calc(25% + env(safe-area-inset-top, 0px) / 2); width: min(420px, calc(100% - 40px)); transform: translate(-50%, -50%); padding: 18px 24px 20px; border-radius: 12px; background: #0b5a3c; box-shadow: inset 0 0 0 3px #0b5a3c, inset 0 0 0 5px #fff; text-align: center; }
+#loading-sign b { display: block; font-size: 26px; line-height: 1.2; }
+#loading-sign p { min-height: 22px; margin: 8px 0 10px; }
+#loading-sign div { height: 10px; border-radius: 5px; background: #06351f; overflow: hidden; }
+#loading-bar { display: block; height: 100%; background: #ffb020; transform: scaleX(.04); transform-origin: left; transition: transform .5s ease-out; }
+#loading #loading-again { margin-top: 12px; min-height: 44px; padding: 0 22px; border: 0; border-radius: 8px; background: #ffb020; color: #14181a; font: inherit; font-weight: 700; }
+#loading [hidden] { display: none; }
+@keyframes loading-slide { to { transform: translateX(var(--far)); } }
+@keyframes loading-turn { to { transform: rotate(1turn); } }
+@media (max-height: 500px) { #loading-sign { padding: 10px 20px 14px; } #loading-sign b { font-size: 21px; } #loading-sign p { margin: 2px 0 6px; } }
+@media (prefers-reduced-motion: reduce) { #loading * { animation: none !important; } }
+</style>
+<script>
+document.documentElement.classList.add('loading');
+/* Nothing to play without the game: say so in place of a bar that stands still */
+addEventListener('error', function (e) {
+  var broken = document.getElementById('loading');
+  if (!broken || !document.documentElement.classList.contains('loading') || (e.target !== window && e.target.tagName !== 'SCRIPT')) return;
+  document.getElementById('loading-text').textContent = 'The game could not start. It needs an up-to-date browser with 3D graphics (WebGL) switched on.';
+  document.getElementById('loading-again').hidden = false;
+}, true);
+</script>
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
+<div id="loading" role="progressbar" aria-label="Loading the game" aria-valuemin="0" aria-valuemax="100">
+  <div id="loading-sun"></div>
+  <div id="loading-trees"></div>
+  <div id="loading-land"></div>
+  <div id="loading-road"></div>
+  <div id="loading-dashes"></div>
+  <svg id="loading-car" viewBox="0 0 168 68" aria-hidden="true"><ellipse cx="84" cy="65" rx="78" ry="3" fill="#14181a66"/><path fill="#ffc21a" d="M66 2h40v11H66z"/><path fill="#14181a" d="M71 6h30v3H71z"/><path fill="#f4f1ea" d="M4 54q-3-20 8-24l28-4q16-13 32-14h30q14 1 30 15l24 5q9 2 9 12v10z"/><path fill="#26333a" d="M50 27q12-10 24-11h5v12zM84 16h18q10 1 20 12H84z"/><path fill="#c4161f" d="M5 34h9v7H4z"/><path fill="#ffe9a8" d="M154 35h9l2 6h-11z"/><g><circle cx="38" cy="54" r="13" fill="#14181a"/><circle cx="38" cy="54" r="7.5" fill="#b9bdc1"/><path d="M31 54h14M38 47v14" stroke="#14181a" stroke-width="2.4"/></g><g><circle cx="130" cy="54" r="13" fill="#14181a"/><circle cx="130" cy="54" r="7.5" fill="#b9bdc1"/><path d="M123 54h14M130 47v14" stroke="#14181a" stroke-width="2.4"/></g></svg>
+  <div id="loading-sign"><b>Deep South Driver's Ed</b><p id="loading-text">Starting up</p><div><i id="loading-bar"></i></div><button type="button" id="loading-again" onclick="location.reload()" hidden>Try again</button></div>
+</div>
+<noscript><style>#loading { display: none; }</style>This game needs JavaScript.</noscript>
 <canvas id="view" aria-label="Driving view"></canvas>
 
 <div id="hud">
@@ -33,7 +92,7 @@
 
   <p id="wipers" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 17a22 22 0 0 1 30 0L27 31a11 11 0 0 0-14 0z"/><path id="wiper-arm" d="M20 34 13 16"/></svg>Wipers · Auto</p>
   <p id="advice" hidden></p>
-  <p id="coach" role="status" hidden><b>Coach:</b> <span id="coach-text"></span> <span id="coach-keys"></span><i><i id="coach-bar"></i></i></p>
+  <p id="coach" role="status" hidden><b id="coach-name">Coach:</b> <span id="coach-text"></span> <span id="coach-keys"></span><i><i id="coach-bar"></i></i></p>
   </div>
 
   <div id="glances" role="group" aria-label="Check blind spots">
@@ -129,6 +188,7 @@
         <button type="button" role="tab" id="go-drive" data-tab="drive" aria-controls="tab-drive">Drive</button>
         <button type="button" role="tab" id="go-story" data-tab="story" aria-controls="tab-story">Story</button>
         <button type="button" role="tab" id="go-tests" data-tab="tests" aria-controls="tab-tests">Tests</button>
+        <button type="button" role="tab" id="go-skills" data-tab="skills" aria-controls="tab-skills">Skills</button>
         <button type="button" role="tab" id="go-settings" data-tab="settings" aria-controls="tab-settings">Settings</button>
         <button type="button" role="tab" id="go-credits" data-tab="credits" aria-controls="tab-credits">Credits</button>
       </div>
@@ -161,6 +221,7 @@
       <footer>
         <p><b id="sum-way"></b><small><span id="sum-rest"></span><span id="sum-view"></span></small></p>
         <button type="button" id="cruise-go">Start driving</button>
+        <button type="button" id="frenzy-go"><b>Traffic Frenzy</b><small>Rush hour and pushy drivers</small></button>
       </footer>
     </section>
 
@@ -182,6 +243,12 @@
       <button type="button" id="open-garage"><svg aria-hidden="true"></svg><span><small>Your car</small><b id="car-name"></b></span><i>Change</i></button>
       <svg id="map" role="img" aria-label="Map of the route through four states"></svg>
       <ul id="scenarios"></ul>
+    </section>
+
+    <section class="tab" id="tab-skills" role="tabpanel" aria-labelledby="go-skills">
+      <p>Ten short situations, one habit each: where to look, and when to turn. Nothing here costs points.</p>
+      <ol id="skills"></ol>
+      <p class="fine">Reference points are worked out for the car you have chosen. In a real car, set the seat and mirrors first and find your own in an empty lot.</p>
     </section>
 
     <section class="tab" id="tab-settings" role="tabpanel" aria-labelledby="go-settings"></section>
@@ -257,6 +324,11 @@
       <label><input type="radio" name="steering" value="normal"><span>Normal</span></label>
       <label><input type="radio" name="steering" value="quick"><span>Quick</span></label>
     </fieldset>
+    <section>
+      <h2>Driving tips</h2>
+      <label class="tick"><input type="checkbox" id="set-tips"> Tips before maneuvers</label>
+      <small>What to look at just before you stop, park, back up or change lanes, with yellow marks on the windshield in the cockpit view. They never change your score, and stay off in Exam Mode.</small>
+    </section>
     <fieldset>
       <legend>Text size</legend>
       <label><input type="radio" name="text" value="normal"><span>Normal</span></label>

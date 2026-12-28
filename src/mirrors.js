@@ -1,23 +1,21 @@
 // The rearview mirror and both side mirrors: cameras that look back, drawn to small textures.
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { isNight } from './nightview.js';
 import { CAR } from './physics.js';
 import { canvasTexture as picture } from './pictures.js';
 import { EYE, wide } from './cabin.js';
-import { glassPane, rounded } from './rearview.js';
+import { mirrorsOf, sideMirror, sizeOf } from './mirrorshapes.js';
 
 const DEG = Math.PI / 180;
 const FAR = 500; // m
 
-// eye: where the picture is taken; at: the glass. Both from the ground up in a sedan; fit() moves them with the driver.
-// The pictures are flipped, so what is on the car's left is on the left of each mirror.
-const MIRRORS = {
-  center: { eye: [-0.8, 1.3, 0], at: [0.285, 1.318, 0], size: [0.24, 0.07], pixels: [256, 128], across: 58, out: 0, down: 0 },
-  left: { eye: [0.65, 0.98, -1.02], at: [0.7, 0.98, -1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: -18, down: 4 },
-  right: { eye: [0.65, 0.98, 1.02], at: [0.7, 0.98, 1.02], size: [0.18, 0.12], pixels: [160, 128], across: 45, out: 18, down: 4 },
-};
-export const CENTER_SHAPE = MIRRORS.center.size[0] / MIRRORS.center.size[1];
+// The center mirror: eye is where its picture is taken, at the glass. Both from the ground up in a sedan; fit() moves them
+// with the driver. The pictures are flipped, so what is on the car's left is on the left of each mirror.
+const CENTER = { eye: [-0.8, 1.3, 0], x: 0.285, across: 58 };
+const PIXELS = { center: [256, 128], left: [160, 128], right: [160, 128] };
+export const CENTER_SHAPE = 0.24 / 0.07; // of the large copy for a phone held upright
+const [PLASTIC, PAINT, CHROME] = ['#1b1e21', '#c3c8c9', '#a9b0b5']; // PAINT: the hood's, as seen from the seat
 
 /** The car's own back window and headrests, which frame the view in the center mirror. */
 const rearWindow = () => picture(1024, 300, (ctx) => {
@@ -37,23 +35,117 @@ const rearWindow = () => picture(1024, 300, (ctx) => {
   for (const x of [210, 694]) { ctx.beginPath(); ctx.roundRect(x, 206, 120, 110, 24); ctx.fill(); }
 });
 
-/** The flank of the car along the inner edge of a side mirror. */
-const flank = (inner) => picture(160, 108, (ctx) => {
-  if (inner < 0) { ctx.translate(160, 0); ctx.scale(-1, 1); } // drawn for a car on the right of the picture
-  ctx.fillStyle = '#22282d';
-  ctx.beginPath(); ctx.moveTo(147, 44); ctx.lineTo(160, 18); ctx.lineTo(160, 58); ctx.lineTo(146, 48); ctx.fill();
-  ctx.fillStyle = '#e4e6e3';
-  ctx.beginPath(); ctx.moveTo(146, 47); ctx.lineTo(160, 56); ctx.lineTo(160, 108); ctx.lineTo(152, 108); ctx.lineTo(145, 62); ctx.fill();
-});
+/**
+ * What is always in a side mirror: the car's own flank along the inner edge, with the handle of the back door, and on
+ * the right the words that the law asks for. level: how far down the glass the horizon is, 0..1.
+ */
+const flank = (right, [wide, high], level, spot) => {
+  const [W, H] = [512, Math.round((512 * high) / wide)];
+  return picture(W, H, (ctx) => {
+    ctx.save();
+    if (right) { ctx.translate(W, 0); ctx.scale(-1, 1); } // drawn for the left mirror, the car on the right of it
+    const y = (v) => H * (level + v);
+    const fill = (color, points) => { ctx.fillStyle = color; ctx.beginPath(); points.forEach(([x, v], i) => ctx[i ? 'lineTo' : 'moveTo'](W * x, y(v))); ctx.fill(); };
+    fill('#22282d', [[0.912, -0.05], [0.95, -0.24], [1.01, -0.5], [1.01, 0.12], [0.908, 0.04]]); // windows
+    fill('#9ea4a4', [[0.906, 0.04], [1.01, 0.12], [1.01, 0.9], [0.95, 0.9], [0.904, 0.3]]); // doors, in their own shade
+    fill('#c9cdcb', [[0.906, 0.04], [1.01, 0.12], [1.01, 0.3], [0.905, 0.13]]);
+    fill('#5d6365', [[0.945, 0.115], [0.99, 0.158], [0.99, 0.2], [0.945, 0.148]]);
+    fill('#e9ebe8', [[0.943, 0.105], [0.992, 0.148], [0.992, 0.172], [0.943, 0.124]]);
+    if (spot) { // the rounder glass in the outer corner, where its edge catches the light
+      ctx.strokeStyle = 'rgba(20,24,27,0.75)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, H * 0.4);
+      ctx.lineTo(W * 0.16, H * 0.4);
+      ctx.quadraticCurveTo(W * 0.3, H * 0.4, W * 0.3, H * 0.24);
+      ctx.lineTo(W * 0.3, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (!right) return;
+    ctx.fillStyle = 'rgba(245,247,248,0.7)';
+    ctx.textAlign = 'center';
+    ctx.font = `600 ${Math.round(W * 0.034)}px sans-serif`;
+    ctx.fillText('OBJECTS IN MIRROR ARE', W * 0.55, H * 0.86);
+    ctx.fillText('CLOSER THAN THEY APPEAR', W * 0.55, H * 0.925);
+  });
+};
 
-/** What holds the glass: thin at its edge, and rounded off behind. */
-function housing(w, h, r, deep) {
-  const lip = 0.003;
-  const g = new THREE.ExtrudeGeometry(rounded(w + lip, h + lip, r), { depth: deep - 0.006, steps: 4, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.0025, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, -deep + 0.002);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, -p.getZ(i) / deep)); p.setXY(i, p.getX(i) * (1 - 0.35 * t * t), p.getY(i) * (1 - 0.4 * t * t)); }
-  return toCreasedNormals(g, 0.7);
+/** A closed line through points, with its corners rounded off. */
+function outline(points, r) {
+  const shape = new THREE.Shape();
+  const n = points.length;
+  points.forEach(([x, y], i) => {
+    const near = ([a, b]) => { const l = Math.hypot(a - x, b - y); const t = Math.min(r / l, 0.48); return [x + (a - x) * t, y + (b - y) * t]; };
+    const [from, to] = [near(points[(i + n - 1) % n]), near(points[(i + 1) % n])];
+    shape[i ? 'lineTo' : 'moveTo'](...from);
+    shape.quadraticCurveTo(x, y, ...to);
+  });
+  shape.closePath();
+  return shape;
 }
+
+/** The glass itself: a picture fills it from edge to edge, turned over if flipped. */
+function pane(shape, [w, h], flipped) {
+  const g = new THREE.ShapeGeometry(shape, 4);
+  const { position, uv } = g.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (flipped ? -1 : 1) * position.getX(i) / w + 0.5, position.getY(i) / h + 0.5);
+  return g;
+}
+
+/** What holds the glass: its outline drawn back through rings of [m behind the front, size], and closed at both ends. */
+function housing(shape, rings, colorOf) {
+  const line = shape.getPoints(3);
+  if (line[0].distanceTo(line.at(-1)) < 1e-6) line.pop();
+  if (THREE.ShapeUtils.area(line) < 0) line.reverse();
+  const at = (p, [z, s]) => [p.x * s, p.y * s, -z];
+  const spots = [];
+  for (let i = 1; i < rings.length; i++) line.forEach((p, k) => {
+    const q = line[(k + 1) % line.length];
+    const [a, b, c, d] = [at(p, rings[i - 1]), at(q, rings[i - 1]), at(q, rings[i]), at(p, rings[i])];
+    spots.push([a, c, b], [a, d, c]);
+  });
+  const end = rings.at(-1);
+  line.forEach((p, k) => spots.push([at(p, end), [0, 0, -end[0] - 0.004], at(line[(k + 1) % line.length], end)]));
+  const [front] = [new THREE.ShapeGeometry(outlineOf(line)).toNonIndexed().attributes.position];
+  for (let i = 0; i < front.count; i += 3) spots.push([0, 1, 2].map((j) => [front.getX(i + j), front.getY(i + j), -rings[0][0]]));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(spots.flat(2), 3));
+  const smooth = toCreasedNormals(g, 0.75);
+  const color = new THREE.Color();
+  const colors = spots.flatMap((t) => { color.set(colorOf(...[1, 2].map((i) => t.reduce((sum, p) => sum + p[i], 0) / 3))); return [0, 1, 2].flatMap(() => color.toArray()); });
+  smooth.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return smooth;
+}
+const outlineOf = (line) => new THREE.Shape(line);
+
+/** A plain shape in one color, ready to go with the others. */
+function tinted(g, color) {
+  const flat = g.index ? g.toNonIndexed() : g;
+  flat.deleteAttribute('uv');
+  const c = new THREE.Color(color);
+  flat.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: flat.attributes.position.count }, () => c.toArray()).flat(), 3));
+  return flat;
+}
+
+/** A rounded limb from a to b, [along the car, across it] thick at each end. */
+function limb(a, b, thick, thin) {
+  const [from, to] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
+  const g = new THREE.CylinderGeometry(1, 1, 1, 14, 4, true).translate(0, 0.5, 0);
+  const p = g.attributes.position;
+  const full = (k) => Math.sign(k) * Math.abs(k) ** 0.75;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i);
+    const size = (k) => (thick[k] + (thin[k] - thick[k]) * t) / 2;
+    p.setXYZ(i, from.x + (to.x - from.x) * t + full(p.getX(i)) * size(0), from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t + full(p.getZ(i)) * size(1));
+  }
+  g.computeVertexNormals();
+  return tinted(g, PLASTIC);
+}
+
+/** Side profile, as wide across the car as this. */
+const slab = (points, width) => tinted(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth: width, bevelEnabled: false }).translate(0, 0, -width / 2), PLASTIC);
+const block = (w, h, d, x, y, z, color) => tinted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
 
 export class Mirrors {
   /** few: a phone, which draws at most one mirror a frame. */
@@ -61,27 +153,21 @@ export class Mirrors {
     this.few = few;
     this.turn = 0;
     this.root = new THREE.Group(); // goes into the car, from the ground up
-    const plastic = new THREE.MeshStandardMaterial({ color: '#1b1e21', roughness: 0.45 });
-    this.all = Object.fromEntries(Object.entries(MIRRORS).map(([name, spec]) => {
-      const [w, h] = spec.size;
-      const target = new THREE.WebGLRenderTarget(...spec.pixels, { samples: 4, type: THREE.HalfFloatType });
-      const tall = 2 * Math.atan(Math.tan((spec.across / 2) * DEG) / (w / h)) / DEG;
-      const camera = new THREE.PerspectiveCamera(tall, w / h, 0.5, FAR);
-      const frame = name === 'center' ? rearWindow() : flank(Math.sign(-spec.at[2]));
+    const plastic = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, side: THREE.DoubleSide });
+    this.all = Object.fromEntries(Object.entries(PIXELS).map(([name, pixels]) => {
+      const target = new THREE.WebGLRenderTarget(...pixels, { samples: 4, type: THREE.HalfFloatType });
       const mount = new THREE.Group();
-      const bend = name === 'center' ? 0.018 : 0.026; // of the corners
-      const glass = new THREE.Mesh(glassPane(w, h, bend), new THREE.MeshBasicMaterial({ map: target.texture, fog: false }));
-      glass.scale.x = -1;
-      const over = new THREE.Mesh(glassPane(w, h, bend), new THREE.MeshBasicMaterial({ map: frame, transparent: true, fog: false }));
-      over.position.z = 0.001;
-      const shell = new THREE.Mesh(housing(w, h, bend, name === 'center' ? 0.02 : 0.06), plastic);
+      const glass = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: target.texture, fog: false }));
+      const over = new THREE.Mesh(glass.geometry, new THREE.MeshBasicMaterial({ transparent: true, fog: false }));
+      over.position.z = 0.0012;
+      const shell = new THREE.Mesh(new THREE.BufferGeometry(), plastic);
       mount.add(shell, glass, over);
       this.root.add(mount);
-      return [name, { spec, target, camera, frame, mount, eye: new THREE.Vector3(), aim: new THREE.Vector3() }];
+      return [name, { name, target, camera: new THREE.PerspectiveCamera(30, 1, 0.5, FAR), mount, glass, over, shell, eye: new THREE.Vector3(), aim: new THREE.Vector3() }];
     }));
-    // The stalk that holds the center mirror to the windshield header
-    this.stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.009, 0.06, 12), plastic);
-    this.root.add(this.stalk);
+    this.all.center.frame = this.all.center.over.material.map = rearWindow();
+    this.stand = new THREE.Mesh(new THREE.BufferGeometry(), plastic); // what holds all three to the car
+    this.root.add(this.stand);
     this.point = new THREE.Vector3();
     this.rest = false; // draw them a third as often
     this.waited = 0;
@@ -89,21 +175,79 @@ export class Mirrors {
     this.fit();
   }
 
-  /** Moves the mirrors to where the vehicle has them. */
+  /** The mirrors of the vehicle, where it has them. */
   fit() {
     const { ahead, seatHeight, rideHeight } = CAR;
-    for (const { spec, mount, eye, aim } of Object.values(this.all)) {
-      const place = (v, [x, y, z]) => v.set(x + ahead, y + seatHeight, z * wide());
-      place(mount.position, spec.at);
-      place(eye, spec.eye).y -= rideHeight;
+    const shapes = mirrorsOf();
+    const side = sideMirror();
+    const stand = [];
+    for (const mirror of Object.values(this.all)) {
+      const { name, camera, mount, glass, over, shell, eye, aim } = mirror;
+      const right = name === 'right';
+      const spec = name === 'center' ? shapes.center : shapes.side;
+      const flip = (points) => (right ? points.map(([x, y]) => [-x, y]).reverse() : points);
+      const size = sizeOf(spec.glass);
+      for (const mesh of [glass, shell]) mesh.geometry.dispose();
+      const line = outline(flip(spec.glass), spec.round);
+      glass.geometry = pane(line, size, true);
+      over.geometry.dispose();
+      over.geometry = pane(line, size);
+      const out = name === 'center' ? 0 : side.out * (right ? 1 : -1);
+      if (name === 'center') {
+        mount.position.set(CENTER.x + ahead, spec.y + seatHeight, 0);
+        eye.set(CENTER.eye[0] + ahead, CENTER.eye[1] + seatHeight - rideHeight, 0);
+        camera.fov = (2 * Math.atan((Math.tan((CENTER.across / 2) * DEG) * size[1]) / size[0])) / DEG;
+        aim.set(-1, 0, 0);
+        const grow = (f) => spec.glass.map(([x, y]) => [x * (1 + (2 * f) / size[0]), y * (1 + (2 * f) / size[1])]);
+        const rim = spec.frame || 0.0012;
+        shell.geometry = housing(outline(grow(rim), spec.round + rim), [[spec.frame ? 0.001 : 0.0015, 1], [0.006, 1.012], [0.016, 0.97], [0.027, 0.84], [0.031, 0.6]], () => PLASTIC);
+        stand.push(...this.hang(spec, size, ahead, seatHeight));
+      } else {
+        const z = side.z * (right ? 1 : -1);
+        mount.position.set(side.x, side.y, z);
+        eye.set(side.x - 0.05, side.y - rideHeight, z);
+        camera.fov = side.tall;
+        aim.set(-Math.cos(out * DEG), 0, Math.sin(out * DEG));
+        shell.geometry = housing(outline(flip(spec.shell), spec.round * 1.4), [[0.002, 1], [0.008, 1.015], [0.03, 1.01], [0.06, 0.93], [0.085, 0.76], [0.1, 0.5]], (y, depth) => (depth > -0.012 || (spec.lower && y < -0.012) ? PLASTIC : PAINT));
+        over.material.map?.dispose();
+        over.material.map = flank(right, size, 0.5 - Math.tan(side.down * DEG) / Math.tan((side.tall / 2) * DEG) / 2, spec.spot);
+        over.material.needsUpdate = true;
+        stand.push(...this.hold(spec, side, right ? 1 : -1, ahead, seatHeight));
+      }
+      camera.aspect = size[0] / size[1];
+      camera.updateProjectionMatrix();
       // The glass faces halfway between the driver and what it shows.
-      aim.set(-Math.cos(spec.out * DEG), 0, Math.sin(spec.out * DEG));
       const driver = new THREE.Vector3(EYE.x, EYE.y + rideHeight, EYE.z).sub(mount.position).normalize();
       const normal = driver.add(aim).setY(0).normalize();
       mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(normal, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
-      aim.y = -Math.tan(spec.down * DEG);
+      aim.y = name === 'center' ? 0 : -Math.tan(side.down * DEG);
     }
-    this.stalk.position.set(0.305 + ahead, 1.365 + seatHeight, 0);
+    this.stand.geometry.dispose();
+    this.stand.geometry = mergeGeometries(stand);
+  }
+
+  /** From the header of the windshield down to the center mirror: a cover on the glass for the sensors, and the joint. */
+  hang({ pod, y, tab, buttons }, [, h], ahead, up) {
+    const cover = slab([[0.292, 1.388], [0.345, 1.352], [0.395, 1.298], [0.365, 1.288], [0.3, 1.33], [0.272, 1.37]], pod);
+    const parts = [cover, limb([0.35, 1.32, 0], [CENTER.x + 0.02, y + 0.006, 0], [0.024, 0.026], [0.018, 0.02])];
+    const low = y - h / 2 - 0.007;
+    if (buttons) {
+      parts.push(block(0.014, 0.017, 0.074, CENTER.x + 0.008, low - 0.006, 0, PLASTIC));
+      [CHROME, '#2f6fd0', '#c0392b'].forEach((color, i) => parts.push(block(0.004, 0.007, 0.012, CENTER.x + 0.0005, low - 0.006, (i - 1) * 0.022, color)));
+    }
+    if (tab) parts.push(block(0.012, 0.016, 0.022, CENTER.x + 0.012, low - (buttons ? 0.02 : 0.006), 0, '#101214'));
+    return parts.map((g) => g.translate(ahead, up, 0));
+  }
+
+  /** A side mirror's foot on the door, or a pickup's thick arm. */
+  hold({ foot, shell }, { x, y, z }, side, ahead, up) {
+    const inner = Math.max(...shell.map((p) => p[0]));
+    const low = Math.min(...shell.map((p) => p[1]));
+    if (foot === 'arm') {
+      const door = [0.79 + ahead, 0.865 + up, side * 0.835 * wide()];
+      return [limb(door, [x + 0.095, y + low * 0.45, side * (z - inner * 0.7)], [0.12, 0.05], [0.075, 0.07]), limb([door[0], door[1] - 0.09, door[2]], door, [0.16, 0.03], [0.12, 0.05])];
+    }
+    return [limb([0.775 + ahead, 0.8 + up, side * 0.85 * wide()], [x + 0.04, y + low * 0.8, side * (z - inner * 0.35)], [0.085, 0.03], [0.055, 0.05])];
   }
 
   /** Is this mirror's glass on the screen? */

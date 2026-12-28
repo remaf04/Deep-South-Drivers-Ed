@@ -9,7 +9,7 @@ import { foliage, TREES } from './trees.js';
 import { buildParked, DowntownEffects, instances } from './downtown.js';
 import { coneModel } from './effects.js';
 import { box, paint } from './vehicles.js';
-import { AISLES, BARS, BAY, CROSSING, CURB, FOOT, ISLANDS, LANE, LINE, OUTLINE, ROWS, SLALOM, STALL, STALLS } from './lot.js';
+import { AISLES, BARS, BAY, CROSSING, CURB, FOOT, ISLANDS, LANE, LINE, LOT_LIMIT, OUTLINE, ROWS, SLALOM, STALL, STALLS } from './lot.js';
 
 export const BLUE = '#39c6ff';
 export const FACES = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
@@ -198,10 +198,10 @@ function buildSigns(scene, net, solids) {
   stop(18.9, 16.6, -1, 0);
   stop(9.4, -9, 0, -1);
   stop(64.4, -18.6, 1, 0);
-  const ten = limitSign(10);
-  kit.add([ten], { x: -79, z: 46.8 + 2, dx: 1, dz: 0 });
-  kit.add([ten], { x: 76.7, z: 16, dx: 0, dz: -1 });
-  kit.add([ten], { x: 9.2, z: -5, dx: 0, dz: 1 });
+  const slow = limitSign(LOT_LIMIT);
+  kit.add([slow], { x: -79, z: 46.8 + 2, dx: 1, dz: 0 });
+  kit.add([slow], { x: 76.7, z: 16, dx: 0, dz: -1 });
+  kit.add([slow], { x: 9.2, z: -5, dx: 0, dz: 1 });
   const w = -26.9;
   kit.add([drill(['DRILL 1', 'BUMPER STOP'])], { x: -62, z: -w, dx: 1, dz: 0 });
   kit.add([drill(['DRILL 2', 'CONES'])], { x: -13, z: -w, dx: 1, dz: 0 });

@@ -303,7 +303,7 @@
 ## Milestone 18 (parking lot fundamentals & low-speed drills)
 - **Parking Lot Training Course (Scenario Menu Option):** Add a dedicated suburban shopping-center parking lot scenario with painted yellow parking stalls, driving aisles, light poles, shopping cart corrals, cone courses, and slow-moving lot pedestrians/carts.
 - **Smoothness & Low-Speed Etiquette Grading:**
-  - Enforce a `10 MPH` parking lot speed limit (`-2 pts` for exceeding `12 MPH`).
+  - Enforce a `15 MPH` parking lot speed limit (`-2 pts` for exceeding `20 MPH`).
   - Track **Pedal Smoothness** (jerky full-throttle launches or abrupt emergency stops without a hazard deduct `2 pts: Jerky pedal control`).
   - Require yielding to walking pedestrians and backing AI cars (`-8 pts: Failed to yield in parking lot`) and penalize diagonal cutting across empty painted stalls (`-5 pts: Cut across parking stalls`).
 - **Guided Parking Lot Drills (Sequential Checkpoints):**
@@ -1002,3 +1002,28 @@ Each vehicle has an `audio` block in `vehicles.config.js`; whatever it leaves ou
 - Gear ratios are those of the real vehicles, rounded; idle and redline speeds, horn notes and exhaust tones are chosen by ear and measurement to fit each kind of engine, not recorded from the real cars.
 - Files that are not there are never asked for: the build looks which ones exist.
 - Sound starts with the first tap or key, which phones require.
+
+## Skills, tips and Traffic Frenzy
+Four videos about "reference points" (lining up parts of the car with the road) were the start of this.
+
+- **What was taken over:** stop where you still see the tires of the car ahead; stop as the line slips under the hood; judge the curb and both sides by a spot on the windshield; back out until the windshield is past the next car; start a corner in reverse a little before the rear wheels reach it.
+- **What was not:** creeping up on people on foot to judge the distance, changing lanes on the mirror alone, and a mirror that shows a quarter of the car's own side. The game stops before the stop line, and a lane change needs mirror, signal and shoulder check.
+- **Skills page:** ten situations on an old airstrip: stop behind a car, stop at a crosswalk, get around a stalled car, fit through a narrow gap, pull over to the curb, leave a parallel space, change lanes by mirror, back out of a stall, back up to a wall, back around a corner. A card tells the situation and the tip; a second one says what happened. No points. What has been done right is marked.
+- **Marks on the windshield:** thin yellow lines in the cockpit view that, from the driver's eye, lie on the right spot of the road. They are worked out for each vehicle: the hood hides about 7 ft of road in a sedan and 16 to 19 ft in a pickup.
+- **Tips before a maneuver:** in every drive but Exam Mode, just before a stop, a lane change, a work zone, parking or backing up. At most three times each in a drive, at least 14 seconds apart, never over a warning, never points. `Settings > Driving tips` switches them off.
+- **Traffic Frenzy:** next to `Start driving`, on the same road. Up to 50 cars (36 on phones), closer together. Some drivers cut in, brake hard for nothing, tailgate or weave, 11 to 24 seconds apart, with a warning. The sign counts the miles without a crash.
+- **Mirrors:** each vehicle has its own center and side mirrors, by the photos of its cockpit.
+- **Parking lot and fundamentals:** the limit is 15 mph, and points come off only above 20.
+
+### Decisions
+- A simulated student who follows each tip to the letter gets every situation right in seven of the vehicles; tests keep it so.
+- Traffic Frenzy is unpleasant but fair: a driver who leaves 2 seconds and reacts in 0.6 is never hit in the tests.
+
+## Loading screen
+The menu used to stand there half drawn, for as long as it took to build the four states.
+
+- A sign with a bar and the part being built, over a car on a road, is in `index.html` itself, so that it is the first thing to be drawn. The menu shows once the first picture behind it is there.
+- The world is built in parts, with a pause between them for the bar to move.
+- Asphalt is speckled on one tile instead of half a million times over.
+- iPhones show a picture of the same screen (`public/launch/`) instead of black while they open the installed app, held upright. They may take it only when the app is added to the home screen.
+- If the game cannot start, the sign says so and offers to try again.

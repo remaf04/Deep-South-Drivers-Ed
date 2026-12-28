@@ -10,6 +10,12 @@ const SPAWN_MIN = 330; // m from the player, beyond easy sight
 const SPAWN_MAX = 560;
 const DESPAWN = 640;
 
+/** Traffic Frenzy: how many there are then, how near they start, and what some of them are like. */
+const RUSH = { cars: { MS: 38, AL: 40, TN: 50, GA: 50 }, near: 280, behind: 170, far: 460, gone: 520, apart: 18, sameRoad: 0.85, sameWay: 0.7 };
+const MOODS = [['cutter', 0.16], ['braker', 0.1], ['tailer', 0.14], ['weaver', 0.14]]; // share of the drivers
+const SCARE = [11, 24]; // s from one bad surprise to the next
+const WARNED = 4; // s that the student is told about it
+
 const ACCEL = 1.7; // m/s²
 const COMFORT = 2.2; // m/s², everyday braking
 const HARDEST = 7.5; // m/s², emergency braking
@@ -55,6 +61,10 @@ export class Traffic {
     this.cars = [];
     this.time = 0;
     this.nextId = 1;
+    this.rush = false; // Traffic Frenzy
+    this.most = Infinity; // cars that this device can take
+    this.scare = null; // what somebody has just done: { kind, until }
+    this.nextScare = this.nextTail = 0;
     this.wet = false; // rain: everyone drives 10 mph slower
     this.deer = []; // animals on or near the road
     this.peds = []; // people on foot (see city.js)
@@ -189,30 +199,53 @@ export class Traffic {
   /** Fill the area round the player at the start of an exam. */
   populate(player) {
     this.cars = [];
-    this.entry = null;
+    this.entry = this.scare = null;
+    this.nextScare = this.time + 12;
+    this.nextTail = this.time + 25;
     for (const stop of this.stops.values()) Object.assign(stop, { queue: [], granted: null, player: null });
-    for (let i = 0; i < 80 && this.cars.length < this.target(player); i++) this.spawn(player, 60, SPAWN_MAX);
+    const [tries, near] = this.rush ? [260, 40] : [80, 60];
+    for (let i = 0; i < tries && this.cars.length < this.target(player); i++) this.spawn(player, near, this.rush ? RUSH.far : SPAWN_MAX);
   }
 
   target({ x, z }) {
     if (this.net.map.cars) return this.net.map.cars;
     const w = stateWeights(x, z);
-    return Math.round(Object.entries(DENSITY).reduce((sum, [s, n]) => sum + w[s] * n, 0));
+    return Math.min(this.most, Math.round(Object.entries(this.rush ? RUSH.cars : DENSITY).reduce((sum, [s, n]) => sum + w[s] * n, 0)));
   }
 
-  spawn(player, min = this.net.map.spawnMin ?? SPAWN_MIN, max = SPAWN_MAX) {
+  spawn(player, min = this.rush ? RUSH.near : this.net.map.spawnMin ?? SPAWN_MIN, max = this.rush ? RUSH.far : SPAWN_MAX) {
     const { rng } = this;
-    const options = this.spawnPoints.filter((p) => {
+    let options = this.spawnPoints.filter((p) => {
       const d = Math.hypot(p.x - player.x, p.z - player.z);
       return d > min && d < max && p.path !== this.closed;
     });
+    if (this.rush && rng() < RUSH.sameRoad) { // most of them where the student is
+      const road = player.place?.road ?? this.spawnPoints.reduce((best, p) => { const away = Math.hypot(p.x - player.x, p.z - player.z); return away < best.away ? { away, id: p.path.road.id } : best; }, { away: Infinity }).id;
+      let here = options.filter((p) => p.path.road.id === road);
+      if (player.place?.dir && rng() < RUSH.sameWay) here = this.spawnPoints.filter((p) => p.path.road.id === road && p.path.dir === player.place.dir && this.mayJoin(p, player, min, max));
+      if (here.length) options = here;
+    }
     if (!options.length) return null;
     const { path, d, x, z } = options[Math.floor(rng() * options.length)];
-    if (this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 30)) return null;
+    if (this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < (this.rush ? RUSH.apart : 30))) return null;
     const { road } = path;
     const rural = road.type === 'rural' && !road.stub && path.dir < 0 && this.net.limitAt(road, road.length - d) === 55;
     if (rural && ['MS', 'AL'].includes(stateAt(x, z)) && rng() < TRUCK_SHARE && !this.cars.some((c) => c.kind === 'truck')) return this.addTruck(path, d);
-    return this.add(path, d);
+    return this.add(path, d, this.rush ? this.joining(path, d) : null);
+  }
+
+  /** The student's own side of the road fills up from closer by behind them, where it is only seen in a mirror. */
+  mayJoin(p, player, min, max) {
+    const [rx, rz] = [p.x - player.x, p.z - player.z];
+    const away = Math.hypot(rx, rz);
+    return away < max && away > (min >= RUSH.near && rx * player.dx + rz * player.dz < 0 ? RUSH.behind : min) && p.path !== this.closed;
+  }
+
+  /** A speed that leaves room to stop behind whoever is ahead in this lane, or in line at its end. */
+  joining(path, d) {
+    const own = this.limit(path, d) * 0.88;
+    const next = this.cars.filter((c) => c.path === path && c.d > d).reduce((best, c) => (!best || c.d < best.d ? c : best), null);
+    return next ? Math.min(own, Math.sqrt(next.v ** 2 + 3.6 * Math.max(0, next.d - d - 9))) : own;
   }
 
   /** 35 to 40 mph, whatever the limit. */
@@ -232,11 +265,20 @@ export class Traffic {
       shift: 0, shiftFrom: 0, shiftTime: LANE_CHANGE_TIME, oldPath: null,
       plan: null, released: null, arrived: null, idle: 0, signal: null, braking: false, crashed: false,
     };
+    if (this.rush && !truck) this.giveMood(car);
     this.choosePlan(car);
     this.place(car);
     car.prev = { x: car.x, y: car.y, z: car.z, heading: car.heading, pitch: car.pitch };
     this.cars.push(car);
     return car;
+  }
+
+  /** Rush hour: everyone follows closer, and some drivers are worth watching. */
+  giveMood(car) {
+    let pick = this.rng();
+    car.mood = MOODS.find(([, share]) => (pick -= share) < 0)?.[0] ?? null;
+    car.headway = 0.85 + this.rng() * 0.45;
+    if (car.mood && car.mood !== 'braker') car.factor = 1.06 + this.rng() * 0.08;
   }
 
   remove(car) {
@@ -324,7 +366,7 @@ export class Traffic {
   recycle(player) {
     for (const car of [...this.cars]) {
       const away = Math.hypot(car.x - player.x, car.z - player.z);
-      if (away > DESPAWN || (car.idle > 75 && away > 150)) this.remove(car);
+      if (away > (this.rush ? RUSH.gone : DESPAWN) || (car.idle > 75 && away > 150)) this.remove(car);
     }
     if (this.cars.length < this.target(player)) this.spawn(player);
   }
@@ -332,13 +374,15 @@ export class Traffic {
   /** Acceleration for this step. */
   think(car, player) {
     const { path } = car;
-    let a = ACCEL * (1 - (car.v / Math.max(0.5, this.targetSpeed(car))) ** 4);
+    let a = ACCEL * (1 - (car.v / Math.max(0.5, this.targetSpeed(car) * (this.time < car.chase ? 1.22 : 1))) ** 4);
 
-    const lead = this.leader(car);
+    let lead = this.leader(car);
     if (lead) a = Math.min(a, this.follow(car, lead.gap, lead.v));
     if (player) {
       const gap = this.playerGap(car, player);
-      if (gap) a = Math.min(a, this.follow(car, gap.gap, gap.v));
+      if (gap) a = Math.min(a, this.follow(car, gap.gap, gap.v, car.mood === 'tailer' ? 0.6 : car.headway));
+      if (gap && this.rush && (!lead || gap.gap < lead.gap)) lead = { ...gap, student: true };
+      if (gap && car.mood === 'tailer' && gap.gap < 6 + car.v * 0.8 && car.v > 7) this.startle('tail', 0);
     }
     if (this.deer.length && path.road) a = Math.min(a, this.spareDeer(car));
     if (path.link) {
@@ -360,6 +404,7 @@ export class Traffic {
       else if (toEnd <= 30) this.choosePlan(car); // missed it; carry on
     }
     if (path === this.closed) a = Math.min(a, this.holdAt(car, this.closedAt, path, player?.place?.road === path.road.id && player.place.s > car.d));
+    if (this.rush) a = Math.min(a, this.hurry(car, player, lead));
     if (path.road.vans) a = Math.min(a, this.passVan(car, player));
     if (path.road.work) a = Math.min(a, this.obeyFlagger(car), this.leaveClosedLane(car, player));
     if (path.road.rail) a = Math.min(a, this.obeyCrossing(car));
@@ -474,9 +519,9 @@ export class Traffic {
   }
 
   /** Intelligent Driver Model: ease off to hold a time gap behind something. */
-  follow(car, gap, v) {
+  follow(car, gap, v, headway = car.headway ?? HEADWAY) {
     const g = Math.max(0.1, gap);
-    const desired = STANDSTILL + Math.max(0, car.v * HEADWAY + (car.v * (car.v - v)) / (2 * Math.sqrt(ACCEL * COMFORT)));
+    const desired = STANDSTILL + Math.max(0, car.v * headway + (car.v * (car.v - v)) / (2 * Math.sqrt(ACCEL * COMFORT)));
     return ACCEL * (1 - (desired / g) ** 2);
   }
 
@@ -729,6 +774,75 @@ export class Traffic {
       }
     }
     return true;
+  }
+
+  // ---------------------------------------------------------------- Traffic Frenzy
+
+  /** Somebody gives the student a start. again: s until the next one may; 0 leaves that as it is. */
+  startle(kind, again = SCARE[0] + this.rng() * (SCARE[1] - SCARE[0])) {
+    if (kind === 'tail' && this.scare) return;
+    this.scare = { kind, until: this.time + WARNED };
+    if (again) this.nextScare = this.time + again;
+  }
+
+  /** What to tell the student about the drivers around, or null. */
+  wary() {
+    if (this.scare && this.time > this.scare.until + (this.scare.kind === 'tail' ? 25 : 0)) this.scare = null;
+    if (!this.scare || this.time > this.scare.until) return null;
+    return {
+      cut: { kind: 'warn', text: 'Cutting in! Ease off and make room', urgent: true },
+      brake: { kind: 'warn', text: 'Hard braking ahead! Slow down now', urgent: true },
+      tail: { kind: 'warn', text: 'Tailgater behind. Leave extra room ahead, and brake gently' },
+    }[this.scare.kind];
+  }
+
+  /** Lane changes to get ahead, cutting in, and braking for nothing. Returns an acceleration cap. */
+  hurry(car, player, lead) {
+    const { path } = car;
+    const { road } = path;
+    if (car.stomp > this.time) return -4.2;
+    const place = player?.place;
+    const beside = place?.type === 'road' && place.road === road.id && place.dir === path.dir && place.lane !== null;
+    const ahead = beside ? (car.d - (path.dir > 0 ? place.s : path.length - place.s)) - CAR.front - car.length / 2 : -Infinity; // m between the student's bumper and this car
+    const ready = this.time > this.nextScare && player?.speed > 6.5 && car.v > 6.5;
+    const overdue = ready && beside && this.time > this.nextScare + 8; // then whoever is there will do
+    if (overdue && !car.mood && ahead > -70 && ahead < 60) {
+      if (place.lane !== path.lane && place.lane >= 0) car.mood = 'cutter';
+      else if (ahead > 10 + player.speed * 1.1) car.mood = 'braker';
+    }
+    if (!car.mood && beside && place.lane === path.lane && ahead < -CAR.front * 2 && ahead > -60 && !this.scare && this.time > this.nextTail) { car.mood = 'tailer'; car.factor = 1.12; this.nextTail = this.time + 45; }
+    if (ready && beside && car.mood === 'cutter' && ahead > -70 && ahead < 15) car.chase = this.time + 1; // comes up from behind first
+    if (ready && beside && car.mood === 'braker' && place.lane === path.lane && ahead > 10 + player.speed * 1.1 && ahead < 75) {
+      car.stomp = this.time + 1.7;
+      this.startle('brake');
+      return -4.2;
+    }
+    if (road.lanes < 2 || car.shiftTime < LANE_CHANGE_TIME || path.lane < 0 || path.lane >= road.lanes) return Infinity;
+    // Not among the cones, nor just before an intersection
+    const { work } = road;
+    if ((path.end && path.length - car.d < 95) || car.d < 25) return Infinity;
+    if (work && path.dir > 0 && car.d > work.line - 60 && car.d < work.end + 40) return Infinity;
+    const shut = work && path.dir > 0 && car.d > work.line - 420 && car.d < work.line ? road.lanes - 1 : null;
+
+    if (ready && beside && car.mood === 'cutter' && place.lane !== shut && Math.abs(place.lane - path.lane) === 1 && ahead > 4 + player.speed * 0.15 && ahead < 24 && car.v > player.speed - 0.5) {
+      const theirs = this.lane(road, path.dir, place.lane);
+      if (this.gapFor(car, theirs, null)) {
+        car.signal = this.rng() < 0.5 ? (place.lane < path.lane ? 'left' : 'right') : null; // half of them never do
+        this.changeLane(car, theirs);
+        this.startle('cut');
+        return Infinity;
+      }
+    }
+    if (car.wish) {
+      car.signal = car.wish.lane < path.lane ? 'left' : 'right';
+      if (this.time > car.wish.at && this.gapFor(car, car.wish.path, player)) { this.changeLane(car, car.wish.path); car.next = this.time + 7; car.wish = null; } else if (this.time > car.wish.at + 3) car.wish = null;
+      return Infinity;
+    }
+    if (this.time < (car.next ?? 0) || !lead || lead.gap > (car.mood === 'weaver' ? 45 : 24) || lead.v > this.targetSpeed(car) * 0.86) return Infinity;
+    const open = [path.lane - 1, path.lane + 1].filter((l) => l >= 0 && l < road.lanes && l !== shut).map((l) => this.lane(road, path.dir, l)).find((p) => p !== this.closed && this.gapFor(car, p, player));
+    if (open) car.wish = { path: open, lane: open.lane, at: this.time + 1.1 };
+    else car.next = this.time + 1.5;
+    return Infinity;
   }
 
   changeLane(car, path) {

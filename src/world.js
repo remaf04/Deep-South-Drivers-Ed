@@ -259,15 +259,24 @@ function buildVerges(scene, net, material) {
 export const ASPHALT = '#6e6c68';
 
 function asphalt(ctx, w, h, pxPerM, seed = 7) {
+  // Drawn on a tile that is laid side by side: half a million specks, one by one, kept a phone waiting for seconds
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 512;
+  const t = tile.getContext('2d');
   const rnd = random(seed);
-  ctx.fillStyle = ASPHALT;
-  ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < (w * h) / 60; i++) {
-    const g = 70 + rnd() * 62;
-    ctx.fillStyle = `rgba(${g + 2},${g},${g - 3},0.42)`;
-    const r = pxPerM * (0.02 + rnd() * 0.03);
-    ctx.fillRect(rnd() * w, rnd() * h, r * 2, r * 2);
+  t.fillStyle = ASPHALT;
+  t.fillRect(0, 0, 512, 512);
+  for (let shade = 0; shade < 16; shade++) {
+    const g = 70 + ((shade + 0.5) / 16) * 62;
+    t.fillStyle = `rgba(${g + 2},${g},${g - 3},0.42)`;
+    for (let i = 0; i < (512 * 512) / 60 / 16; i++) {
+      const r = pxPerM * (0.04 + rnd() * 0.06);
+      const [x, y] = [rnd() * 512, rnd() * 512];
+      for (const dx of x + r > 512 ? [0, -512] : [0]) for (const dy of y + r > 512 ? [0, -512] : [0]) t.fillRect(x + dx, y + dy, r, r);
+    }
   }
+  ctx.fillStyle = ctx.createPattern(tile, 'repeat');
+  ctx.fillRect(0, 0, w, h);
 }
 
 const TILE = 12; // m of road per texture repeat: one 3 m dash, 9 m gap
@@ -1467,8 +1476,19 @@ export function freeze(scene) {
   }
 }
 
-/** Build all scenery; update(carPosition, weather) each frame moves the sun and refreshes the lights. */
-export function buildWorld(scene, net, drawStops = () => null, drawScenery = () => null) {
+/** All of it at once. */
+export function buildWorld(...args) {
+  for (const steps = worldInParts(...args); ;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+
+/**
+ * Build all scenery; update(carPosition, weather) each frame moves the sun and refreshes the lights. It pauses between
+ * the parts, with [what comes next, how much is done], so that a loading screen can move on: see boot.js.
+ */
+export function* worldInParts(scene, net, drawStops = () => null, drawScenery = () => null) {
   const { update: updateSky, stars } = buildSky(scene);
   const earth = ground();
   buildTerrain(scene, net, earth);
@@ -1481,20 +1501,28 @@ export function buildWorld(scene, net, drawStops = () => null, drawScenery = () 
   const plain = new THREE.Mesh(new THREE.ShapeGeometry(outside).rotateX(-Math.PI / 2), lambert('#8b9458'));
   plain.position.y = -0.6;
   scene.add(plain);
+  yield ['Paving the roads', 0.12];
   buildPavement(scene, net);
+  yield ['Paving the roads', 0.2];
   handOver(); // as we go along: all of them at once are too much for some phones
+  yield ['Putting up road signs', 0.32];
   const solids = []; // everything a car can hit, for the physics
   buildSigns(scene, net, solids);
   const signals = buildSignals(scene, net, solids);
   const blocked = buildBuildings(scene, net, solids);
   handOver();
+  yield ['Opening the rest stops', 0.42];
   const stops = drawStops(scene, net, solids);
   handOver();
+  yield ['Opening the rest stops', 0.62];
   const views = buildRoadside(scene, net, solids); // nor may trees hide a stop or grow in it
   handOver();
+  yield ['Painting the hills', 0.7];
   const south = drawScenery(scene, net, solids, earth);
   handOver();
+  yield ['Planting pines and oaks', 0.78];
   const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, south?.trees);
+  yield ['Setting out the cones', 0.93];
   buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
   const strungAt = buildPoles(scene, net, solids);

@@ -94,6 +94,7 @@ test('a careful driver passes the road test with 100', () => {
   assert.deepEqual([...r.warnings].sort(), ['ped', 'turn'], 'people and cars had to be let through');
   assert.deepEqual(r.exam.tally.stops, { done: 3, right: 3 });
   assert.match(r.hazards.drills.results[2].note, /3 moves/);
+  for (const hint of ['Release the parking brake (P)', 'Drive past the space and stop beside the front car', 'Look back, then back up and steer right into the space']) assert.ok(r.hints.has(hint), hint);
   console.log(`# road test: ${r.time.toFixed(0)} s, ${r.hazards.drills.results.map((d) => d.note).join(' | ')}`);
 });
 

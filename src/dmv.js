@@ -332,7 +332,7 @@ export class RoadTest extends Drills {
       case 'parallel':
         if (this.inside) return 'In the space. Stop and hold';
         if (this.engaged) return 'Steer in, then straighten as the front clears';
-        return pos.x > NEIGHBOURS[0] + 2 ? 'Drive past the space and stop beside the front car' : 'Look back, then back up and steer right into the space';
+        return pos.x > BAY.x0 - beyond + 2 ? 'Drive past the space and stop beside the front car' : 'Look back, then back up and steer right into the space';
       default: return null;
     }
   }

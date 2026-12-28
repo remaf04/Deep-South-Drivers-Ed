@@ -782,7 +782,7 @@ function simulate() {
     if (wary && advice?.kind !== 'stop') advice = wary;
   }
   const { skill } = trip.scenario;
-  hint = guide.update(STEP, { player, place, cars: traffic.cars, net, hazards, trip, drills: skill ? null : hazards.drills }, { on: settings.values.tips && !skill && !check && (exam.free || exam.coaching), busy: !!exam.coach.tip || advice?.kind === 'stop' || !!advice?.urgent, inside: cockpit });
+  hint = guide.update(STEP, { player, place, cars: traffic.cars, net, hazards, trip, drills: skill ? null : hazards.drills }, { on: settings.values.tips && !skill && !check && (exam.free || exam.coaching), busy: parkBrake || !!exam.coach.tip || advice?.kind === 'stop' || !!advice?.urgent, inside: cockpit });
   signals.update(STEP, Math.atan2(f.z, f.x), steer, input.wheel ? ui.touch.wheel.centered : undefined);
   if (!running || crash !== null) return;
   if (practice ? practice.update(STEP, { exam, trip, hazards, net, place, speed: car.speed }) : trip.finished || hazards.done) finish();

@@ -48,7 +48,7 @@ export function driveCourse({ net, traffic, hazards, trip }, { coach = false, lo
   const tips = [];
   exam.onTip = (t) => tips.push(t.text);
   let [leg, near, rest, looked, backing, parkBrake] = [0, 0, 0, 0, 0, false];
-  const warnings = new Set();
+  const [warnings, hints] = [new Set(), new Set()];
   let time = 0;
   for (; time < 500 && !hazards.done && !exam.failed; time += STEP) {
     const f = car.forward;
@@ -95,6 +95,7 @@ export function driveCourse({ net, traffic, hazards, trip }, { coach = false, lo
     const player = { x: car.body.position.x, z: car.body.position.z, dx: g.x, dz: g.z, speed: car.speed, signal: signals.side, parkBrake };
     hazards.update(STEP, player);
     traffic.update(STEP, player);
+    hints.add(hazards.advice(null, 25, Math.abs(car.speed) * 2.237)?.text); // on the screen all the way, so it must never fail
     car.syncTraffic([...traffic.cars, ...hazards.movers]);
     if (hazards.warned) warnings.add(hazards.warned);
     if (hazards.yielding) warnings.add('turn');
@@ -106,6 +107,6 @@ export function driveCourse({ net, traffic, hazards, trip }, { coach = false, lo
     if (!scripted && ((rest > 1.1 && reach < 0.3) || (rolling && reach < 0.1))) { leg++; near = 0; looked = 0; rest = 0; }
     if (until !== null && leg >= until) break;
   }
-  return { exam, hazards, trip, tips, warnings, hits, time, leg, car, messages: exam.log.map((e) => `${e.points} ${e.message}`) };
+  return { exam, hazards, trip, tips, warnings, hints, hits, time, leg, car, messages: exam.log.map((e) => `${e.points} ${e.message}`) };
 }
 

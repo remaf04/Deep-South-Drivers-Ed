@@ -51,7 +51,7 @@ const ARMS = { N: [0, 1], E: [1, 0], S: [0, -1], W: [-1, 0] };
 
 // via: [east, north, curve radius]. limits: [distance along road, mph].
 const ROUTE = [
-  { id: 'us82', type: 'rural', from: 'outskirts.W', to: 'delta.E', limits: [[0, 45], [370, 35], [641, 55]],
+  { id: 'us82', type: 'rural', from: 'outskirts.W', to: 'delta.E', limits: [[0, 25], [195, 35], [260, 45], [370, 35], [641, 55]],
     via: [[2150, 250, 400], [1750, 60, 400], [1300, 60, 500], [900, 0, 500]] },
   { id: 'delta-hwy', type: 'rural', from: 'delta.N', to: 'pines.S', limits: [[0, 55]],
     via: [[0, 200, 220], [60, 380, 220], [0, 560, 220]] },

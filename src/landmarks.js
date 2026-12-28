@@ -58,7 +58,7 @@ const SITES = [
   { id: 'peach', x: 3078, z: -1118, r: 15 },
 ];
 
-/** Shops and houses outside the parcels of zones.js: [road, s, side (1 = right of travel), setback, width, depth, height, style, name]. */
+/** Houses and barns, apart from the parcels of zones.js: [road, s, side (1 = right of travel), setback, width, depth, height, style]. */
 export const BUILDINGS = [
   ['delta-hwy', 330, -1, 45, 16, 11, 6, 'barn'],
   ['pine-rd', 300, 1, 40, 12, 9, 4, 'house'],
@@ -69,19 +69,6 @@ export const BUILDINGS = [
   ['county-12', 150, 1, 14, 12, 9, 4, 'house'],
   ['red-clay-rd', 60, 1, 30, 12, 9, 4, 'house'],
   ['red-clay-rd', 62, -1, 36, 16, 11, 6, 'barn'],
-  ['us82', 58, 1, 11, 14, 12, 6, 'brick', 'BOOKS'],
-  ['us82', 204, 1, 11, 15, 12, 5.5, 'cream', 'PEACH CAFE'],
-  ['us82', 100, -1, 13, 15, 12, 5.5, 'cream', 'FLORIST'],
-  ['us82', 160, -1, 13, 14, 12, 6.5, 'brick', 'RECORDS'],
-  ['peach-pkwy', 130, 1, 32, 60, 22, 6.5, 'mall', 'PEACH PLAZA'],
-  ['peach-pkwy', 270, -1, 32, 46, 22, 7, 'mall', 'FURNITURE'],
-  ['peach-pkwy', 290, 1, 30, 40, 20, 6, 'mall', 'GROCERY'],
-  ['mall-blvd', 170, -1, 34, 70, 26, 8, 'mall', 'DOGWOOD MALL'],
-  ['mall-blvd', 330, 1, 30, 44, 20, 6, 'mall', 'TIRES & BRAKES'],
-  ['mall-blvd', 330, -1, 30, 40, 20, 6, 'mall', 'OUTLET SHOES'],
-  ['dogwood-dr', 130, -1, 30, 48, 20, 6, 'mall', 'PEACHTREE CENTER'],
-  ['dogwood-dr', 300, 1, 30, 44, 20, 6, 'mall', 'BURGERS'],
-  ['dogwood-dr', 310, -1, 30, 44, 20, 6.5, 'mall', 'HOME & GARDEN'],
 ];
 
 /** Overhead signs with an interstate's shield: [road, s, dir, panels: [number, direction, city, what]]. */
@@ -162,7 +149,7 @@ export class Land {
       const road = net.road[id];
       const p = net.sample(road, s);
       const lat = side * ((side > 0 ? net.pavedRight(road, s) : road.paved) + setback + d / 2);
-      return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, r: Math.hypot(w, d) / 2 + (setback > 25 && w > 30 ? 10 : 3) };
+      return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, r: Math.hypot(w, d) / 2 + 3 };
     })];
   }
 
@@ -245,9 +232,9 @@ export class Land {
       || this.spanAt(road, s)?.kind === 'covered'));
   }
 
-  /** Where to stand a sign instead of on a bridge, in the tunnel or in an overlook: before it, for drivers in direction dir. */
+  /** Where to stand a sign instead of on a bridge, in the tunnel, in an overlook or in the way into a lot: before it, for drivers in direction dir. */
   clearOf(road, s, dir) {
-    const taken = [...this.spans, this.tunnel, ...this.net.stops.filter((o) => o.kind === 'overlook' && o.side === dir).map((o) => ({ road: o.road, from: o.s - o.half - 8, to: o.s + o.half + 8 }))];
+    const taken = [...this.spans, this.tunnel, ...this.net.stops.filter((o) => o.kind === 'overlook' && o.side === dir).map((o) => ({ road: o.road, from: o.s - o.half - 8, to: o.s + o.half + 8 })), ...(this.net.zones?.ways(dir) ?? [])];
     for (const o of taken) if (o.road === road && s > o.from - 5 && s < o.to + 5) return dir > 0 ? o.from - 6 : o.to + 6;
     return s;
   }

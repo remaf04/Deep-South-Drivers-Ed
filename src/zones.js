@@ -16,21 +16,37 @@ export const ZONES = {
 const PLAN = [
   ['red-clay-rd', 540, 702, 'STRIP_CORRIDOR'], ['red-clay-rd', 702, 860, 'MAIN_STREET'],
   ['county-12', 0, 78, 'MAIN_STREET'], ['county-12', 600, 720, 'HIGHWAY_NODE'],
+  ['us82', 0, 192, 'MAIN_STREET'], ['peach-pkwy', 70, 335, 'STRIP_CORRIDOR'], ['mall-blvd', 90, 375, 'STRIP_CORRIDOR'], ['dogwood-dr', 80, 355, 'STRIP_CORRIDOR'],
 ];
 
-/** What the parcels are made from: [id, road, s of the middle, side, kind, half its length, more]. */
+/**
+ * What the parcels are made from: [id, road, s of the middle, side, kind, half its length, more]. strip: wing makes it an L, anchor
+ * its first shop twice as wide. row: lots are [shop, m wide, floors upstairs], { lawn: m } for a green, or null for a way through.
+ */
 const PARCELS = [
   ['clay-plaza', 'red-clay-rd', 608, -1, 'strip', 38, { name: 'RED CLAY PLAZA', wing: true, bays: 4, shops: ['GROCERY', 'PHARMACY', 'PIZZA', 'SALON', 'COIN LAUNDRY'] }],
   ['depot-shops', 'red-clay-rd', 672, 1, 'strip', 27, { name: 'DEPOT CORNER', bays: 4, shops: ['DONUTS', 'TIRES', 'TAX HELP', 'NAILS'] }],
-  ['main-north', 'red-clay-rd', 778, -1, 'row', 72, { lots: [null, ['HARDWARE', 15, 1], ['BOOKS', 13, 1], ['FIRST BANK', 18, 2], ['BARBER SHOP', 12, 1], ['BAKERY', 13, 1], null, ['THEATRE', 20, 2], ['ANTIQUES', 14, 1], ['COFFEE', 14, 1]] }],
-  ['main-south', 'red-clay-rd', 778, 1, 'row', 72, { lots: [null, ['FLORIST', 13, 1], ['DRUGS', 14, 1], ["MAE'S DINER", 15, 1], ['BAIT & TACKLE', 15, 1], null, ['RECORDS', 13, 1], ['FEED & SEED', 17, 1], ['HARDWARE', 14, 2], ['BAKERY', 14, 1]] }],
+  ['main-north', 'red-clay-rd', 778, -1, 'row', 72, { lots: [null, ['HARDWARE', 15, 1], ['COFFEE', 13, 1], ['FIRST BANK', 18, 2], ['BARBER SHOP', 12, 1], ['BAKERY', 13, 1], null, ['THEATRE', 20, 2], ['RECORDS', 14, 1], ['BOOKS', 14, 1]] }],
+  ['main-south', 'red-clay-rd', 778, 1, 'row', 72, { lots: [null, ['BOOKS', 13, 1], ['DRUGS', 14, 1], ["MAE'S DINER", 15, 1], ['BAIT & TACKLE', 15, 1], null, ['FLORIST', 13, 1], ['FEED & SEED', 17, 1], ['HARDWARE', 14, 2], ['BAKERY', 14, 1]] }],
   ['town-hall', 'county-12', 41, 1, 'row', 33, { lots: [['TOWN HALL', 22, 2], null, ['COFFEE', 14, 1], ['BOOKS', 11, 1], null] }],
-  ['bbq-row', 'county-12', 41, -1, 'row', 33, { lots: [['ANTIQUES', 13, 1], ['BBQ', 15, 1], null, ['FLORIST', 14, 1], null] }],
+  ['bbq-row', 'county-12', 41, -1, 'row', 33, { lots: [['DRUGS', 13, 1], ['BBQ', 15, 1], null, ['FLORIST', 14, 1], null] }],
+  // Georgia: round the courthouse where the route begins, and the malls between there and the interstate
+  ['square-north', 'us82', 99, 1, 'row', 89, { lots: [['PEACH CAFE', 15, 1], null, { lawn: 62 }, null, ['DRUGS', 13, 1], ['BOOKS', 14, 1], ['FIRST BANK', 16, 2], ['HARDWARE', 14, 1], null] }],
+  ['square-south', 'us82', 80, -1, 'row', 70, { lots: [['BARBER SHOP', 12, 1], ['RECORDS', 14, 1], null, ['THEATRE', 20, 2], ['FLORIST', 14, 1], ['BAKERY', 13, 1], null, ['FEED & SEED', 16, 1], ['BBQ', 15, 1], null] }],
+  ['peach-plaza', 'peach-pkwy', 128, 1, 'strip', 44, { name: 'PEACH PLAZA', wing: true, anchor: true, bays: 4, shops: ['GROCERY', 'PHARMACY', 'SALON', 'PIZZA', 'DOLLAR SHOP'] }],
+  ['parkway-market', 'peach-pkwy', 285, 1, 'strip', 34, { name: 'PARKWAY MARKET', anchor: true, bays: 4, shops: ['GROCERY', 'COIN LAUNDRY', 'DONUTS', 'SALON'] }],
+  ['parkway-shops', 'peach-pkwy', 285, -1, 'strip', 36, { name: 'PARKWAY SHOPS', wing: true, anchor: true, bays: 4, shops: ['FURNITURE', 'NAILS', 'TAX HELP', 'SHOES', 'WINGS'] }],
+  ['dogwood-mall', 'mall-blvd', 170, -1, 'strip', 52, { name: 'DOGWOOD MALL', wing: true, anchor: true, bays: 5, shops: ['FURNITURE', 'SHOES', 'PETS', 'SALON', 'PIZZA', 'DOLLAR SHOP'] }],
+  ['tire-corner', 'mall-blvd', 328, 1, 'strip', 32, { name: 'TIRES & BRAKES', bays: 4, shops: ['TIRES', 'WINGS', 'TAX HELP', 'PHARMACY'] }],
+  ['shoe-outlet', 'mall-blvd', 328, -1, 'strip', 32, { name: 'OUTLET SHOES', anchor: true, bays: 4, shops: ['SHOES', 'DOLLAR SHOP', 'NAILS', 'DONUTS'] }],
+  ['peachtree-center', 'dogwood-dr', 130, -1, 'strip', 36, { name: 'PEACHTREE CENTER', wing: true, bays: 4, shops: ['PHARMACY', 'PETS', 'COIN LAUNDRY', 'NAILS', 'PIZZA'] }],
+  ['burger-corner', 'dogwood-dr', 300, 1, 'strip', 34, { name: 'BURGER CORNER', bays: 4, shops: ['BURGERS', 'DONUTS', 'TAX HELP', 'GROCERY'] }],
+  ['home-garden', 'dogwood-dr', 310, -1, 'strip', 34, { name: 'HOME & GARDEN', anchor: true, bays: 4, shops: ['HOME & GARDEN', 'TIRES', 'PETS', 'WINGS'] }],
 ];
 
 /** Names over the shops of the strip malls and of Main Street, sixteen each. */
-export const STRIP_SHOPS = ['GROCERY', 'PHARMACY', 'PIZZA', 'SALON', 'COIN LAUNDRY', 'DONUTS', 'TIRES', 'TAX HELP', 'NAILS', 'FLORIST', 'PEACH CAFE', 'BOOKS', 'RECORDS', 'FURNITURE', 'DOLLAR SHOP', 'SHOES'];
-export const MAIN_SHOPS = ['HARDWARE', 'BOOKS', 'FIRST BANK', 'BARBER SHOP', 'BAKERY', 'ANTIQUES', 'COFFEE', 'FLORIST', 'DRUGS', "MAE'S DINER", 'BAIT & TACKLE', 'RECORDS', 'FEED & SEED', 'BBQ', 'THEATRE', 'TOWN HALL'];
+export const STRIP_SHOPS = ['GROCERY', 'PHARMACY', 'PIZZA', 'SALON', 'COIN LAUNDRY', 'DONUTS', 'TIRES', 'TAX HELP', 'NAILS', 'FURNITURE', 'DOLLAR SHOP', 'SHOES', 'BURGERS', 'HOME & GARDEN', 'WINGS', 'PETS'];
+export const MAIN_SHOPS = ['HARDWARE', 'BOOKS', 'FIRST BANK', 'BARBER SHOP', 'BAKERY', 'PEACH CAFE', 'COFFEE', 'FLORIST', 'DRUGS', "MAE'S DINER", 'BAIT & TACKLE', 'RECORDS', 'FEED & SEED', 'BBQ', 'THEATRE', 'TOWN HALL'];
 
 /** m out from the pavement, on a strip parcel. */
 export const LOT = {
@@ -68,8 +84,10 @@ class Parcel extends Pad {
     this.right = wing ? H - WING - 5 : H - 1; // where the parking lot ends
     this.gates = [-H + 7, this.right - 6];
     this.bar = [-H + 8, wing ? H - WING - 2 : H - 2]; // the buildings, along the road
-    const wide = (this.bar[1] - this.bar[0]) / this.bays;
-    this.units = Array.from({ length: this.bays }, (_, i) => ({ shop: this.shops[i], a0: this.bar[0] + i * wide, a1: this.bar[0] + (i + 1) * wide, o0: LOT.shops, o1: LOT.end, faces: 'o', tall: i % 2 ? 5.4 : 6.7 }));
+    const more = this.anchor ? 1 : 0;
+    const wide = (this.bar[1] - this.bar[0]) / (this.bays + more);
+    const edge = (i) => this.bar[0] + (i ? i + more : 0) * wide;
+    this.units = Array.from({ length: this.bays }, (_, i) => ({ shop: this.shops[i], a0: edge(i), a1: edge(i + 1), o0: LOT.shops, o1: LOT.end, faces: 'o', tall: more && !i ? 7.6 : i % 2 ? 5.4 : 6.7 }));
     if (wing) this.units.push({ shop: this.shops.at(-1), a0: H - WING - 2, a1: H - 2, o0: LOT.front + 1.5, o1: LOT.end, faces: 'a', tall: 6.1 });
     for (const u of this.units) u.floor = Math.max(this.level(u.a0, u.o0), this.level(u.a1, u.o0)) + 0.16;
     const row = (from, to, o, nose) => Array.from({ length: Math.max(0, Math.floor((to - from) / STALL)) }, (_, i) => ({ a: from + (i + 0.5) * STALL, o, nose }));
@@ -89,14 +107,15 @@ class Parcel extends Pad {
   // -------------------------------------------------------------- brick shops up to the sidewalk
 
   layRow(rnd) {
-    const free = 2 * this.half - this.lots.reduce((sum, o) => sum + (o ? o[1] : 0), 0);
+    const free = 2 * this.half - this.lots.reduce((sum, o) => sum + (o?.lawn ?? o?.[1] ?? 0), 0);
     const alley = free / this.lots.filter((o) => !o).length; // a way through to the back
     this.units = [];
     this.alleys = [];
     let a = -this.half;
     for (const lot of this.side > 0 ? [...this.lots].reverse() : this.lots) { // as one drives by on the route
-      const [shop, wide, floors] = lot ?? [null, alley];
-      if (lot) this.units.push({ shop, a0: a, a1: a + wide, o0: STREET.front, o1: STREET.front + STREET.deep, floors, floor: this.level(a + wide / 2, 5) + 0.03 });
+      const [shop, wide, floors] = lot?.lawn ? [null, lot.lawn] : lot ?? [null, alley];
+      if (lot?.lawn) this.lawn = [a, a + wide];
+      else if (lot) this.units.push({ shop, a0: a, a1: a + wide, o0: STREET.front, o1: STREET.front + STREET.deep, floors, floor: this.level(a + wide / 2, 5) + 0.03 });
       else this.alleys.push([a, a + wide]);
       a += wide;
     }
@@ -123,7 +142,7 @@ class Parcel extends Pad {
 
   /** Is there asphalt, concrete or a building here? Else grass shows. */
   surfaced(a, o) {
-    if (this.kind === 'row') return Math.abs(a) <= this.half && o < STREET.front + STREET.deep;
+    if (this.kind === 'row') return Math.abs(a) <= this.half && o < (this.lawn && a > this.lawn[0] && a < this.lawn[1] ? STREET.front : STREET.front + STREET.deep);
     if (o < LOT.from) return this.gates.some((g) => Math.abs(a - g) < GATE.wide / 2 + GATE.flare * (1 - Math.max(0, o) / LOT.from));
     if (o < LOT.walk) return a > -this.half + 1 && a < this.right || (this.wing && a >= this.right && a < this.half - 2 && o > LOT.front + 1.5);
     return o < LOT.alley && a > -this.half + 1 && a < this.half - 2;
@@ -162,6 +181,9 @@ export class ZoneManager {
 
   /** m from the middle of the nearest parcel to a point, less half its length. */
   away(x, z) { return Math.min(...this.parcels.map((p) => Math.hypot(p.x - x, p.z - z) - p.half)); }
+
+  /** Where no sign may stand on this side of the roads: the ways into the lots, and their own signs. [{ road, from, to }]. */
+  ways(side) { return this.parcels.filter((p) => p.kind === 'strip' && p.side === side).flatMap((p) => [...p.gates.map((g) => [g, 5]), [p.pylon.a, 0]].map(([a, r]) => { const s = p.s + side * a; return { road: p.road, from: s - r, to: s + r }; })); }
 
   at(road, s) { return this.net.zoneOf(road.id, s); }
 

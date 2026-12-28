@@ -121,7 +121,7 @@ test('people stroll on Main Street, stay off the road, and the exam does not ask
       assert.ok(Math.abs(p.y - net.getTerrainHeight(p.x, p.z)) < 0.17, `${p.id} floats`);
     }
   }
-  assert.ok(hazards.locals.peds.length > 25 && hazards.locals.peds.length < 70, `${hazards.locals.peds.length}`);
+  assert.ok(hazards.locals.peds.length > 25 && hazards.locals.peds.length < 110, `${hazards.locals.peds.length}`);
   assert.ok(hazards.locals.peds.filter((p, i) => Math.hypot(p.x - start[i].x, p.z - start[i].z) > 5).length > 5);
   const away = net.lanePose(clay, 100, 1);
   hazards.update(0.1, { ...away, speed: 0, place: null });

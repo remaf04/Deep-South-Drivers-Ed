@@ -13,6 +13,7 @@ import { CityNetwork, PAVED } from '../src/city.js';
 import { buildDowntown } from '../src/downtown.js';
 import { DEER_ZONES } from '../src/hazards.js';
 import { railRuns } from '../src/roadside.js';
+import { LOT as PARCEL } from '../src/zones.js';
 
 const pen = new Proxy({}, {
   get: (_, key) => (key === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : key === 'getImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : key === 'measureText' ? () => ({ width: 10 }) : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => {}),
@@ -64,6 +65,17 @@ test('a pull-off keeps its driveways and its aisle clear, and room to park', () 
     }
     const free = stop.stalls.filter(({ a }) => !inside.some((s) => s.what === 'a parked car' && Math.abs(s.a - a) < 1));
     assert.ok(free.length >= 6, stop.id);
+  }
+});
+
+test('the ways into the lots of the strip malls are clear, and so is the way through', () => {
+  for (const p of net.zones.parcels.filter((o) => o.kind === 'strip')) {
+    for (const s of solids) {
+      if (p.distance(s.x, s.z) > 0) continue;
+      const { a, o } = p.local(s.x, s.z);
+      if (o < PARCEL.from) for (const g of p.gates) assert.ok(Math.abs(a - g) > 4, `${s.what} in a driveway of ${p.id}`);
+      else if (o < PARCEL.walk && a > -p.half + 1 && a < p.right) assert.ok(s.what === 'a parked car' && (o < PARCEL.front || o > PARCEL.back), `${s.what} on the lot of ${p.id}`);
+    }
   }
 });
 

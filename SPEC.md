@@ -647,7 +647,7 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 - The scenic overlook is a ninth pull-off stop (`Foothills Overlook`), so you can park there in Free Cruise, switch vehicles and change day to night.
 - Every landmark is hidden beyond 400 m except the two meant to be seen from afar: the rocket and the Atlanta skyline, which fade into the haze instead.
 - Each state border has one monument for each direction. They replace the older small welcome signs.
-- Four small shops stand around the courthouse square. The older plain barn on the interstate is now the `SEE ROCK CITY` barn, and two billboards moved to make room.
+- The courthouse square has a Main Street round it (see "Building zones as numbers"; before, four small shops). The older plain barn on the interstate is now the `SEE ROCK CITY` barn, and two billboards moved to make room.
 - Lamps, neon and lit windows are glow materials and soft light spots painted on the ground. No light source was added to the scene.
 
 ## Milestone 30 (Quick Drive menu, weather and views)
@@ -1333,7 +1333,7 @@ Compressed road-trip scale: 9.9 km from the start in Mississippi to downtown, 7.
 
 | Segment | Road | Length | Lanes | Limit |
 | --- | --- | --- | --- | --- |
-| Mississippi and Alabama | US-82, Delta Highway, Pine Road, Red Clay Road, County Road 12 | as before | 2 | 35 to 55 |
+| Mississippi and Alabama | US-82, Delta Highway, Pine Road, Red Clay Road, County Road 12 | as before | 2 | 25 to 55 |
 | Tennessee foothills | on-ramp and interstate, as before | 2.4 km | 4 | 65, 35 in the bends |
 | `HIGHWAY_TO_ATLANTA` | `atl-connector`, from the east arm of the parkway lights | 2.5 km | 6, divided by a jersey barrier | 45, 65, 55, 45, 35 |
 | Exit | `atl-exit`, leaves the right lane by a lane of its own | 0.55 km | 1 | 55, 45, 30 |
@@ -1372,7 +1372,7 @@ The Start list has "Start in Atlanta" at the top for every road: it puts the car
 
 ## Building zones as numbers
 
-Every stretch of country road is in a zone, and the buildings of the corridor on Red Clay Road stand on parcels. `src/zones.js` holds the
+Every stretch of country road is in a zone, and the shops of Red Clay Road, County Road 12, US-82 and the three Georgia mall roads stand on parcels. `src/zones.js` holds the
 `ZoneManager` (pure data and maths, `net.zones`), `src/zoneview.js` draws it, `src/pads.js` has the graded ground that parcels
 share with the pull-offs.
 
@@ -1382,12 +1382,16 @@ share with the pull-offs.
 | --- | --- | --- | --- | --- |
 | `RURAL` | wherever nothing else is planned | 55 | 25 to 45 m | ranch houses and barns with gravel driveways and mailboxes, fenced pastures |
 | `HIGHWAY_NODE` | County Road 12 at the interstate | 55 | 20 to 30 m | diner, gas station with a canopy, tall pole signs, paved aprons |
-| `STRIP_CORRIDOR` | the ways into a town | 45, 35 | 26.7 m | strip malls of 4 to 6 bays, straight or L-shaped, behind a striped lot |
-| `MAIN_STREET` | Red Clay Road before the town lights, County Road 12 behind them | 25 | 0 | two-story brick shops flush with the sidewalk, parallel parking, awnings, street lamps |
+| `STRIP_CORRIDOR` | Red Clay Road before the town; Peach Parkway, Mall Boulevard and Dogwood Drive in Georgia | 45, 35 | 26.7 m | strip malls of 4 to 6 bays, straight or L-shaped, behind a striped lot |
+| `MAIN_STREET` | Red Clay Road before the town lights, County Road 12 behind them, US-82 round the courthouse | 25 | 0 | two-story brick shops flush with the sidewalk, parallel parking, awnings, street lamps |
 
 The corridor that shows all of it is Red Clay Road: covered bridge, 45 mph, strip mall, 35, Main Street at 25, the lights.
-Its last 190 m were graded to an even 3.4 %, since shops need a street that climbs evenly. The older malls and shops in
-Mississippi and Georgia still stand on leveled yards of their own (`BUILDINGS` in `landmarks.js`); they are next.
+Its last 190 m were graded to an even 3.4 %, since shops need a street that climbs evenly.
+
+Georgia has nine strip malls on parcels of the same kind, on four-lane roads with a raised median, so each is reached from its own
+side. US-82 starts in a courthouse town: Main Street on both sides for 180 m, with the courthouse's lawn as one of its lots. All of
+this is Georgia; the state line to Mississippi is at 818 m. The limits on US-82 go 25, 35 at 195 m, 45 at 260 m, 35 at the work
+zone, then 55.
 
 ### `createBuildingParcel(net, spec)`
 
@@ -1395,6 +1399,8 @@ Mississippi and Georgia still stand on leveled yards of their own (`BUILDINGS` i
   the road at half its slope; `row` parcels follow the sidewalk.
 * The ground under a parcel **is** its plane: `getTerrainHeight` takes it as it takes a road, blends it to the road's edge over
   the first 6.5 m and into the hills behind over 20 m. A building stands on a footing that reaches below the lowest corner.
+* `anchor` makes the first shop of a mall twice as wide and taller; `wing` makes the mall an L; `{ lawn: m }` leaves a green in a row.
+* No road sign stands in an apron: `ZoneManager.ways()` moves it.
 * Every strip parcel has two aprons to the road, a lane to the back, stalls with parking stops, light poles, a pole sign
   by the road, shrub beds, dumpsters behind, machines on the roof and parked cars.
 * Main Street: parking lane of 2.5 m, curb of 0.15 m, sidewalk of 4.2 m, shops up to the sidewalk. People stroll and stand about;

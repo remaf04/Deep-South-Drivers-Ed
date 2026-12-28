@@ -271,7 +271,7 @@ const BUILD = {
     // The square: walks, lamps, benches, a flag
     const drop = (x, z) => net.height(b.world(x, z).x, b.world(x, z).z) - b.y;
     const walk = (x0, z0, x1, z1, w) => { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 4); for (let i = 0; i < n; i++) { const p = (t) => { const [x, z] = [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]; return [x, drop(x, z) - 0.06, z]; }; b.add('#c9bfae', beam(p(i / n), p((i + 1) / n), 0.3, w)); } };
-    walk(0, 12, 0, 36, 4); walk(-24, 34.6, 24, 34.6, 2.6); walk(-22, 22, 22, 22, 2);
+    walk(0, 12, 0, 39.3, 4); walk(-24, 34.6, 24, 34.6, 2.6); walk(-22, 22, 22, 22, 2);
     for (const [x, z] of [[-3.6, 16], [3.6, 16], [-3.6, 28], [3.6, 28], [-18, 32], [18, 32]]) {
       const y = drop(x, z);
       b.add('#23282a', pole(0.1, 0.06, 3.6, x, y - 0.1, z, 8), pole(0.2, 0.16, 0.5, x, y - 0.1, z, 8)).glow('#fff0cc', 1, new THREE.SphereGeometry(0.26, 10, 8).translate(x, y + 3.75, z));

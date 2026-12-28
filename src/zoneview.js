@@ -147,9 +147,10 @@ function mall(p, i, fronts, machines) {
 }
 
 /** One picture of the tall signs: name on top, the shops below. */
-const boards = (malls) => canvasTexture(1024, 1024, (ctx) => malls.forEach((p, i) => {
+const boards = (malls) => canvasTexture(1536, 1152, (ctx) => malls.forEach((p, i) => { // 4 by 3 of them
   ctx.save();
-  ctx.translate((i % 2) * 512, Math.floor(i / 2) * 512);
+  ctx.translate((i % 4) * 384, Math.floor(i / 4) * 384);
+  ctx.scale(0.75, 0.75);
   plate(ctx, 512, 512, '#f1ead8', '#8c4a34', 0.02);
   ctx.fillStyle = '#8c4a34';
   ctx.fillRect(14, 14, 484, 130);
@@ -188,7 +189,7 @@ export function buildZones(scene, net, solids) {
   const up = new THREE.Vector3(0, 1, 0);
   /** Its x points along the road, its z away from it. */
   const put = (kind, x, y, z, yaw, color) => spots[kind].push({ x, z, color, matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(up, yaw), new THREE.Vector3(1, 1, 1)) });
-  const lamp = (x, y, z, ground, r, size, color, rise) => { lamps.push({ x, y, z, size, color }); pools.push({ x, y: ground + 0.06, z, r, rise }); };
+  const lamp = (x, y, z, ground, r, size, color, rise) => { lamps.push({ x, y, z, size, color }); pools.push({ x, y: ground + 0.03, z, r, rise }); };
 
   const wood = lambert('#ffffff', { vertexColors: true });
   const malls = parcels.filter((p) => p.kind === 'strip');
@@ -214,8 +215,8 @@ export function buildZones(scene, net, solids) {
         const { a, o } = p.pylon;
         const at = (out, y) => { const c = p.at(a + side * 0.18, out); return [c.x, p.level(a, o) + y, c.z]; };
         const [l, r] = side < 0 ? [o - 1.35, o + 1.35] : [o + 1.35, o - 1.35];
-        const [u, v] = [(i % 2) / 2, 1 - (Math.floor(i / 2) + 1) / 2];
-        board.face([at(l, 2.95), at(r, 2.95), at(r, 6.85), at(l, 6.85)], [p.ax * side, 0, p.az * side], [u, v, u + 0.5, v + 0.5]);
+        const [u, v] = [(i % 4) / 4, 1 - (Math.floor(i / 4) + 1) / 3];
+        board.face([at(l, 2.95), at(r, 2.95), at(r, 6.85), at(l, 6.85)], [p.ax * side, 0, p.az * side], [u, v, u + 1 / 4, v + 1 / 3]);
       }
       for (const { a, o, nose } of p.stalls) on('stop', { a, o: nose > 0 ? LOT.walk - 0.55 : LOT.from + 0.4 });
       for (const l of p.lamps) {
@@ -223,7 +224,7 @@ export function buildZones(scene, net, solids) {
         const { x, z } = p.at(l.a, l.o + 1.7);
         lamp(x, p.level(l.a, l.o) + 7.55, z, p.level(l.a, l.o + 4), 13, 1.7, '#fff0d0', rise(l.a));
       }
-      for (const u of p.units) { const q = u.faces === 'o' ? p.at((u.a0 + u.a1) / 2, LOT.walk) : p.at(p.right, (u.o0 + LOT.walk) / 2); pools.push({ x: q.x, y: p.level(p.local(q.x, q.z).a) + WALK + 0.05, z: q.z, r: 7, rise: rise(0) }); }
+      for (const u of p.units) { const q = u.faces === 'o' ? p.at((u.a0 + u.a1) / 2, LOT.walk) : p.at(p.right, (u.o0 + LOT.walk) / 2); pools.push({ x: q.x, y: p.level(p.local(q.x, q.z).a) + 0.03, z: q.z, r: 7, rise: rise(0) }, { ...(u.faces === 'o' ? p.at((u.a0 + u.a1) / 2, LOT.walk + 1.5) : p.at(p.right + 1.5, (u.o0 + LOT.walk) / 2)), y: p.level(p.local(q.x, q.z).a) + WALK + 0.03, r: 2.6, rise: rise(0) }); }
       for (const d of p.dumpsters) on('dumpster', d);
       for (const s of p.shrubs) { const { x, z } = p.at(s.a, s.o); shrubs.push({ x, y: p.level(s.a, s.o) - 0.12, z, scale: 0.42 + rnd() * 0.2, turn: rnd() * 6 }); }
       for (const [a, o] of [[-p.half + 1.5, 4], [p.half - 1.5, 4], [p.right - 0.5, 4.2]]) { const { x, z } = p.at(a, o); trees.push({ x, y: p.level(a, o) - 0.1, z, scale: 0.8 + rnd() * 0.25, turn: rnd() * 6 }); solids.push({ x, z, hx: 0.12, hz: 0.12, what: 'a tree' }); }
@@ -242,9 +243,9 @@ export function buildZones(scene, net, solids) {
         const foot = new THREE.BoxGeometry(u.a1 - u.a0 + 0.04, 1.6, STREET.deep + 0.04).rotateY(yaw).translate(middle.x, u.floor - 0.81, middle.z);
         lay.walk([geometry([...foot.attributes.position.array], [...foot.index.array], { uv: [[...foot.attributes.uv.array], 2] })]);
         machines.push([p, (u.a0 + u.a1) / 2 + 1, u.o0 + 8.5, u.floor + SHOP_H + u.floors * 3.5 + 0.4]);
-        pools.push({ ...p.at((u.a0 + u.a1) / 2, STREET.front - 0.6), y: p.level((u.a0 + u.a1) / 2, 9) + 0.08, r: 5, rise: rise((u.a0 + u.a1) / 2) });
+        pools.push({ ...p.at((u.a0 + u.a1) / 2, STREET.front - 0.6), y: p.level((u.a0 + u.a1) / 2, 9) + 0.04, r: 3.5, rise: rise((u.a0 + u.a1) / 2) });
       }
-      for (const l of p.lamps) { on('oldLamp', l); on('globe', l); const { x, z } = p.at(l.a, l.o); lamp(x, p.level(l.a, 9) + 4.3, z, p.level(l.a, 9), 9, 1.15, '#ffe0a8', rise(l.a)); }
+      for (const l of p.lamps) { on('oldLamp', l); on('globe', l); const { x, z } = p.at(l.a, l.o); lamps.push({ x, y: p.level(l.a, 9) + 4.3, z, size: 1.15, color: '#ffe0a8' }); pools.push({ ...p.at(l.a, 0.6), y: p.beside(l.a) + 0.03, r: 8, rise: rise(l.a) }); } // on the street, below the parked cars
       for (const b of p.benches) on('bench', b); // they look at the street
       for (const b of p.planters) on('planter', b);
       for (const b of p.bins) on('bin', b);
@@ -281,7 +282,7 @@ export function buildZones(scene, net, solids) {
       put('roadLamp', x, net.height(x, z), z, Math.atan2(-p.dz * side, p.dx * side));
       solids.push({ x, z, hx: 0.14, hz: 0.14, what: 'a lamp post' });
       const over = lat - side * 2.6;
-      lamp(p.x - p.dz * over, p.h + 8.4, p.z + p.dx * over, p.h, 13, 1.9, '#ffdca0', [p.dx * climb, p.dz * climb]);
+      lamp(p.x - p.dz * over, p.h + 8.4, p.z + p.dx * over, p.h, road.med ? 8 : 13, 1.9, '#ffdca0', [p.dx * climb, p.dz * climb]);
     }
   }
 

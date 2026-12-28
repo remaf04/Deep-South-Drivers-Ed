@@ -11,7 +11,7 @@ const CLOTH = ['#9c3a2e', '#2f6b4d', '#2f5585', '#b9812f', '#7a3f55', '#3d6f73']
 const WOOD = ['#6b4230', '#2f5141', '#33496b', '#7b5a36', '#5a2f35', '#4a4f55'];
 const GOODS = ['#c8553d', '#e0a33e', '#5c8d6a', '#4f7aa8', '#d9c7a3', '#a35c7a', '#f0e6d2', '#6d5a49'];
 /** What stands in the window. */
-const KINDS = { DINER: 'tables', COFFEE: 'tables', BBQ: 'tables', BAKERY: 'shelves', BOOKS: 'shelves', PHARMACY: 'shelves', HARDWARE: 'shelves', RECORDS: 'shelves', PAWN: 'shelves', BARBER: 'tables', TAILOR: 'figures', SHOES: 'shelves', THEATRE: 'posters', FLORIST: 'plants', SCHOOL: 'posters', PIZZA: 'tables', 'DMV OFFICE': 'posters', 'FIRST BANK': 'posters' };
+const KINDS = { DINER: 'tables', COFFEE: 'tables', BBQ: 'tables', BAKERY: 'shelves', BOOKS: 'shelves', PHARMACY: 'shelves', HARDWARE: 'shelves', RECORDS: 'shelves', PAWN: 'shelves', BARBER: 'tables', TAILOR: 'figures', SHOES: 'shelves', THEATRE: 'posters', FLORIST: 'plants', SCHOOL: 'posters', PIZZA: 'tables', 'DMV OFFICE': 'posters', 'FIRST BANK': 'posters', BURGERS: 'tables', WINGS: 'tables', DONUTS: 'tables', 'PEACH CAFE': 'tables', "MAE'S DINER": 'tables', SALON: 'posters', NAILS: 'posters', 'TAX HELP': 'posters', 'HOME & GARDEN': 'plants' };
 /** Where a shop's pictures are in its tile of 512 x 256 px: [x, y, w, h]. */
 const TILE = { sign: [0, 0, 512, 62], left: [0, 66, 214, 190], door: [218, 66, 76, 190], right: [298, 66, 214, 190] };
 

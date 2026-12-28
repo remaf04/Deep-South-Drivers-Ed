@@ -1114,15 +1114,12 @@ function buildPoles(scene, net, solids) {
 // ---------------------------------------------------------------- buildings
 
 const STYLES = {
-  brick: { of: 'brick', wall: '#9a4f3a', trim: '#e8dfcf', roof: '#4a4543' },
-  cream: { of: 'brick', wall: '#ddcda6', trim: '#7a3329', roof: '#5a5450' },
-  mall: { of: 'stucco', wall: '#d3c3a8', trim: '#8c4a34', roof: '#77736c' },
   barn: { of: 'planks', wall: '#8e2f25', trim: '#f1ece0', roof: '#6d7276' },
   house: { of: 'siding', wall: '#eceae2', trim: '#4a5a66', roof: '#4d4a48' },
 };
 
 /** lit: only the light that comes out of it at night. */
-function facade(style, name, w, h, lit = false) {
+function facade(style, w, h, lit = false) {
   const { wall, trim } = lit ? { wall: '#000000', trim: '#000000' } : STYLES[style];
   const wide = lit ? 512 : 1024;
   return canvasTexture(wide, Math.round((wide * h) / w), (ctx, W, H) => {
@@ -1142,32 +1139,20 @@ function facade(style, name, w, h, lit = false) {
       ctx.stroke();
       return;
     }
-    if (style === 'house') {
-      box(trim, w / 2 - 0.6, 0, 1.2, 2.3);
-      for (const x of [1.6, w - 3.2]) box(glass, x, 1.1, 1.6, 1.5);
-      return;
-    }
-    const bays = Math.round(w / 4.5);
-    for (let i = 0; i < bays; i++) box(lit && (i * 7 + name.length) % 3 === 0 ? '#5a4022' : glass, (i + 0.12) * (w / bays), 0.5, (w / bays) * 0.76, 2.2);
-    box(trim, 0, 3, w, 0.35);
-    box(trim, 0, h - 0.4, w, 0.4);
-    ctx.fillStyle = lit ? '#ffe2b8' : trim;
-    const size = Math.min(1.5, h - 4.1) * m;
-    signText(ctx, name, W / 2, H - ((h - 0.4 + 3.35) / 2) * m, size, W * 0.85);
+    box(trim, w / 2 - 0.6, 0, 1.2, 2.3);
+    for (const x of [1.6, w - 3.2]) box(glass, x, 1.1, 1.6, 1.5);
   });
 }
 
 function buildBuildings(scene, net, solids) {
   const footprints = [];
-  const lots = [];
-  const stripes = [];
   const pictures = new Map(); // all houses of one size have the same front
-  const frontOf = (style, name, w, h, lit) => {
-    const key = [style, name, w, h, lit].join('|');
-    if (!pictures.has(key)) pictures.set(key, facade(style, name, w, h, lit));
+  const frontOf = (style, w, h, lit) => {
+    const key = [style, w, h, lit].join('|');
+    if (!pictures.has(key)) pictures.set(key, facade(style, w, h, lit));
     return pictures.get(key);
   };
-  for (const [id, s, side, setback, w, d, h, style, name] of BUILDINGS) {
+  for (const [id, s, side, setback, w, d, h, style] of BUILDINGS) {
     const road = net.road[id];
     const p = net.sample(road, s);
     const lat = side * ((side > 0 ? net.pavedRight(road, s) : road.paved) + setback + d / 2);
@@ -1187,9 +1172,9 @@ function buildBuildings(scene, net, solids) {
       top = Math.max(top, y);
     }
     group.position.y = top + 0.05;
-    footprints.push({ x, z, r: Math.hypot(w, d) / 2 + 4 + (style === 'mall' ? 10 : 0) });
+    footprints.push({ x, z, r: Math.hypot(w, d) / 2 + 4 });
     const { of, wall, roof } = STYLES[style];
-    const front = walls(of, '#ffffff', { map: frontOf(style, name, w, h, false) }, wall);
+    const front = walls(of, '#ffffff', { map: frontOf(style, w, h, false) }, wall);
     // In three goes: the plain walls, the one with doors and windows, and roof and footing
     const block = new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0);
     const rest = [paint(sidesOf(block, [2]), roof), paint(new THREE.BoxGeometry(w + 0.2, top - base + 1.2, d + 0.2).translate(0, -(top - base + 1.2) / 2, 0), '#9a948a')];
@@ -1208,20 +1193,13 @@ function buildBuildings(scene, net, solids) {
       rest.push(paint(new THREE.BoxGeometry(0.9, 2.6, 0.7).translate(w * 0.3, h + 1.6, -d * 0.2), '#7c4a3a'));
     }
     const body = new THREE.Mesh(mergeGeometries([sidesOf(block, [0, 1, 3, 5]), sidesOf(block, [4])], true), [walls(of, wall), front]);
-    if (style !== 'barn') litAtNight(body, () => lambert('#ffffff', { map: front.map, emissive: '#ffffff', emissiveMap: frontOf(style, name, w, h, true), emissiveIntensity: 0.85 }), 1);
+    if (style !== 'barn') litAtNight(body, () => lambert('#ffffff', { map: front.map, emissive: '#ffffff', emissiveMap: frontOf(style, w, h, true), emissiveIntensity: 0.85 }), 1);
     group.add(body, new THREE.Mesh(mergeGeometries(rest), lambert('#ffffff', { vertexColors: true })));
     for (const mesh of group.children) mesh.castShadow = mesh.receiveShadow = true;
     keepStill(group);
     scene.add(group);
     solids.push({ x, z, hx: w / 2, hz: d / 2, yaw: group.rotation.y, height: h, what: 'a building' });
-
-    if (style === 'mall') { // parking lot between the shops and the road, draped on the ground
-      lots.push(drape(net, road, s - w / 2 - 6, s + w / 2 + 6, side, road.paved + 8, road.paved + setback + 1));
-      for (let q = s - w / 2; q <= s + w / 2; q += 2.8) stripes.push(drape(net, road, q, q + 0.12, side, road.paved + setback - 8, road.paved + setback - 3, 0.05));
-    }
   }
-  addMesh(scene, mergeGeometries(lots), roadway({ color: ASPHALT }));
-  addMesh(scene, mergeGeometries(stripes), roadway({ color: WHITE, ...DECAL }));
 
   // Water tower over the Alabama town
   const at = net.lanePose(net.road['red-clay-rd'], 770, 1);

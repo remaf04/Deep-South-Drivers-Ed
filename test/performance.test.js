@@ -14,11 +14,12 @@ import { ground, PART, puddle, roadway, SPARE_FROM } from '../src/surfaces.js';
 import { FAR_TREES } from '../src/trees.js';
 import { shortfall } from '../src/screen.js';
 import { castShadows, REACH, restShadows, setUpShadows } from '../src/shadows.js';
-import { Fleet, LOOKS, roll, TrafficView, wholeOf } from '../src/vehicles.js';
+import { Fleet, LOOKS, roll, TrafficView, useSculpted, wholeOf } from '../src/vehicles.js';
 
 // The dark under a car is a picture; nobody looks at it here
 const pen = new Proxy(() => pen, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : pen), set: () => true });
 globalThis.document ??= { createElement: () => ({ getContext: () => pen }) };
+await Promise.all(VEHICLES.map((v) => useSculpted(v.slug)));
 
 const triangles = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 

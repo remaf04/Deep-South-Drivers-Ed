@@ -919,5 +919,22 @@ The Camry, the default car, has a new body made for this game. It replaces both 
 - It has 24,514 triangles up close, 2,332 from 45 m and 1,068 from 80 m, against about 63,550 at any distance for the downloaded one.
 - It wears the sign on its roof but no green stripe, like the downloaded cars.
 - Seen from outside, wipers of all the game's own bodies now lie on the glass; before, they were partly sunk into it.
-- The scripts that make the body are in `tools/camry`.
+- The scripts that make the body are in `tools/cars`.
+- Physics, grading and the view from the seat are unchanged.
+
+## All ten vehicles, made from scratch
+The other nine vehicles now have bodies made the same way as the Camry's: Honda Civic and Accord, Toyota Corolla and RAV4, Honda CR-V, Chevrolet Equinox and Silverado 1500, Ford F-150 and Ram 1500. They replace the eight downloaded models that the student drove and the drawn bodies of other drivers' and parked cars.
+
+- **Each car's own face and tail:** its grille, lamps, bumpers, folds in the hood and doors, trim, tail pipes and wheels.
+- **SUVs** have dark plastic round the wheels and along the lower edge, and a spoiler over the back glass. The RAV4 has a black roof.
+- **Pickups** have an open bed with a dark lining, a tailgate, a tow hitch and steps along the sides, and chrome bumpers.
+- **The student's car** steers and rolls its wheels, sweeps its wipers, and has working headlights, tail, brake and reverse lights and turn signals, whichever it is.
+
+### Decisions
+- No badges, letters or logos anywhere.
+- The eight downloaded files are deleted, so the game has no models by other artists and no longer carries a non-commercial license. A `.glb` in `public/models` still replaces a vehicle, for whoever adds one.
+- The shapes come from our own measured outlines; the downloaded models were only looked at for comparison.
+- Length, width, wheelbase and wheels are those in `vehicles.config.js`. A test holds all ten to them at every distance.
+- 21,908 to 24,514 triangles up close, 2,178 to 2,332 from 45 m and 1,006 to 1,168 from 80 m. The downloaded models had 30,408 to 68,618 at any distance.
+- Each body is a file of its own, about 250 KB, or 125 KB as sent. The chosen car comes first, then the others. Until one arrives, and if it can't be fetched, the simpler drawn body stands in.
 - Physics, grading and the view from the seat are unchanged.

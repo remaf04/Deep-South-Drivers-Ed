@@ -11,7 +11,7 @@ import { DEFAULTS, Settings } from '../src/settings.js';
 import { buildBody, lampBoxes, lampShape } from '../src/coachwork.js';
 import { outlineOf, windshieldOf } from '../src/looks.js';
 import { OUTLINES } from '../src/outlines.js';
-import { buildModel } from '../src/vehicles.js';
+import { buildModel, useSculpted } from '../src/vehicles.js';
 import { backPath } from '../src/rearview.js';
 
 const own = CAR.slug;
@@ -96,7 +96,8 @@ test('the choice is kept on the device, and nothing else gets in', () => {
   assert.equal(new Settings(storage).values.vehicle, DEFAULTS.vehicle);
 });
 
-test('bodies are as big as they say, with every lamp on them', () => {
+test('bodies are as big as they say, with every lamp on them', async () => {
+  await Promise.all(VEHICLES.map((v) => useSculpted(v.slug)));
   for (const v of VEHICLES) for (const [fine, most] of [[true, 24000], [false, 2850]]) { // up close, and far off
     const { shell, fixed, brake, head } = buildModel(v, fine);
     for (const g of [shell, fixed]) g.computeBoundingBox();

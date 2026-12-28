@@ -1,10 +1,10 @@
-// Everyone else's vehicles, and the AI traffic on the road. Their bodies come from coachwork.js.
+// Everyone else's vehicles, and the AI traffic on the road. Their bodies come from sculpted.js; until one is there, from coachwork.js.
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bar, beveled, box, DARK, GLASS, level, onWheels, paint, rolling } from './bodies.js';
 import { buildBody, lampBoxes, lampShape, lampSpots } from './coachwork.js';
 import { VEHICLES, vehicleOf } from './garage.js';
-import { isSculpted, sculpted } from './sculpted.js';
+import { fetchSculpted, isSculpted, sculpted } from './sculpted.js';
 import { fleetwork, lenswork, PART, shade, shadePlane, SPARE_FROM } from './surfaces.js';
 import { TRUCK } from './traffic.js';
 import { TRAFFIC_TRIANGLES, trafficShape, trianglesOf } from './traffickit.js';
@@ -16,7 +16,7 @@ export { bar, box, caliper, paint, wheel };
 const loaded = new Map();
 export const bodyOf = (slug) => loaded.get(slug) ?? null;
 /**
- * Traffic and parked cars keep the drawn bodies, as a street shows dozens at once: unless the vehicle is marked isTraffic and
+ * Traffic and parked cars keep the game's own bodies, as a street shows dozens at once: unless the vehicle is marked isTraffic and
  * its model is light enough.
  */
 export function useBody(slug, body) {
@@ -32,6 +32,17 @@ export function useBody(slug, body) {
   for (const look of ['fine', 'plain']) wholes.set(`${slug}|${look}`, shape); // from afar it stays the drawn one
 }
 
+/** Fetches the sculpted body of a vehicle. From then on it is what is drawn, also of those that are on the road already. */
+export async function useSculpted(slug) {
+  await fetchSculpted(slug);
+  for (const fine of [true, false]) models.delete(`${slug}${fine}`);
+  for (const look of LOOKS) {
+    if (look === 'spare' || !loaded.has(slug) || !vehicleOf(slug).isTraffic) wholes.delete(`${slug}|${look}`);
+    wholeOf(slug, look); // now, not at the moment one comes up the road
+    await new Promise((next) => { setTimeout(next); }); // and a frame in between
+  }
+}
+
 const models = new Map();
 /**
  * Everything of a vehicle that is not the student's, merged: shell takes the car's color; fixed has its own. Shared by
@@ -39,6 +50,7 @@ const models = new Map();
  * fraction of the corners.
  */
 export function buildModel(v, fine = true) {
+  if (isSculpted(v.slug)) return sculpted(v, fine ? 'fine' : 'plain'); // not kept: it is large, and wholeOf() keeps its own
   const key = `${v.slug}${fine}`;
   if (!models.has(key)) models.set(key, assemble(v, fine));
   return models.get(key);
@@ -86,7 +98,6 @@ function spareOf(v) {
 }
 
 function assemble(v, fine) {
-  if (isSculpted(v.slug)) return sculpted(v, fine ? 'fine' : 'plain');
   const { painted, windows, trim, wipers, covers } = buildBody(v, fine);
   const { axle, track, wheelRadius: r } = v;
   const wheels = [-axle, axle].flatMap((x) => [-1, 1].map((s) => ({ g: wheel(v, r, 0.24, s, fine).translate(x, r, (s * track) / 2), x, r })));

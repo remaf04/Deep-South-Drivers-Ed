@@ -1,6 +1,6 @@
 // Pictures of the ten vehicles for the menu, taken with the game's own models and sky, one per frame.
 import * as THREE from 'three';
-import { VEHICLES } from './garage.js';
+import { VEHICLES, vehicleOf } from './garage.js';
 import { lenswork, paintwork, shade, shadePlane, trimwork } from './surfaces.js';
 import { buildModel } from './vehicles.js';
 
@@ -9,10 +9,11 @@ const COLORS = ['#971d22', '#b9bdc1', '#1f3c6b', '#f2f2ee', '#454b51'];
 const BACKDROP = '#c9d8d6';
 
 export class Portraits {
-  /** onPicture(slug, canvas) is told of each one. ready: vehicles that have a picture already. */
-  constructor(renderer, onPicture, ready = []) {
-    Object.assign(this, { renderer, onPicture, left: VEHICLES.filter((v) => !ready.includes(v.slug)) });
-  }
+  /** onPicture(slug, canvas) is told of each one. */
+  constructor(renderer, onPicture) { Object.assign(this, { renderer, onPicture, left: [] }); }
+
+  /** A vehicle whose body is ready for its picture. */
+  add(slug) { this.left.push(vehicleOf(slug)); }
 
   /** Take the next one, if any is missing, just before a frame is drawn over it. sky: the picture that shows in the paint. */
   update(sky) {

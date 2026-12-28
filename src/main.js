@@ -33,7 +33,7 @@ import { Narrator, Speaker } from './voice.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
 import { Effects } from './effects.js';
-import { TrafficView, useBody } from './vehicles.js';
+import { TrafficView, useBody, useSculpted } from './vehicles.js';
 import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
@@ -140,7 +140,7 @@ const narrator = new Narrator(speaker, (on) => sound.duck(on));
 const quick = new QuickDrive(country.net);
 const ui = new UI({ net, scenarios, quick, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onCruise: () => startExam(cruiseScenario(quick.start(settings.values))), onTab: applySettings, onGarageClosed: () => { if (paused === 'garage') keepDriving(); }, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
 const pictured = models.filter((m) => m.picture);
-const portraits = new Portraits(renderer, (slug, canvas) => ui.pages.picture(slug, canvas), pictured.map((m) => m.slug));
+const portraits = new Portraits(renderer, (slug, canvas) => ui.pages.picture(slug, canvas));
 for (const { slug, picture } of pictured) ui.pages.picture(slug, Object.assign(new Image(), { src: picture, alt: '' }));
 ui.pages.credit(models);
 let running = false;
@@ -216,6 +216,19 @@ function menuTime() {
 }
 
 // ---------------------------------------------------------------- the student's vehicle
+
+/** The sculpted bodies one after the other, the student's own first. The drawn ones stand in for them until then. */
+async function fetchBodies() {
+  for (const slug of [CAR.slug, ...VEHICLES.map((v) => v.slug).filter((other) => other !== CAR.slug)]) {
+    try {
+      await useSculpted(slug);
+      if (slug === CAR.slug && !models.some((m) => m.slug === slug)) redraw();
+    } catch (error) {
+      console.warn(`the drawn ${slug} stays`, error); // offline, perhaps
+    }
+    if (!pictured.some((m) => m.slug === slug)) portraits.add(slug);
+  }
+}
 
 const fetched = new Set();
 /** The finer body of a vehicle that has a file in public/models, the first time it is chosen. */
@@ -1011,6 +1024,7 @@ traffic.populate(new Trip(net, scenarios[0]).startPose);
 placeCar(new Trip(net, scenarios[0]).startPose);
 garageOpen = true;
 show(settings.values.vehicle);
+fetchBodies();
 fetchBody(CAR.slug);
 for (const v of VEHICLES) if (v.isTraffic) fetchBody(v.slug); // others drive it too
 ui.showMenu();

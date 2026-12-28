@@ -3,7 +3,8 @@
 //   { id: 'nissan-altima', name: 'Nissan Altima', class: 'sedan' }
 //
 // is enough. Whatever an entry leaves out comes from its class in CLASSES; any number there can be set for one vehicle
-// alone. A vehicle whose file is missing or can't be read is drawn by the game itself, at its own size.
+// alone. The ten below need no file: src/sculpted has their bodies. Any other whose file is missing or can't be read is
+// drawn by the game itself, at its own size.
 //
 // Who it is
 //   id            the vehicle's name in files, settings and addresses: small letters, digits and hyphens

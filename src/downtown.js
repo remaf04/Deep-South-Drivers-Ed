@@ -12,7 +12,9 @@ import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } fr
 import { box, Fleet, paint, wholeOf } from './vehicles.js';
 import { PAINTS, trafficKind, VEHICLES, vehicleOf } from './garage.js';
 import { Blocks, SHOP_H, Storefronts, trimSheet } from './storefronts.js';
-import { glowing, lightPools, reflective, whenNight } from './nightview.js';
+import { createHumanCharacter } from './human.js';
+import { Crowd } from './humanview.js';
+import { glowing, lightPools, reflective } from './nightview.js';
 
 const HALF = 13;
 const EDGE = HALF + STUB; // where the closed-off streets end
@@ -621,10 +623,6 @@ export function buildDowntown(scene, net) {
 
 // ---------------------------------------------------------------- people, vans and beacons
 
-const SHIRTS = ['#c0392b', '#2e6da4', '#e8e4da', '#3f7d4e', '#d9a441', '#6b4c8a', '#33383d', '#d98a9b'];
-const SKIN = ['#8d5a3b', '#c99068', '#e3b592', '#6a4029', '#b27a55'];
-const PANTS = ['#2b3546', '#4a4036', '#1f2326', '#7a7466'];
-
 function buildVan() {
   const { length: L, width: W } = VAN;
   const wheel = (x, z) => [paint(new THREE.CylinderGeometry(0.38, 0.38, 0.25, 14).rotateX(Math.PI / 2).translate(x, 0.38, z), '#17191b'), paint(new THREE.CylinderGeometry(0.2, 0.2, 0.27, 10).rotateX(Math.PI / 2).translate(x, 0.38, z), '#a9aeb2')];
@@ -640,27 +638,8 @@ export class DowntownEffects {
   constructor(scene, net, hazards, beacons) {
     this.hazards = hazards;
     this.clock = 0;
-    const count = hazards.peds.length;
-    const make = (g, copies, palette, shift = 0) => {
-      const mesh = new THREE.InstancedMesh(g, lambert('#ffffff', { vertexColors: true }), count * copies);
-      whenNight((on) => mesh.material.color.setScalar(on ? 1.9 : 1)); // never lost in the dark
-      for (let i = 0; i < count * copies; i++) mesh.setColorAt(i, new THREE.Color(palette[(Math.floor(i / copies) * 5 + shift) % palette.length]));
-      mesh.frustumCulled = false; // people are spread over the whole map
-      mesh.castShadow = true;
-      scene.add(mesh);
-      return mesh;
-    };
-    const torso = mergeGeometries([box(0.24, 0.6, 0.42, 0, 1.14, 0, '#ffffff')]);
-    const head = mergeGeometries([paint(new THREE.IcosahedronGeometry(0.125, 1).translate(0.01, 1.6, 0), '#ffffff'), box(0.24, 0.1, 0.25, -0.02, 1.7, 0, '#2a211b')]);
-    this.parts = {
-      torso: make(torso, 1, SHIRTS), head: make(head, 1, SKIN, 2),
-      legs: make(box(0.16, 0.86, 0.17, 0, -0.43, 0, '#ffffff'), 2, PANTS, 1), arms: make(box(0.11, 0.58, 0.11, 0, -0.27, 0, '#ffffff'), 2, SHIRTS),
-    };
-    this.stride = hazards.peds.map(() => 0);
-    this.body = new THREE.Object3D();
-    this.body.rotation.order = 'YXZ';
-    this.limb = new THREE.Object3D();
-    this.body.add(this.limb);
+    this.people = new Crowd(scene, Math.max(4, hazards.peds.length));
+    this.looks = new Map(); // id -> who they are
 
     this.amber = { off: lambert('#7c4a12'), on: glowing(new THREE.MeshBasicMaterial({ color: '#ffb020', toneMapped: false })) };
     const van = buildVan();
@@ -697,34 +676,20 @@ export class DowntownEffects {
     for (const { mesh } of this.beacons) if (mesh.material === this.amber.on) lamp(mesh.position.x, mesh.position.y, mesh.position.z, 1.6);
   }
 
-  update(alpha, dt) {
+  update(alpha, dt, velocity, root, eye) {
     this.clock += dt;
     const lit = this.clock % 0.8 < 0.4;
     for (const lights of this.hazard) lights.material = lit ? this.amber.on : this.amber.off;
     for (const { mesh, side } of this.beacons) mesh.material = lit === side > 0 ? this.amber.on : this.amber.off;
 
-    const { torso, head, legs, arms } = this.parts;
-    const { body, limb } = this;
-    this.hazards.peds.forEach((p, i) => {
-      this.stride[i] += p.v * dt * 4.4;
-      const swing = p.v > 0 ? Math.sin(this.stride[i]) * 0.55 : 0;
-      body.position.set(p.prev.x + (p.x - p.prev.x) * alpha, p.y + (p.struck ? 0.2 : 0), p.prev.z + (p.z - p.prev.z) * alpha);
-      body.rotation.set(0, -p.heading, p.struck ? Math.PI / 2 : 0);
-      body.scale.setScalar(0.94 + p.look * 0.14);
-      body.updateMatrix();
-      torso.setMatrixAt(i, body.matrix);
-      head.setMatrixAt(i, body.matrix);
-      const part = (mesh, k, y, z, turn) => {
-        limb.position.set(0, y, z);
-        limb.rotation.z = turn;
-        limb.updateMatrix();
-        mesh.setMatrixAt(i * 2 + k, matrix.multiplyMatrices(body.matrix, limb.matrix));
-      };
-      for (const [k, side] of [[0, -1], [1, 1]]) {
-        part(legs, k, 0.86, side * 0.11, swing * side);
-        part(arms, k, 1.4, side * 0.27, -swing * side * 0.8);
-      }
-    });
-    for (const mesh of Object.values(this.parts)) mesh.instanceMatrix.needsUpdate = true;
+    const { people, looks } = this;
+    people.begin(eye);
+    for (const p of this.hazards.peds) {
+      if (!looks.has(p.id)) looks.set(p.id, createHumanCharacter({ role: p.role ?? 'pedestrian', pose: p.cart ? 'push' : 'stand', seed: looks.size + 3 }));
+      const [x, z] = [p.prev.x + (p.x - p.prev.x) * alpha, p.prev.z + (p.z - p.prev.z) * alpha];
+      const to = p.watch ? Math.atan2(p.watch.z - z, p.watch.x - x) - p.heading : null; // they keep an eye on the student's car
+      people.add(looks.get(p.id), x, p.y, z, p.heading, dt, { speed: p.v, checks: !!p.checks, watch: to === null ? null : Math.atan2(Math.sin(to), Math.cos(to)) }, !!p.struck);
+    }
+    people.end();
   }
 }

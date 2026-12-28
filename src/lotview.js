@@ -243,8 +243,8 @@ export class LotEffects extends DowntownEffects {
     scene.add(this.coneMesh, this.cartMesh, this.marker);
   }
 
-  update(alpha, dt) {
-    super.update(alpha, dt);
+  update(alpha, dt, ...rest) {
+    super.update(alpha, dt, ...rest);
     const { cones, peds, drills } = this.hazards;
     cones.forEach((c, i) => this.coneMesh.setMatrixAt(i, matrix.makeRotationFromEuler(turn.set(c.tilt, 0, 0)).setPosition(c.x, c.y, c.z)));
     this.coneMesh.instanceMatrix.needsUpdate = true;

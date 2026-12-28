@@ -5,6 +5,8 @@ import { createDeerHazard } from './deerhazard.js';
 import { createTrainSystem } from './trainsystem.js';
 import { isDim } from './sky.js';
 import { CAR } from './garage.js';
+import { createHumanCharacter } from './human.js';
+import { Crowd } from './humanview.js';
 import { isNight, night, PAINT, reflective, whenNight } from './nightview.js';
 import { stateWeights } from './network.js';
 import { canvasTexture } from './pictures.js';
@@ -24,7 +26,6 @@ function painted(parts) {
     return flat;
   }));
 }
-const box = (w, h, d, x, y, z, tilt = 0) => new THREE.BoxGeometry(w, h, d).rotateZ(tilt).translate(x, y, z);
 
 // ---------------------------------------------------------------- rain
 
@@ -265,16 +266,6 @@ export function coneModel() {
 
 class WorkView {
   constructor(scene, net, cones) {
-    const person = painted([
-      [box(0.2, 0.8, 0.17, 0, 0.42, -0.11), '#27364a'], [box(0.2, 0.8, 0.17, 0, 0.42, 0.11), '#27364a'],
-      [box(0.27, 0.62, 0.46, 0, 1.12, 0), '#ff6a13'], [box(0.285, 0.07, 0.47, 0, 1.05, 0), '#e6ff5a'],
-      [box(0.285, 0.55, 0.06, 0, 1.13, -0.13), '#e6ff5a'], [box(0.285, 0.55, 0.06, 0, 1.13, 0.13), '#e6ff5a'],
-      [box(0.13, 0.55, 0.12, 0.05, 1.15, -0.3), '#ff6a13'], [box(0.42, 0.12, 0.12, 0.2, 1.3, 0.3), '#ff6a13'],
-      [new THREE.SphereGeometry(0.13, 10, 8).translate(0, 1.6, 0), '#b98a66'],
-      [new THREE.SphereGeometry(0.155, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.62, 0), '#ffffff'],
-      [box(0.4, 0.03, 0.32, 0.03, 1.63, 0), '#ffffff'],
-    ]);
-    const material = reflective(lambert('#ffffff', { vertexColors: true }), 0.7);
     const stop = paddleFace('STOP', '#b5121b', 8, Math.PI / 8);
     const slow = paddleFace('SLOW', '#ff8a1c', 4, 0);
     const pole = new THREE.CylinderGeometry(0.02, 0.02, 2.1, 6).translate(0, 1.05, 0);
@@ -286,8 +277,7 @@ class WorkView {
       const group = new THREE.Group();
       group.position.set(at.x, net.height(at.x, at.z), at.z);
       group.rotation.y = -Math.atan2(-at.dz, -at.dx); // looks at oncoming drivers
-      const body = new THREE.Mesh(person, material);
-      body.castShadow = true;
+      const person = createHumanCharacter({ role: 'worker', pose: 'flag', seed: Math.round(s) });
       const paddle = new THREE.Group();
       const a = new THREE.Mesh(face, stop);
       const b = new THREE.Mesh(face, slow);
@@ -296,12 +286,20 @@ class WorkView {
       b.position.set(-0.02, 2.25, 0);
       b.rotation.y = -Math.PI / 2;
       paddle.add(new THREE.Mesh(pole, lambert('#d8d8d8')), a, b);
-      paddle.position.set(0.42, 0, 0.3);
-      group.add(body, paddle);
+      paddle.position.set(0.45, 0, 0.25);
+      group.add(paddle);
       group.userData.still = { x: at.x, z: at.z, r: 2 };
       scene.add(group);
-      return [{ zone, dir, paddle, group, angle: Math.PI }];
+      return [{ zone, dir, paddle, group, angle: Math.PI, person, x: at.x, y: group.position.y, z: at.z, heading: -group.rotation.y }];
     }));
+    // The crew, at work on the closed side
+    this.crew = net.workZones.flatMap((zone) => [[0.25, 0.4, 1], [0.45, 1.5, -1], [0.72, 0.2, 1]].map(([share, out, way], i) => {
+      const p = net.sample(zone.road, zone.shut[0] + share * (zone.shut[1] - zone.shut[0]));
+      const lat = zone.road.paved + out;
+      const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];
+      return { x, y: net.height(x, z), z, heading: Math.atan2(p.dz * way, p.dx * way) + i * 0.5, person: createHumanCharacter({ role: 'worker', pose: i === 1 ? 'stand' : 'work', seed: Math.round(x) }) };
+    }));
+    this.people = new Crowd(scene, 12);
 
     // One instanced mesh for each work zone, so that far ones are not drawn
     const { cone, orange } = coneModel();
@@ -329,7 +327,10 @@ class WorkView {
     }
   }
 
-  update(dt) {
+  update(dt, moved, eye) {
+    this.people.begin(eye);
+    for (const { person, x, y, z, heading } of [...this.flaggers, ...this.crew]) if (Math.hypot(x - eye.x, z - eye.z) < 240) this.people.add(person, x, y, z, heading, moved, {});
+    this.people.end();
     for (const f of this.flaggers) {
       const target = f.zone.go === f.dir ? Math.PI : 0;
       f.angle += Math.sign(target - f.angle) * Math.min(Math.abs(target - f.angle), dt * 7);
@@ -387,7 +388,7 @@ export class Effects {
   }
 
   /** velocity: the car's, as a THREE.Vector3; dt is 0 while paused; root: its model. */
-  update(alpha, dt, velocity, root) {
+  update(alpha, dt, velocity, root, eye) {
     const { rain, wet } = this.hazards.weather;
     this.rain(rain && this.net.land?.under(root.position.x, root.position.z) ? 0 : rain, dt, velocity); // none under a roof
     const own = this.own(root, velocity);
@@ -395,7 +396,7 @@ export class Effects {
     this.spray(wet, dt, this.sprayers.slots, this.sprayers.count);
     this.dust(dt, own, wet < 0.15);
     this.deer.update(this.hazards, alpha, dt, { x: root.position.x, z: root.position.z, speed: Math.hypot(velocity.x, velocity.z) }, isNight() ? 'night' : isDim() ? 'dim' : 'noon');
-    this.work.update(dt || 1);
+    this.work.update(dt || 1, dt, eye);
     this.trains.update(this.hazards, alpha, dt);
   }
 }

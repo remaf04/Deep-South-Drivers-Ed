@@ -626,6 +626,7 @@ export class LotHazards {
   walk(ped, dt, player) {
     ped.prev = { x: ped.x, y: ped.y, z: ped.z };
     ped.v = 0;
+    ped.watch = Math.hypot(player.x - ped.x, player.z - ped.z) < 24 ? player : null;
     if (ped.struck || ped.state === 'gone') return;
     if (ped.state === 'wait') {
       if (!this.setsOff(ped, player)) return;

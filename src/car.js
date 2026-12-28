@@ -128,6 +128,7 @@ export class CarModel {
     this.beam = new THREE.SpotLight('#fff3d6', 0, 75, 0.42, 0.7, 1);
     this.glow = this.glowTexture();
     this.cockpit = false;
+    this.driver = { value: new THREE.Vector2(7, 0) }; // the student, as others see them through the glass
     this.fit();
   }
 
@@ -148,7 +149,7 @@ export class CarModel {
     const shaded = (mesh) => Object.assign(mesh, { castShadow: CAR.castShadow, receiveShadow: CAR.receiveShadow });
     // Every car of the school is white, with the sign on its roof; those put together from panels have a green stripe too.
     const parts = buildBody(CAR);
-    const [coat, shades] = [paintwork(PAINT), trimwork()];
+    const [coat, shades] = [paintwork(PAINT), trimwork({}, this.driver)];
     if (custom) {
       for (const { geometry, material, tinted } of custom.parts) {
         const own = () => Object.assign(material.clone(), tinted ? { color: new THREE.Color(PAINT) } : {}); // as its maker had it
@@ -342,6 +343,7 @@ export class CarModel {
       const info = car.vehicle.wheelInfos[i];
       steer.position.y = info.suspensionLength ? info.chassisConnectionPointLocal.y - info.suspensionLength : CAR.wheelRadius - CAR.rideHeight; // at rest, before the first step
       steer.rotation.y = i < 2 ? -car.steerAngle : 0;
+      this.driver.value.y = car.steerAngle * 3;
       spin.rotation.z = -car.wheelSpin;
     });
     // With the headlights on, the wipers are automatic: they sweep while it rains, and 4 seconds more to clear the glass.

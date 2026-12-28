@@ -1297,3 +1297,26 @@ These herds always run away from the road. The deer that jump in front of the ca
 - `Reset to Road (R)` fades in after a crash once the car stands, after 0.5 s flipped, or after 2.2 s off the road without getting anywhere. It never blocks driving, and goes away once the car drives again.
 - A reset puts the car at rest and upright in the right lane at the nearest point of the road, and clears the wreck. Other cars pass through it for 1.5 s.
 - Graded drives still end with a collision, but the scorecard waits until the car has come to rest (at most 4.6 s).
+
+---
+
+## People as numbers
+
+### `createHumanCharacter(options)` (`src/human.js`, drawn by `Crowd` in `src/humanview.js`)
+
+- 1.72 m ± 8%, seven and a half heads tall, 0.94-1.11 times as broad, seven figures from broad shoulders to broad hips.
+- One body with smooth normals, about 800 triangles, and up to 300 more for what somebody wears. Everyone is drawn in one instanced draw, plus one for the soft dark under their feet.
+- Joints: hips, spine, neck, shoulders, elbows, knees, ankles. The angles are worked out on the processor, and the bending happens in the shader.
+- **Walking:** three sines per joint, taken from measured human gait. The pace follows the foot on the ground, which slides less than 0.12 m/s. About 120 steps a minute at 1.4 m/s. The hips rise and fall 2-5 cm, because the lower foot always stands on the ground.
+- **Standing:** breathing, shifting weight from leg to leg, looking around.
+- **At a curb:** they wait for WALK, look left and right for 1.1 s, and stay on the curb while a car moves within 15 m. They watch the student's car within 32 m.
+- Beyond 60 m they get a new pose 15 times a second instead of every frame.
+
+| Role | What they wear and do |
+|---|---|
+| `pedestrian` | jeans, khakis or shorts, t-shirt or button-down, sneakers or boots; some with a cap, backpack, briefcase or phone in hand |
+| `country` | the same without bags, more caps |
+| `worker` | orange or yellow vest with reflecting bands, white hard hat; flaggers hold the paddle, a crew of three works behind the cones |
+| `driver` | sits with hands at ten and two, which follow the wheel up to 0.75 rad |
+
+- **Drivers:** from the student's own seat, the arms and hands are the same rig. In every other car the driver is worked out behind the glass by the window shader (head, hair, shoulders, both arms), so they cost no triangles. Parked cars are empty.

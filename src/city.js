@@ -110,6 +110,8 @@ const across = (arm) => ({ x: -ARMS[arm].z, z: ARMS[arm].x });
 const BAND = HALF + 2.8; // centre of a crosswalk from the middle of the intersection
 const BAND_HALF = 1.4;
 const WAIT_AT = PAVED + 1.1; // where people stand on the sidewalk
+const LOOKS = 1.1; // s that someone looks left and right at the curb before they cross
+const CAUTIOUS = 15; // m: with a car moving this near, they stay on the curb
 const PER_CORNER = 4; // people around each intersection
 const WAITED = 12; // s a driver's courtesy is remembered
 
@@ -138,6 +140,7 @@ export class CityHazards {
   reset() {
     this.peds = [];
     this.time = 0;
+    this.stood = 9;
     this.on = new Set(); // crosswalks the student's car is touching
     this.waited = new Map(); // crosswalk -> when the student last had to wait there
     this.event = null;
@@ -169,6 +172,7 @@ export class CityHazards {
   update(dt, player) {
     this.time += dt;
     this.event = null;
+    this.stood = player.speed < 0.5 ? this.stood + dt : 0; // s that the student's car has been standing
     for (const ped of this.peds) this.updatePed(ped, dt, player);
     this.watchCrosswalks(player);
     const { place } = player;
@@ -208,6 +212,8 @@ export class CityHazards {
   updatePed(ped, dt, player) {
     ped.prev = { x: ped.x, y: ped.y, z: ped.z };
     ped.v = 0;
+    ped.checks = false;
+    ped.watch = Math.hypot(player.x - ped.x, player.z - ped.z) < 32 ? player : null;
     if (ped.struck) return;
     if (ped.state === 'corner') { this.roundCorner(ped, dt); return; }
     if (ped.state === 'wait') {
@@ -215,9 +221,10 @@ export class CityHazards {
       if (sign !== 'walk') { ped.going = null; return; }
       if (ped.going === null) { // each person decides once per WALK; near the student most of them go
         const close = Math.hypot(player.x - ped.node.x, player.z - ped.node.z) < 80;
-        ped.going = this.rng() < (close ? 0.95 : 0.6) ? this.rng() * 1.8 : Infinity;
+        ped.going = this.rng() < (close ? 0.95 : 0.6) ? LOOKS * 0.7 + this.rng() * 1.6 : Infinity;
       }
       ped.going -= dt;
+      ped.checks = ped.going < LOOKS && ped.going > 0;
       if (ped.going > 0 || this.carComing(ped, player)) return;
       ped.state = 'cross';
     }
@@ -265,9 +272,10 @@ export class CityHazards {
 
   /** Nobody steps off the curb right in front of a moving car. */
   carComing(ped, { x, z, dx, dz, speed }) {
-    if (speed < 1) return false;
+    if (speed < 1 && this.stood > 1) return false; // it waits for them
     const mid = crosswalkPoint(ped.node, ped.arm, 0);
     const ahead = (mid.x - x) * dx + (mid.z - z) * dz;
+    if (ahead > -3 && Math.hypot(mid.x - x, mid.z - z) < CAUTIOUS) return true;
     return ahead > -3 && ahead < 5 + speed * 2.2 && Math.abs((mid.z - z) * dx - (mid.x - x) * dz) < PAVED + 2;
   }
 

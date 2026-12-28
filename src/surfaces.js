@@ -472,7 +472,7 @@ const lacquered = !globalThis.matchMedia?.('(pointer: coarse)').matches;
 const TRIM_VERTEX = {
   common: `
     varying vec3 vPlace, vEye;
-    varying vec2 vCabin;`,
+    varying vec2 vCabin, vDriver;`,
   /** After the uvs. at: the matrix that puts the vehicle into the world. */
   uv: (at) => `
     vCabin = vec2(0.0);
@@ -487,7 +487,14 @@ const TRIM_VERTEX = {
 const TRIM_FRAGMENT = {
   common: `
     varying vec3 vPlace, vEye;
-    varying vec2 vCabin;
+    varying vec2 vCabin, vDriver; // vDriver: who drives, 0 for nobody, and how far the wheel is turned
+    /** How far along d from p the ellipsoid round at is, stretched to span along way; negative if it isn't met. */
+    float orb(vec3 p, vec3 d, vec3 at, vec3 size, vec3 way, float span) {
+      vec3 o = p - at, v = d;
+      if (span > 0.0) { float a = dot(o, way), b = dot(v, way); o = (o - way * a) / size + way * a / span; v = (v - way * b) / size + way * b / span; } else { o /= size; v /= size; }
+      float a = dot(v, v), b = dot(o, v), h = b * b - a * (dot(o, o) - 1.0);
+      return h < 0.0 ? -1.0 : (-b - sqrt(h)) / a;
+    }
     /** What shows behind the glass at p, looking along d: seats, a steering wheel and the windows on the far side. */
     vec3 cabinBehind(vec3 p, vec3 d) {
       float pickup = step(15.0, vCabin.x);
@@ -515,6 +522,31 @@ const TRIM_FRAGMENT = {
         t = into;
         seen = vec3(0.03, 0.031, 0.033) * (0.8 + 0.3 * o.y + (head ? 0.25 : 0.0));
       }
+      if (vDriver.x > 0.5) { // head, hair, shoulders, and both arms up to the wheel
+        vec3 any = fract(vDriver.x * vec3(0.618, 0.371, 0.837));
+        vec3 skin = mix(vec3(0.045, 0.026, 0.017), vec3(0.2, 0.125, 0.09), any.x), shirt = 0.02 + 0.13 * any * any.zxy, hair = mix(vec3(0.012), vec3(0.09, 0.06, 0.03), any.z * any.y);
+        float crown = min(roof - 0.16, belt + 0.42);
+        vec3 head = vec3(door + 0.2, crown - 0.1, -0.37);
+        for (int i = 0; i < 5; i++) {
+          float side = i == 3 ? -1.0 : 1.0;
+          vec3 at = i == 0 ? head : i == 1 ? head + vec3(-0.022, 0.022, 0.0) : vec3(head.x + 0.03, head.y - 0.42, -0.37), way = vec3(0.0), size = i == 0 ? vec3(0.095, 0.125, 0.075) : i == 1 ? vec3(0.1, 0.12, 0.084) : vec3(0.12, 0.27, 0.22);
+          float span = 0.0;
+          if (i > 2) {
+            float turn = clamp(vDriver.y, -0.8, 0.8) + side * 0.6;
+            vec3 from = vec3(head.x + 0.05, head.y - 0.22, -0.37 + side * 0.17), to = vec3(door + 0.6, belt + 0.02 + 0.17 * cos(turn), -0.37 + 0.17 * sin(turn));
+            at = mix(from, to, 0.5);
+            way = normalize(to - from);
+            span = distance(from, to) * 0.56;
+            size = vec3(0.045);
+          }
+          float hit = orb(p, d, at, size, way, span);
+          if (hit < 0.0 || hit > t) continue;
+          vec3 q = p + d * hit;
+          if (i == 1 && q.x > head.x + 0.03 && q.y < head.y + 0.07) continue; // the face
+          t = hit;
+          seen = (i == 0 || (i > 2 && dot(q - at, way) > (any.y > 0.5 ? -0.1 : 0.15) * span * 4.0) ? skin : i == 1 ? hair : shirt) * (0.7 + 0.5 * smoothstep(-1.0, 1.0, (q.y - at.y) / (i > 2 ? 0.05 : size.y)));
+        }
+      }
       float ring = (door + 0.62 - p.x) / (abs(d.x) + 1e-4) * sign(d.x);
       if (ring > 0.0 && ring < t) {
         float r = length((p + d * ring).yz - vec2(belt + 0.02, -0.37));
@@ -532,13 +564,15 @@ const TRIM_FRAGMENT = {
   shine: 'if (glass) material.specularColorBlended = vCabin.x > 5.0 ? vec3(0.1, 0.125, 0.125) : vec3(0.16); else if (lens) material.specularColorBlended = vec3(0.09);',
 };
 
-/** Everything on a vehicle that is not painted, colored by vertex. */
-export function trimwork(extra = {}) {
+const NOBODY = { value: new THREE.Vector2() };
+/** Everything on a vehicle that is not painted, colored by vertex. driver: a uniform that says who sits in it: see vDriver. */
+export function trimwork(extra = {}, driver = null) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, ...extra });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.driver = driver ?? NOBODY;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${TRIM_VERTEX.common}`)
-      .replace('#include <uv_vertex>', TRIM_VERTEX.uv('modelMatrix'));
+      .replace('#include <common>', `#include <common>\nuniform vec2 driver;\n${TRIM_VERTEX.common}`)
+      .replace('#include <uv_vertex>', `vDriver = driver;\n${TRIM_VERTEX.uv('modelMatrix')}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${TRIM_FRAGMENT.common}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${TRIM_FRAGMENT.color(true)}`)
@@ -600,8 +634,8 @@ export function fleetwork(standing = null, fine = lacquered && !standing) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { lampMark }, standing ? { eye: standing.eye } : {});
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${TRIM_VERTEX.common}\nvarying vec3 vGlow;\nvarying vec2 vLit;\n${standing ? 'attribute vec2 spot;\nuniform vec2 eye;' : 'attribute vec4 lamps;\nattribute vec2 hub, roll;\nvec2 rolled(vec2 p) { float s = sin(roll.x), c = cos(roll.x); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }'}`)
-      .replace('#include <uv_vertex>', `${TRIM_VERTEX.uv(standing ? '' : 'modelMatrix * instanceMatrix')}${standing ? '' : '\nif (hub.y > 0.0) vPlace = vec3((position.xy - hub) / hub.y, roll.y);'}`)
+      .replace('#include <common>', `#include <common>\n${TRIM_VERTEX.common}\nvarying vec3 vGlow;\nvarying vec2 vLit;\n${standing ? 'attribute vec2 spot;\nuniform vec2 eye;' : 'attribute vec4 lamps, roll;\nattribute vec2 hub;\nvec2 rolled(vec2 p) { float s = sin(roll.x), c = cos(roll.x); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }'}`)
+      .replace('#include <uv_vertex>', `vDriver = ${standing ? 'vec2(0.0)' : 'roll.zw'};\n${TRIM_VERTEX.uv(standing ? '' : 'modelMatrix * instanceMatrix')}${standing ? '' : '\nif (hub.y > 0.0) vPlace = vec3((position.xy - hub) / hub.y, roll.y);'}`)
       .replace('#include <color_vertex>', `
         vColor = color;
         vLit = vec2(-1.0, 0.0); // the kind of lamp that shines here, and whether it keeps its color in any light

@@ -121,7 +121,7 @@ function drive({ seed = 1, traffic: busy = true, spare = true, roll = null, scho
         if (spare && d < 40) {
           // Wait short of a crosswalk with somebody in the way
           for (const ped of hazards.peds) {
-            if (Math.hypot(ped.x - p.x, ped.z - p.z) < 3 && inTheWay(ped, p.x, p.z)) { want = Math.min(want, d < 6.2 ? 0 : brakeTo(0, d - 6.2)); break; }
+            if (Math.hypot(ped.x - p.x, ped.z - p.z) < 5 && inTheWay(ped, p.x, p.z)) { want = Math.min(want, d < 6.2 ? 0 : brakeTo(0, d - 6.2)); break; }
           }
         }
         const lead = traffic.cars.find((c) => Math.hypot(c.x - p.x, c.z - p.z) < 2.2 && (c.x - x) * f.x + (c.z - z) * f.z > 0);

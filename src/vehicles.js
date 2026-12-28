@@ -210,7 +210,7 @@ export class Fleet {
     for (const [name, attribute] of Object.entries(shape.attributes)) g.setAttribute(name, attribute);
     const lamps = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('lamps', lamps);
-    const rolls = new THREE.InstancedBufferAttribute(new Float32Array(room * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    const rolls = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('roll', rolls);
     const mesh = new THREE.InstancedMesh(g, this.material, room);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -247,14 +247,14 @@ export class Fleet {
   }
 
   /** matrix: where it stands; color: THREE.Color; the rest: see fleetwork(). */
-  add(slug, look, matrix, color, head = 0, brake = 0, left = 0, right = 0, turned = 0, blur = 0) {
+  add(slug, look, matrix, color, head = 0, brake = 0, left = 0, right = 0, turned = 0, blur = 0, driver = 0, steer = 0) {
     let row = this.row(slug, look);
     const i = row.mesh.count;
     if (i === row.room) row = this.row(slug, look, row.room * 2);
     row.mesh.setMatrixAt(i, matrix);
     row.mesh.setColorAt(i, color);
     row.lamps.setXYZW(i, head, brake, left, right);
-    row.rolls.setXY(i, turned, blur);
+    row.rolls.setXYZW(i, turned, blur, driver, steer);
     row.mesh.count++;
   }
 
@@ -339,7 +339,7 @@ export class TrafficView {
       const flash = (this.clock + car.id * 0.13) % 0.7 < 0.35;
       drawn.left = car.signal === 'left' && flash;
       drawn.right = car.signal === 'right' && flash;
-      fleet.add(car.kind, drawn.close ? 'fine' : away < SPARE_FROM ? 'plain' : 'spare', pose.matrix, this.paint(car.paint), headlights ? 1 : 0, car.braking ? 1 : headlights ? 0.5 : 0, drawn.left ? 1 : 0, drawn.right ? 1 : 0, drawn.turned, drawn.blur);
+      fleet.add(car.kind, drawn.close ? 'fine' : away < SPARE_FROM ? 'plain' : 'spare', pose.matrix, this.paint(car.paint), headlights ? 1 : 0, car.braking ? 1 : headlights ? 0.5 : 0, drawn.left ? 1 : 0, drawn.right ? 1 : 0, drawn.turned, drawn.blur, 1 + (car.id % 89), Math.max(-0.8, Math.min(0.8, Math.atan2(Math.sin(turn), Math.cos(turn)) * 60)));
       fleet.shadeUnder(pose.matrix, car.length, car.width);
     }
     fleet.end();

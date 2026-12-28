@@ -1,5 +1,7 @@
 // The inside of the student's car, seen from the driver's seat on the left.
 // Model axes: +x forward, +y up from the ground, +z right.
+import { BODY, createHumanCharacter } from './human.js';
+import { Crowd } from './humanview.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAR, MPH } from './physics.js';
@@ -19,6 +21,7 @@ import { around, climate, console as middle, dashboard, selector, spokes, uphols
 import { smooth } from './vehicles.js';
 
 export const SEAT = -0.38;
+const SITS = [-0.13, 0.5]; // the student's hips
 const EYE_HEIGHT = 1.18;
 /** How much wider the cab is than the one that the sizes below are for. */
 export const wide = () => CAR.width / 1.8;
@@ -191,6 +194,9 @@ export class Cabin {
     this.buildScreen();
     this.buildWheel();
     this.buildShifter();
+    // The student: arms, and hands at ten and two
+    this.student = createHumanCharacter({ role: 'driver', pose: 'drive', seed: 7, look: { height: 1, build: 1, figure: 3, skin: '#c69069', top: '#7e93ab', extras: ['sleeves', 'trousers', 'headless'] } });
+    this.people = new Crowd(this.room, 1, { inside: true });
   }
 
   /** The car's own bodywork in sight from the seat: hood, and whatever is behind the back seat. */
@@ -527,6 +533,10 @@ export class Cabin {
     this.rear.visible = rear;
     inside.color.setScalar(isNight() ? 0.11 : 1 - 0.45 * cloud);
     this.wheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
+    this.people.material.color.copy(inside.color);
+    this.people.begin(this.people.eye);
+    this.people.add(this.student, SITS[0], SITS[1] - BODY.hip, SEAT * this.wide, 0, dt, { steer: -this.wheel.rotation.z });
+    this.people.end();
     const ease = 1 - Math.exp(-10 * dt);
     const { rpm, gear } = gearbox(car);
     this.showDisplay(Math.round(Math.abs(car.mph)), parkBrake && Math.abs(car.mph) < 1 ? 'P' : car.reversing ? 'R' : `D${gear}`);

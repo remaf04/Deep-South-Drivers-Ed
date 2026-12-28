@@ -221,7 +221,7 @@ export class Exam {
   skipCheck(name) { this.deduct('check', POINTS.check, `Skipped the safety check: ${name.toLowerCase()}`); }
 
   /**
-   * state: { mph, limit, signal: 'left'|'right'|null, look: 'left'|'right'|null, place, where, headlights, rain, truck, deer, cone }
+   * state: { mph, limit, signal: 'left'|'right'|null, look: 'left'|'right'|null, place, where, headlights, wipers: on by hand, rain, truck, deer, cone }
    * and, downtown, crosswalk, van and parking from CityHazards.report().
    * rain, truck, deer and cone come from Hazards.report(): rain and cone are booleans, deer an id while
    * animals are crossing, truck { id, gap, length, between, slowing } the nearest log truck ahead or alongside.
@@ -662,7 +662,7 @@ export class Exam {
     met.counted = true;
   }
 
-  checkWeather(dt, { mph, limit, rain, headlights, night = null }) {
+  checkWeather(dt, { mph, limit, rain, headlights, wipers = false, night = null }) {
     if (!rain) {
       if (this.storm) this.count('storms', this.storm.clean);
       this.storm = null;
@@ -671,11 +671,11 @@ export class Exam {
     const s = this.storm ??= { id: this.tally.storms.done, unlit: 0, dark: false, fast: 0, slow: 0, tooFast: false, limit, clean: true };
     if (this.night.dark) s.clean = false;
     if (headlights || night) Object.assign(s, { unlit: 0, dark: false }); // checkNight() has already seen to it
-    else if (this.coach.need(`lights:${s.id}`, { text: 'Turn on headlights & wipers', keys: ['H'], tone: 'do', seconds: TIP_LONG })) s.unlit = LIGHTS_TIME;
+    else if (this.coach.need(`lights:${s.id}`, { text: wipers ? 'Wipers on? Headlights too' : 'Turn on headlights & wipers', keys: ['H'], tone: 'do', seconds: TIP_LONG })) s.unlit = LIGHTS_TIME;
     else s.unlit += dt;
     if (s.unlit > LIGHTS_TIME && !s.dark) {
       Object.assign(s, { dark: true, clean: false });
-      this.deduct('weather', POINTS.weather, 'Rain: headlights and wipers not on');
+      this.deduct('weather', POINTS.weather, wipers ? 'Rain: headlights not on' : 'Rain: headlights and wipers not on');
     }
     if (limit < s.limit) s.fast = Math.min(s.fast, 0); // time to slow for a lower limit
     s.limit = limit;

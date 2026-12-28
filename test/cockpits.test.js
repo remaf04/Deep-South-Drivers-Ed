@@ -8,11 +8,14 @@ import { CAR, useVehicle, VEHICLES } from '../src/garage.js';
 const pen = new Proxy(() => pen, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'data' ? new Uint8ClampedArray(4) : pen), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen }) };
 const { Cabin, EYE } = await import('../src/cabin.js');
+const { Mirrors } = await import('../src/mirrors.js');
 
-function build(slug, plain = false) {
+/** plain: with the interior of its class; bare: with its own, but the plain roof and pillars. */
+function build(slug, plain = false, bare = false) {
   useVehicle(slug);
   const kept = COCKPITS[slug];
   if (plain) delete COCKPITS[slug];
+  if (bare) COCKPITS[slug] = { ...kept, roof: undefined };
   try {
     const cabin = new Cabin();
     cabin.root.updateMatrixWorld(true);
@@ -42,7 +45,7 @@ function skyline(cabin) {
       const steps = Math.ceil(a.distanceTo(b) / 0.01) || 1;
       for (let s = 0; s <= steps; s++) {
         p.lerpVectors(a, b, s / steps).sub(from);
-        if (p.x < 0.25 || p.y > -0.12) continue; // behind the wheel's rim; the pillars, which are the same in all
+        if (p.x < 0.25 || p.y > -0.12) continue; // behind the wheel's rim; the pillars, which are not the dashboard
         const at = Math.round((Math.atan2(p.z, p.x) * 180) / Math.PI);
         line.set(at, Math.max(line.get(at) ?? -90, (Math.atan2(p.y, Math.hypot(p.x, p.z)) * 180) / Math.PI));
       }
@@ -67,7 +70,7 @@ for (const { slug } of VEHICLES) {
   test(`${slug}: road, gauges, screen and mirrors stay in sight`, () => {
     const [mine, plain] = [build(slug), build(slug, true)];
     assert.ok(mine.layout && !plain.layout);
-    const [now, before] = [skyline(mine), skyline(plain)];
+    const [now, before] = [skyline(build(slug, false, true)), skyline(plain)];
     for (let at = -40; at <= 60; at++) assert.ok((now.get(at) ?? -90) <= (before.get(at) ?? -90) + 0.3, `${at} degrees: ${now.get(at)} over ${before.get(at)}`);
 
     // Nothing but the steering wheel in front of the gauges and the center screen
@@ -113,6 +116,58 @@ for (const { slug } of VEHICLES) {
     assert.ok(meshes(cabin).length <= meshes(build(slug, true)).length + 2);
   });
 }
+
+/** How far from p the nearest surface of these meshes is. */
+function gap(p, list) {
+  const [a, b, c, near] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  const face = new THREE.Triangle(a, b, c);
+  let least = Infinity;
+  for (const mesh of list) {
+    const { position } = mesh.geometry.attributes;
+    const index = mesh.geometry.index?.array;
+    for (let i = 0; i < (index?.length ?? position.count); i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, index ? index[i + k] : i + k).applyMatrix4(mesh.matrixWorld));
+      least = Math.min(least, face.closestPointToPoint(p, near).distanceTo(p));
+    }
+  }
+  return least;
+}
+const cornersOf = (mesh) => Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, i).applyMatrix4(mesh.matrixWorld));
+
+test('every side mirror is held by the car: its mount goes from the door to its shell', () => {
+  for (const { slug } of VEHICLES) {
+    const cabin = build(slug);
+    const mirrors = new Mirrors(false);
+    mirrors.root.updateMatrixWorld(true);
+    for (const [name, side] of [['left', -1], ['right', 1]]) {
+      const mount = cornersOf(mirrors.stand).filter((p) => p.z * side > 0.5);
+      const [inner, outer] = [Math.min, Math.max].map((pick) => pick(...mount.map((p) => p.z * side)));
+      const root = mount.filter((p) => p.z * side < inner + 0.005);
+      assert.ok(Math.min(...root.map((p) => gap(p, meshes(cabin)))) < 0.02, `${slug}, ${name}: on the door`);
+      const shell = cornersOf(mirrors.all[name].shell).map((p) => p.z * side);
+      assert.ok(outer > Math.min(...shell), `${slug}, ${name}: into the shell`);
+    }
+  }
+});
+
+test('the roof and the pillars: a flat roof line, belts, visors, and colors by the photos', () => {
+  const looks = new Set();
+  for (const { slug, class: kind } of VEHICLES) {
+    const { trim, roof } = COCKPITS[slug];
+    looks.add(JSON.stringify([trim.pillar, trim.lining, roof]));
+    assert.equal(Boolean(roof.grab), kind === 'pickup', `${slug}: a handle to climb up by`);
+    // The road ahead and the way out of the side windows stay free
+    const list = meshes(build(slug));
+    const ray = new THREE.Raycaster();
+    for (const [degrees, up] of [[0, 0], [0, 6], [-15, 0], [-15, 6], [20, 0], [35, 4], [-45, 0], [-60, 0], [-45, 8], [70, 4]]) {
+      const [a, b] = [degrees, up].map((d) => (d * Math.PI) / 180);
+      ray.set(eye(), new THREE.Vector3(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)));
+      const hits = ray.intersectObjects(list, false).filter((hit) => hit.object.geometry.attributes.color && hit.distance < 2);
+      assert.deepEqual(hits.map((hit) => hit.point.toArray().map((v) => +v.toFixed(2))), [], `${slug}: ${degrees} degrees, ${up} up`);
+    }
+  }
+  assert.equal(looks.size, 10);
+});
 
 test('a vehicle without an entry gets the interior of its class', () => {
   const cabin = build('ram-1500', true);

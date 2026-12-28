@@ -1027,3 +1027,13 @@ The menu used to stand there half drawn, for as long as it took to build the fou
 - Asphalt is speckled on one tile instead of half a million times over.
 - iPhones show a picture of the same screen (`public/launch/`) instead of black while they open the installed app, held upright. They may take it only when the app is added to the home screen.
 - If the game cannot start, the sign says so and offers to try again.
+
+## Roofs, pillars and wipers
+- **Pillars and roofs:** each vehicle has the trim colors and the parts of its photo. All have broad, rounded windshield pillars that turn into the roof line, sun visors, a console with lamps, belts on the middle pillars and handles over the doors. The pickups have handles to climb up by on the windshield pillars, the CR-V a dark glass roof, the RAV4 and Corolla a small fixed window in the corner. `src/lining.js` builds them, `roof` in `src/cockpits.js` says which has what.
+- **Side mirrors:** a black panel, or the bar of the small window, fills the corner between the pillar and the door, and the mirror's mount meets it.
+- **Wipers on their own:** `K`, the button beside the headlights, or the one in the phone's Controls drawer. They sweep until switched off, rain or not, headlights or not. `H` works as before: with the headlights on, the wipers start by themselves in rain.
+
+### Decisions
+- Wipers alone do not pass in rain: the coach and the examiner still ask for headlights, as Alabama, Georgia and Tennessee do whenever wipers are needed. The deduction then reads "Rain: headlights not on".
+- The windshield view is as wide as before. The pillars grow towards the side windows, and tests keep the lines of sight free.
+- Colors are matched by eye to one photo of each vehicle; other trims of the same car look different.

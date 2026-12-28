@@ -1,5 +1,6 @@
 // What the inside of each vehicle looks like: colors, dashboard, screen, console, gear selector, wheel and seats.
 // src/dashboards.js draws them. A vehicle that isn't here gets the plain interior of its class (src/cabin.js).
+// roof: see lining() in src/lining.js.
 // Sizes in metres. Of the dashboard: [across the car from its middle, up from the ground of a sedan].
 // Of the screen and what is around it: from the middle of the screen. Of the climate panel: from the middle of the panel.
 
@@ -13,7 +14,8 @@ const row = (from, to, y, n, w = 0.02, h = 0.01) => Array.from({ length: n }, (_
 
 export const COCKPITS = {
   'honda-accord': {
-    trim: { ...BLACK, cloth: '#98948a', edge: '#87837a', lower: '#96928a', panel: '#96928a' },
+    trim: { ...BLACK, cloth: '#98948a', edge: '#87837a', lower: '#96928a', panel: '#96928a', pillar: '#8b8c88', lining: '#a5a49e' },
+    roof: { speakers: 'corner', console: [0.18, null] },
     dash: {
       strip: 'wood', y: [0.79, 0.735, 0.605], line: 'under',
       vents: [{ x: -0.695, y: 0.764, w: 0.13, h: 0.048 }, { x: 0.7, y: 0.764, w: 0.13, h: 0.048 }],
@@ -27,7 +29,8 @@ export const COCKPITS = {
     seat: { pleats: 5, along: true },
   },
   'honda-civic': {
-    trim: { ...BLACK, cloth: '#2b2d30', edge: '#232528' },
+    trim: { ...BLACK, cloth: '#2b2d30', edge: '#232528', pillar: '#6d6f71', lining: '#515356' },
+    roof: { cap: true, console: [0.2, '#3a3c3f'] },
     dash: { strip: 'mesh', y: [0.782, 0.732, 0.61], line: 'under' },
     screen: { look: 'civic', stand: true, side: 0.038, knobs: KNOBS, keys: row(-0.09, 0.09, -0.083, 6, 0.014, 0.004) },
     climate: { knobs: [[-0.085, 0.045, 0.019], [0, 0.045, 0.019], [0.085, 0.045, 0.019]], keys: [...row(-0.055, -0.03, 0.045, 2, 0.014), ...row(0.03, 0.055, 0.045, 2, 0.014)], tray: true, bright: true },
@@ -37,7 +40,8 @@ export const COCKPITS = {
     seat: { stripes: '#7e8184', pleats: 0 },
   },
   'honda-cr-v': {
-    trim: { ...BLACK, lining: '#35383b', pillar: '#3a3d40', cloth: '#2c2e31', edge: '#26282b' },
+    trim: { ...BLACK, cloth: '#2c2e31', edge: '#26282b', pillar: '#404346', lining: '#3a3d40' },
+    roof: { console: [0.19, '#2c2e31'], handles: 'all', glass: true },
     dash: { strip: 'mesh', y: [0.785, 0.738, 0.6], line: 'both', vents: [{ x: -0.735, y: 0.762, w: 0.06, h: 0.04 }, { x: 0.735, y: 0.762, w: 0.06, h: 0.04 }] },
     screen: { look: 'crv', stand: true, side: 0.034, knobs: [[-0.149, -0.02, 0.012]], keys: [[-0.149, 0.04, 0.014, 0.01], [-0.149, 0.016, 0.014, 0.01], ...row(-0.09, 0.09, -0.083, 6, 0.014, 0.004)] },
     climate: { knobs: [[-0.085, 0.045, 0.018], [0, 0.045, 0.018], [0.085, 0.045, 0.018]], keys: [...row(-0.055, -0.03, 0.045, 2, 0.014), ...row(0.03, 0.055, 0.045, 2, 0.014)], tray: true, gloss: true, bright: true },
@@ -48,7 +52,8 @@ export const COCKPITS = {
     seat: { stitch: '#b3261e', pleats: 3 },
   },
   'toyota-rav4': {
-    trim: { ...BLACK, cloth: '#5c5e60', edge: '#8f8d87', lower: '#969389', door: '#6f6e69', panel: '#8a8882' },
+    trim: { ...BLACK, cloth: '#5c5e60', edge: '#8f8d87', lower: '#969389', door: '#6f6e69', panel: '#8a8882', pillar: '#84867d', lining: '#a8a79f' },
+    roof: { corner: 'window', speakers: 'pillar', console: [0.18, null] },
     dash: { strip: 'pad', y: [0.79, 0.665, 0.6], line: 'over', vents: [{ x: -0.7, y: 0.795, w: 0.1, h: 0.04 }, { x: 0.7, y: 0.795, w: 0.1, h: 0.04 }] },
     screen: { look: 'rav4', stand: true, side: 0.045, keys: KEYS, knobs: [[-0.153, -0.055, 0.011], [0.153, -0.055, 0.011]], bright: true },
     climate: { vents: [{ x: -0.09, y: 0.075, w: 0.1, h: 0.028 }, { x: 0.09, y: 0.075, w: 0.1, h: 0.028 }], knobs: [[-0.105, 0.018, 0.027], [0.105, 0.018, 0.027]], show: [0, 0.024, 0.14, 0.02], keys: [...row(-0.06, 0.06, 0.002, 6, 0.014, 0.008), ...row(-0.05, 0.05, -0.03, 4)], tray: true },
@@ -59,7 +64,8 @@ export const COCKPITS = {
     seat: { pleats: 3, bolster: true },
   },
   'toyota-camry': {
-    trim: { ...BLACK, cloth: '#918d85', edge: '#7f7b73', lower: '#2b2e31', panel: '#948f87' },
+    trim: { ...BLACK, cloth: '#918d85', edge: '#7f7b73', lower: '#2b2e31', panel: '#948f87', pillar: '#a39d93', lining: '#b7b2a8' },
+    roof: { speakers: 'pillar', console: [0.16, null] },
     dash: { strip: 'plain', y: [0.782, 0.735, 0.6], line: 'none', sweep: '#948f87', vents: [{ x: -0.7, y: 0.768, w: 0.12, h: 0.044 }, { x: 0.71, y: 0.768, w: 0.11, h: 0.044 }] },
     screen: { look: 'camry', stand: true, side: 0.045, keys: KEYS, knobs: [[-0.153, -0.055, 0.011], [0.153, -0.055, 0.011]], gloss: true },
     climate: { vents: [{ x: -0.07, y: 0.068, w: 0.1, h: 0.026, slant: 0.02 }, { x: 0.07, y: 0.068, w: 0.1, h: 0.026, slant: -0.02 }], knobs: [[-0.1, 0.018, 0.012], [0.1, 0.018, 0.012]], keys: [...row(-0.06, 0.06, 0.026, 5, 0.018, 0.009), ...row(-0.06, 0.06, 0.004, 5, 0.018, 0.009)], gloss: true, tray: true },
@@ -69,7 +75,8 @@ export const COCKPITS = {
     seat: { pleats: 4 },
   },
   'toyota-corolla': {
-    trim: { ...BLACK, cloth: '#2f3134', edge: '#292b2e' },
+    trim: { ...BLACK, cloth: '#2f3134', edge: '#292b2e', pillar: '#d6cdc2', lining: '#cbc5bb' },
+    roof: { corner: 'window', console: [0.15, null] },
     dash: { strip: 'pad', y: [0.79, 0.7, 0.6], line: 'over', vents: [{ x: -0.7, y: 0.768, w: 0.1, h: 0.04 }, { x: 0.71, y: 0.768, w: 0.1, h: 0.04 }] },
     screen: { look: 'corolla', stand: true, side: 0.045, keys: KEYS, knobs: [[-0.153, -0.055, 0.011], [0.153, -0.055, 0.011]], gloss: true },
     climate: { vents: [{ x: -0.075, y: 0.075, w: 0.09, h: 0.026 }, { x: 0.075, y: 0.075, w: 0.09, h: 0.026 }], knobs: [[-0.105, 0.032, 0.013], [0.105, 0.032, 0.013]], show: [0, 0.036, 0.16, 0.018], keys: row(-0.07, 0.07, 0.016, 7, 0.012, 0.006), gloss: true, tray: true, slim: true },
@@ -80,7 +87,8 @@ export const COCKPITS = {
     seat: { pleats: 2 },
   },
   'chevrolet-equinox': {
-    trim: { ...BLACK, cloth: '#303236', edge: '#25272a', pillar: '#c0c0bc', lining: '#c6c5c0' },
+    trim: { ...BLACK, cloth: '#303236', edge: '#25272a', pillar: '#c6c6c2', lining: '#cac9c4' },
+    roof: { console: [0.18, null] },
     dash: { strip: 'plain', y: [0.79, 0.74, 0.6], line: 'none', glove: true, vents: [{ x: -0.7, y: 0.762, w: 0.09, h: 0.056 }, { x: 0.69, y: 0.755, w: 0.14, h: 0.052, slant: 0.012 }] },
     screen: { look: 'equinox', side: 0.02, vents: [{ x: -0.182, y: -0.005, w: 0.036, h: 0.15, slant: -0.022, up: true }, { x: 0.182, y: -0.005, w: 0.036, h: 0.15, slant: 0.022, up: true }], keys: row(-0.075, 0.075, -0.1, 7, 0.014, 0.008), knobs: [[0, -0.103, 0.009]], low: 0.035 },
     climate: { knobs: [[-0.095, 0.016, 0.019], [0.095, 0.016, 0.019]], keys: [...row(-0.045, 0.045, 0.026, 4), ...row(-0.045, 0.045, 0.006, 4)], tray: true, bright: true },
@@ -90,7 +98,8 @@ export const COCKPITS = {
     seat: { quilt: '#1e2023' },
   },
   'ford-f150': {
-    trim: { ...BLACK, cloth: '#a58a68', edge: '#917858', lower: '#9d8260', lining: '#b9a484', pillar: '#b09a79', door: '#33302d', panel: '#9d8260', bright: '#9a9891' },
+    trim: { ...BLACK, cloth: '#a58a68', edge: '#917858', lower: '#9d8260', door: '#33302d', panel: '#9d8260', bright: '#9a9891', pillar: '#c9b48e', lining: '#c0ab87' },
+    roof: { grab: 'both', cap: true, console: [0.27, null] },
     dash: { strip: 'wood', y: [0.735, 0.7, 0.575], line: 'none', glove: true, vents: [{ x: -0.72, y: 0.752, w: 0.056, h: 0.115, frame: 0.014 }, { x: 0.72, y: 0.752, w: 0.056, h: 0.115, frame: 0.014 }] },
     screen: { look: 'f150',
       stack: '#24272a', width: 0.42, side: 0.004, low: 0.165, vents: [{ x: -0.177, y: -0.005, w: 0.042, h: 0.135, frame: 0.013 }, { x: 0.177, y: -0.005, w: 0.042, h: 0.135, frame: 0.013 }],
@@ -102,7 +111,8 @@ export const COCKPITS = {
     seat: { pleats: 1, stitch: '#cdb68f' },
   },
   'chevrolet-silverado-1500': {
-    trim: { ...BLACK, cloth: '#2f3235', edge: '#292b2e', pillar: '#bdbdb9', lining: '#c4c3be', bright: '#8c9092' },
+    trim: { ...BLACK, cloth: '#2f3235', edge: '#292b2e', bright: '#8c9092', pillar: '#c3c5c5', lining: '#c6c6c2' },
+    roof: { grab: 'right', console: [0.28, null] },
     dash: { strip: 'plain', y: [0.745, 0.735, 0.575], line: 'none', glove: 'two', vents: [{ x: -0.72, y: 0.75, w: 0.044, h: 0.1 }, { x: 0.735, y: 0.75, w: 0.044, h: 0.1 }] },
     screen: { look: 'silverado',
       stack: '#1d2022', width: 0.42, side: 0.006, low: 0.17, vents: [{ x: -0.176, y: -0.01, w: 0.034, h: 0.13, up: true }, { x: 0.176, y: -0.01, w: 0.034, h: 0.13, up: true }],
@@ -114,7 +124,8 @@ export const COCKPITS = {
     seat: { pleats: 2, weave: true },
   },
   'ram-1500': {
-    trim: { ...BLACK, cloth: '#85878a', edge: '#2d3033', panel: '#3b3e42', pillar: '#4a4d50', lining: '#5a5d60' },
+    trim: { ...BLACK, cloth: '#85878a', edge: '#2d3033', panel: '#3b3e42', pillar: '#4d5053', lining: '#54575a' },
+    roof: { grab: 'both', grip: '#1b1d1f', console: [0.29, '#2b2d30'] },
     dash: { strip: 'plain', y: [0.76, 0.715, 0.585], line: 'under', glove: true, vents: [{ x: -0.725, y: 0.752, w: 0.056, h: 0.1 }, { x: 0.725, y: 0.752, w: 0.056, h: 0.1 }] },
     screen: { look: 'ram',
       stack: '#222528', width: 0.43, side: 0.006, low: 0.155, round: 0.045, vents: [{ x: -0.178, y: -0.005, w: 0.046, h: 0.125, thin: true }, { x: 0.178, y: -0.005, w: 0.046, h: 0.125, thin: true }],

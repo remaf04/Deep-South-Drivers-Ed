@@ -35,7 +35,7 @@ export const ICONS = {
 /** The driver's window with the left arm out of it, for each signal. */
 const ARMS = { 'hand-left': ['M34 31H78', 'Arm straight out'], 'hand-right': ['M34 31H58V7', 'Arm bent up'], 'hand-stop': ['M34 31H58V55', 'Arm bent down'] };
 const CONTROLS = [
-  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['T', 'radio'], ['M', 'sound: full, quiet, off'], ['F', 'frame rate'], ['Esc', 'menu'],
+  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['K', 'wipers only'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['T', 'radio'], ['M', 'sound: full, quiet, off'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
 /** Miles from 1,000 feet up, then every foot down to 0: [number, unit]. */
@@ -268,7 +268,7 @@ export class UI {
     Object.assign(this, { onPractice, canPractice, onGarageClosed, settings });
     this.story = story;
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coach-name', 'coaching', 'lights', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go', 'frenzy-go', 'skills',
+      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coach-name', 'coaching', 'lights', 'wipe', 'wipers-how', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go', 'frenzy-go', 'skills',
         'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'set-blur', 'set-bloom', 'set-tips', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'volume', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
@@ -312,6 +312,7 @@ export class UI {
     this.el['frenzy-go'].addEventListener('click', () => onFrenzy());
     this.skillsGot = skillsGot;
     this.buildSkills(skills, onSkill);
+    this.el.wipe.addEventListener('click', () => { onCommand('wipers'); this.el.wipe.blur(); });
     this.drawer = this.el.touch.querySelector('#touch-drawer');
     this.frames = { count: 0, since: 0 };
     this.watchSettings(onSettings, onTestVoice);
@@ -748,11 +749,11 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wiping = false, wipersNote = wiping, highBeams = false, parkBrake = false, defrost = false, check = null, stop = null }) {
+  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wipers = false, wiping = false, wipersNote = wiping, highBeams = false, parkBrake = false, defrost = false, check = null, stop = null }) {
     const { el } = this;
     this.drawCheck(check);
     this.drawStop(stop);
-    for (const [name, on] of [['park', parkBrake], ['defrost', defrost], ['hazards', signals.hazard]]) {
+    for (const [name, on] of [['park', parkBrake], ['defrost', defrost], ['wipers', wipers], ['hazards', signals.hazard]]) {
       this.set(`on-${name}`, on, (v) => this.drawer.querySelector(`[data-command="${name}"]`).setAttribute('aria-pressed', v));
     }
     this.set('mph', mph < 0.5 ? 0 : Math.max(1, Math.round(mph)), (v) => { el.mph.textContent = v; });
@@ -768,7 +769,8 @@ export class UI {
       el.lights.setAttribute('aria-pressed', v);
       el.touch.querySelector('[data-command="lights"]').setAttribute('aria-pressed', v);
     });
-    this.set('wiping', wiping, (v) => el.lights.classList.toggle('wiping', v));
+    this.set('wiping', wiping, (v) => el.wipe.classList.toggle('wiping', v));
+    this.set('wipe', wipers, (v) => { el.wipe.setAttribute('aria-pressed', v); el['wipers-how'].textContent = v ? 'On' : 'Auto'; });
     this.set('wipers', wipersNote, (v) => { el.wipers.hidden = !v; }); // the reverse camera's picture needs the room
     this.set('beams', lightsOn && highBeams, (v) => {
       el.beam.classList.toggle('lit', v);

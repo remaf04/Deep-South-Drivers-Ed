@@ -13,6 +13,7 @@ import { drawScreen } from './tuner.js';
 import { bar, beveled, hoodOf, paint, tailOf } from './bodies.js';
 import { grainMap, paintwork } from './surfaces.js';
 import { COCKPITS } from './cockpits.js';
+import { lining } from './lining.js';
 import { around, climate, console as middle, dashboard, selector, spokes, upholstery } from './dashboards.js';
 import { smooth } from './vehicles.js';
 
@@ -214,11 +215,7 @@ export class Cabin {
       ...[-1, 1].map((side) => [slab(flank, 0.06, side * 0.87), SHELL]),
       [block(1.95, 0.04, 1.64, 0, 0.28, 0), DARK], // floor
       [block(0.4, 0.62, 1.72, -1.6, 0.6, 0), SOFT], // behind the rear seat
-      [block(1.7, 0.035, 1.46, -0.5, 1.4, 0), this.trim.lining], // headliner
-      [post([0.3, 1.39, -0.74], [0.3, 1.39, 0.74], 0.055, 0.034), this.trim.pillar], // windshield header
-      [post([0.327, 1.374, -0.72], [0.327, 1.374, 0.72], 0.012, 0.012), DARK], // and its seal
-      [block(0.3, 0.02, 0.42, 0.13, 1.375, SEAT - 0.02), this.trim.lining], // sun visors, folded up
-      [block(0.3, 0.02, 0.42, 0.13, 1.375, -SEAT + 0.02), this.trim.lining],
+      ...lining({ trim: this.trim, roof: this.layout?.roof }, kind, { seat: SEAT }),
       [bar([-1.34, 1.385, -0.72], [-1.34, 1.385, 0.72], 0.06, 0.06), this.trim.pillar],
     ];
     if (kind === 'sedan') parts.push([block(0.62, 0.05, 1.6, -1.55, 0.93, 0), SOFT]); // shelf behind the rear seat
@@ -256,13 +253,7 @@ export class Cabin {
         ...(this.layout?.seat?.stitch ? [[slab([[-0.9, 0.73], [0.59, 0.72], [0.59, 0.7235], [-0.9, 0.7335]], 0.0136, side * 0.786), this.layout.seat.stitch]] : []), // and its seam
         [new THREE.CylinderGeometry(0.072, 0.072, 0.012, 24).rotateX(Math.PI / 2).translate(0.62, 0.47, side * 0.788), '#0c0d0e'], // loudspeaker
         [new THREE.TorusGeometry(0.073, 0.004, 6, 24).translate(0.62, 0.47, side * 0.781), METAL],
-        [post(at(0.95, 0.77, 0.838), at(0.3, 1.395, 0.722), 0.036, 0.034), this.trim.pillar], // windshield pillar
         [post(at(0.968, 0.778, 0.826), at(0.318, 1.4, 0.708), 0.009, 0.009), DARK], // and its seal along the glass
-        [post(at(0.33, 1.39, 0.72), at(-1.36, 1.39, 0.72), 0.04, 0.045), this.trim.pillar], // over the windows
-        [post(at(-0.38, 0.88, 0.83), at(-0.38, 1.4, 0.72), 0.1, 0.05), this.trim.pillar], // between the doors
-        [bar(at(-0.38, 1.3, 0.715), at(-0.38, 0.9, 0.8), 0.045, 0.015), DARK], // seat belt
-        [post(at(-0.98, 0.88, 0.83), at(-0.98, 1.4, 0.72), 0.05, 0.045), this.trim.pillar],
-        [post(at(-1.34, 1.4, 0.72), at(-1.75, 0.92, 0.8), 0.12, 0.05), this.trim.pillar],
       ];
     });
   }

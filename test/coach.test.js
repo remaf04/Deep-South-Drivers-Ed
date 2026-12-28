@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Coach } from '../src/coach.js';
+import { feedback } from '../src/feedback.js';
 import { Exam } from '../src/rules.js';
 import { MPH, STEP, Vehicle } from '../src/physics.js';
 
@@ -67,6 +68,18 @@ test('drifting: 2 seconds to center, once per road', () => {
   assert.deepEqual(late.lost(), []);
   late.go(0.4, over);
   assert.deepEqual(late.lost(), [2]);
+});
+
+test('rain with only the wipers on still asks for the headlights', () => {
+  const s = student();
+  s.go(3, { rain: true, mph: 30, wipers: true });
+  assert.deepEqual([s.tips, s.lost()], [['Wipers on? Headlights too'], []]);
+  s.go(3, { rain: true, mph: 30, wipers: true });
+  assert.deepEqual(s.exam.log.map((e) => e.message), ['Rain: headlights not on']);
+  assert.match(feedback('Rain: headlights not on').what, /wipers were on/);
+  const dry = student();
+  dry.go(8, { mph: 30, wipers: true });
+  assert.deepEqual([dry.tips, dry.lost()], [[], []]);
 });
 
 test('rain: 4 seconds for the lights, and an urgent warning stops the clock', () => {

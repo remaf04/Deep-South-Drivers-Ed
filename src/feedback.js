@@ -37,6 +37,7 @@ const LINES = [
   [/^Unsafe curve speed, (\d+) on a (\d+)/, 'You took the bend at $1 mph. The yellow sign says $2.', 'Brake before the bend, not in it.'],
   [/^Driving too fast for wet conditions, (\d+) in a (\d+)/, 'You were doing $1 mph on a wet road.', 'In rain, stay at least 10 mph under the $2 limit.'],
   [/^Rain: headlights and wipers/, 'It was raining, and your headlights and wipers were off.', 'Turn them on as soon as the first drops fall.'],
+  [/^Rain: headlights not on/, 'It was raining. Your wipers were on, but your headlights were off.', 'Whenever you need the wipers, turn on the headlights too.'],
   [/^Drove at night without headlights/, 'You drove in the dark with your headlights off.', 'Turn your headlights on before you pull away.'],
   [/^Failed to dim high beams for an oncoming/, 'Your high beams were in an oncoming driver\'s eyes.', 'Switch to low beams when you see headlights coming, at least 500 feet away.'],
   [/^Failed to dim high beams behind/, 'Your high beams were in the mirrors of the car ahead.', 'Use low beams within 300 feet of the car ahead.'],

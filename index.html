@@ -90,7 +90,7 @@ addEventListener('error', function (e) {
     <p><span id="nav-text"></span><b id="nav-feet"><span id="nav-number"></span> <span id="nav-unit"></span></b></p>
   </section>
 
-  <p id="wipers" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 17a22 22 0 0 1 30 0L27 31a11 11 0 0 0-14 0z"/><path id="wiper-arm" d="M20 34 13 16"/></svg>Wipers · Auto</p>
+  <p id="wipers" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 17a22 22 0 0 1 30 0L27 31a11 11 0 0 0-14 0z"/><path id="wiper-arm" d="M20 34 13 16"/></svg><span>Wipers · <span id="wipers-how">Auto</span></span></p>
   <p id="advice" hidden></p>
   <p id="coach" role="status" hidden><b id="coach-name">Coach:</b> <span id="coach-text"></span> <span id="coach-keys"></span><i><i id="coach-bar"></i></i></p>
   </div>
@@ -130,8 +130,12 @@ addEventListener('error', function (e) {
     <svg class="arrow" id="right" viewBox="0 0 40 40" aria-label="Right signal"><path d="M36 20 20 5v9H4v12h16v9z"/></svg>
     <div id="limit"><span>SPEED<br>LIMIT</span><b id="posted">45</b></div>
     <button id="lights" type="button" aria-pressed="false" aria-label="Headlights, and wipers in rain (H)">
-      <svg viewBox="0 0 64 40" aria-hidden="true"><path d="M22 8c-9 0-13 6-13 12s4 12 13 12c3-7 3-17 0-24zM28 10l8-2M29 17l8-1M29 24l8 1M28 31l8 2"/><path id="wiper" d="M50 34 50 9"/><path d="M41 14a16 16 0 0 1 18 0"/></svg>
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 8c-9 0-13 6-13 12s4 12 13 12c3-7 3-17 0-24zM26 10l8-2M27 17l8-1M27 24l8 1M26 31l8 2"/></svg>
       <kbd>H</kbd>
+    </button>
+    <button id="wipe" type="button" aria-pressed="false" aria-label="Wipers only (K)">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 15a24 24 0 0 1 32 0"/><path id="wiper" d="M20 34V11"/></svg>
+      <kbd>K</kbd>
     </button>
   </section>
 
@@ -167,6 +171,7 @@ addEventListener('error', function (e) {
       <button type="button" class="more" data-command="horn" aria-label="Horn"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 13h20c5 0 9-2 11-5v16c-2-3-6-5-11-5H13a5.5 5.5 0 0 0 0 11h8a5.5 5.5 0 0 0 5-8M4 10v6"/></svg></button>
       <button type="button" class="more" data-command="hazards" aria-label="Hazard lights"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 6 36 33H4zM20 17l7 11H13z"/></svg></button>
       <button type="button" class="more" data-command="defrost" aria-label="Defroster"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 12c9-6 21-6 30 0l-4 14c-7-3-15-3-22 0zM13 36c-3-4 3-6 0-10M20 35c-3-4 3-6 0-10M27 36c-3-4 3-6 0-10"/></svg></button>
+      <button type="button" class="more" data-command="wipers" aria-pressed="false" aria-label="Wipers only"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 17a22 22 0 0 1 30 0L27 31a11 11 0 0 0-14 0zM20 34 13 16"/></svg></button>
       <button type="button" class="more" data-command="radio" aria-pressed="false"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 15h26v18H7zM12 15 28 6"/><circle cx="15" cy="24" r="4"/><path d="M24 21h5M24 27h5"/></svg></button>
       <button type="button" class="more" data-command="sound" data-sound="full" aria-label="Sound: full"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M5 15v10h7l10 8V7l-10 8z"/><path class="low" d="M27 15c3 3 3 7 0 10"/><path class="high" d="M31 10c6 5 6 15 0 20"/><path class="none" d="M27 15l9 10M36 15l-9 10"/></svg></button>
       <button type="button" class="more" data-command="park" aria-label="Parking brake"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="11"/><path d="M17 26V14h4a3.5 3.5 0 0 1 0 7h-4M6 9a18 18 0 0 0 0 22M34 9a18 18 0 0 1 0 22"/></svg></button>

@@ -176,6 +176,7 @@ let clean = 0; // m without a crash in Traffic Frenzy
 let limit = 55;
 let lightsOn = false; // headlights, and wipers that start by themselves in rain
 let highBeams = false;
+let wipers = false; // switched on by hand: they sweep, rain or not, lights or not
 let parkBrake = false;
 let defrost = false;
 /** The examiner's safety check, while it goes on; the car cannot move until it is over. */
@@ -512,7 +513,7 @@ function setUp(scenario, plan, goingOn = false) {
   net.lights.reset();
   tuner.reset();
   lightsOn = !!plan && !!scenario.night && practice.kind !== 'dark'; // a practice starts with them on
-  highBeams = defrost = false;
+  highBeams = defrost = wipers = false;
   parkBrake = !!hazards.check; // the DMV's car is handed over parked
   if (plan?.start) Object.assign(trip, plan.start);
   let pose = plan?.start ? net.lanePose(trip.road, trip.s) : trip.startPose;
@@ -580,7 +581,7 @@ addEventListener('keydown', (e) => {
   command(COMMAND_KEYS[e.code]);
 });
 
-const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin', KeyT: 'radio', Digit1: 'swap', Digit2: 'daytime' }; // the last two only while parked at a stop
+const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyK: 'wipers', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin', KeyT: 'radio', Digit1: 'swap', Digit2: 'daytime' }; // the last two only while parked at a stop
 const CHECK_KEYS = { KeyX: 'hazards', Digit1: 'hand-left', Digit2: 'hand-right', Digit3: 'hand-stop' }; // only during the safety check
 const LOOK_KEYS = { KeyZ: 'left', KeyX: 'right' }; // held, not tapped
 const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
@@ -590,12 +591,13 @@ function command(name) {
   if (!name || !running || crash !== null) return;
   if (name === 'drawer') { ui.toggleDrawer(); return; }
   if (name === 'sound') { ui.keepDrawer(); nextVolume(); return; }
-  if (checking() && !['camera', 'menu', 'radio'].includes(name)) { inspect(name); return; }
+  if (checking() && !['camera', 'menu', 'radio', 'wipers'].includes(name)) { inspect(name); return; }
   ui.keepDrawer();
   if (name === 'horn') sound.horn();
   if (name === 'radio') tuneTo(nextStation(settings.values.radio));
   if (name === 'hazards') signals.toggleHazard();
   if (name === 'defrost') toggleDefrost();
+  if (name === 'wipers') toggleWipers();
   if (name === 'park') togglePark();
   if (name === 'left' || name === 'right') signals.toggle(name);
   if (name === 'lights') toggleLights();
@@ -648,6 +650,7 @@ view.addEventListener('pointerdown', (e) => {
 view.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') view.style.cursor = onDashboard(e) ? 'pointer' : ''; });
 
 function toggleDefrost() { defrost = !defrost; sound.relay(defrost); }
+function toggleWipers() { wipers = !wipers; sound.relay(wipers); }
 function togglePark() { parkBrake = !parkBrake; sound.relay(!parkBrake); }
 
 /** A control used during the safety check: only what the examiner is asking for does anything. */
@@ -768,6 +771,7 @@ function simulate() {
     pulledIn,
     where: net.region ?? STATE_NAMES[stateAt(x, z)],
     headlights: lightsOn,
+    wipers,
     night: isNight() ? { high: highBeams, town: !!net.bay, cars: watch.update(STEP, player, traffic.cars, lightsOn && highBeams) } : null,
     plan: trip.plan(place),
     alarm: advice?.kind === 'stop' || !!advice?.urgent,
@@ -1059,7 +1063,7 @@ function frame(now) {
   const alpha = running ? accumulator / STEP : 1;
   const moved = running ? dt : 0;
   const { weather } = hazards;
-  model.update(car, signals, alpha, moved, lightsOn, weather, lightsOn && highBeams, !!checking());
+  model.update(car, signals, alpha, moved, lightsOn, weather, lightsOn && highBeams, !!checking(), wipers);
   trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isDim(), model.root.position);
   updateCamera(dt);
   world.update(model.root.position, weather);
@@ -1069,7 +1073,7 @@ function frame(now) {
   if (hazards.clap) { sound.thunder(hazards.clap); hazards.clap = 0; }
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
-  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wiping: model.wiping, wipersNote: model.wiping && !(cockpit && car.reversing), highBeams, parkBrake, defrost, check: checking(), stop: running && crash === null && trip.parked ? trip.stop : null, advice: running ? wreck ?? advice : null, tip: running ? exam.coach.tip ?? hint : null, instruction });
+  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wipers, wiping: model.wiping, wipersNote: model.wiping && !(cockpit && car.reversing), highBeams, parkBrake, defrost, check: checking(), stop: running && crash === null && trip.parked ? trip.stop : null, advice: running ? wreck ?? advice : null, tip: running ? exam.coach.tip ?? hint : null, instruction });
   if (running && trip.scenario.frenzy) ui.tally(`${(clean / 1609.34).toFixed(1)} mi without a crash`);
   sights.show(!cockpit || !running || car.reversing && !hint ? [] : trip.scenario.skill ? skillOf(trip.scenario.skill).marks : hint?.marks);
 

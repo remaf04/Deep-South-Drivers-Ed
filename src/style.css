@@ -67,8 +67,8 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; text-align: cent
   body.cockpit:not(.touch) #limit { width: 58px; padding: 7px 4px 5px; }
   body.cockpit:not(.touch) #limit span { font-size: 11px; }
   body.cockpit:not(.touch) #limit b { font-size: 28px; }
-  body.cockpit:not(.touch) #lights { width: 62px; padding: 6px; gap: 3px; }
-  body.cockpit:not(.touch) #lights svg { width: 42px; }
+  body.cockpit:not(.touch) :is(#lights, #wipe) { width: 50px; padding: 6px; gap: 3px; }
+  body.cockpit:not(.touch) :is(#lights, #wipe) svg { width: 32px; }
 }
 
 /* Hazard advice borrows warning-sign colours */
@@ -94,11 +94,11 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; text-align: cent
 #advice.stop { background: var(--red); color: var(--white); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 4px var(--white); }
 #advice.rain { background: #dfe9ef; box-shadow: inset 0 0 0 2px #dfe9ef, inset 0 0 0 4px #111; }
 
-#lights { pointer-events: auto; width: 82px; min-height: 0; margin: 0; padding: 9px 8px 8px; display: grid; justify-items: center; gap: 5px; border-radius: 10px; background: #14181acc; color: var(--white); }
-#lights svg { width: 60px; fill: none; stroke: #c4ccd0; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-#lights[aria-pressed="true"] { background: #1c5fa8; }
-#lights[aria-pressed="true"] svg { stroke: var(--white); }
-#lights.wiping #wiper { transform-origin: 50px 34px; animation: wipe 1.25s ease-in-out infinite alternate; }
+#lights, #wipe { pointer-events: auto; width: 58px; min-height: 0; margin: 0; padding: 9px 8px 8px; display: grid; justify-items: center; gap: 5px; border-radius: 10px; background: #14181acc; color: var(--white); }
+#lights svg, #wipe svg { width: 40px; fill: none; stroke: #c4ccd0; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#lights[aria-pressed="true"], #wipe[aria-pressed="true"] { background: #1c5fa8; }
+:is(#lights, #wipe)[aria-pressed="true"] svg { stroke: var(--white); }
+#wipe.wiping #wiper { transform-origin: 20px 34px; animation: wipe 1.25s ease-in-out infinite alternate; }
 @keyframes wipe { from { transform: rotate(-38deg); } to { transform: rotate(38deg); } }
 #nav svg { width: 38px; flex: none; fill: none; stroke: var(--white); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
 #nav p { font-size: 15px; line-height: 1.25; }
@@ -294,7 +294,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 .lever b { position: absolute; inset: auto 4px -8px; height: 16px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px #14181a80; transform: translateY(calc(-1 * var(--at))); }
 .lever:not(.down) b { transition: transform .12s ease-out; }
 #touch-aux { right: var(--edge-r); bottom: calc(var(--edge-y) + var(--stack) + 10px); grid-template-columns: repeat(4, 46px); }
-.touch #cluster .arrow, .touch #lights { display: none; }
+.touch #cluster .arrow, .touch :is(#lights, #wipe) { display: none; }
 .touch #controls, body:not(.touch) #swipe-help { display: none; }
 .touch #cluster { gap: 8px; bottom: var(--edge, 16px); }
 
@@ -317,12 +317,13 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   #speed b { font-size: 48px; }
   .arrow { width: 34px; }
   #cluster { gap: 8px; }
-  #limit, #lights { width: 68px; }
+  #limit { width: 68px; }
+  #lights, #wipe { width: 48px; }
   #limit b { font-size: 34px; }
   #limit span { font-size: 13px; }
-  #lights svg { width: 48px; }
+  #lights svg, #wipe svg { width: 34px; }
 }
-@media (prefers-reduced-motion: reduce) { #toasts li, #lights.wiping #wiper, #wiper-arm { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #toasts li, #wipe.wiping #wiper, #wiper-arm { animation: none; } }
 
 /* Short windows: keep the scorecard's buttons in view */
 @media (max-height: 900px) {
@@ -433,9 +434,11 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #touch-drawer:not(.open) .more { display: none; }
 #touch-drawer.open [data-command="drawer"] { background: #ffffffc0; color: var(--ink); }
 #touch-drawer .wanted { background: var(--amber); color: var(--ink); }
+#touch-drawer [data-command="wipers"][aria-pressed="true"] { background: #1c5fa8; color: var(--white); }
 #touch-drawer [data-command="park"][aria-pressed="true"] { background: var(--red); color: var(--white); }
 @media (orientation: portrait) and (max-height: 720px) { /* the small buttons are above the wheel here */
-  #touch-drawer { left: auto; right: var(--edge-r); bottom: calc(var(--edge-y) + var(--stack) + 10px); direction: rtl; }
+  #touch-drawer { left: auto; right: var(--edge-r); bottom: calc(var(--edge-y) + var(--stack) + 10px); direction: rtl; grid: repeat(3, 46px) / auto-flow 46px; }
+  #touch-drawer [data-command="drawer"] { grid-area: 2 / 1; }
 }
 @media (orientation: portrait) and (min-height: 721px) and (max-width: 480px) { /* three rows, clear of the high beams; its own button stays where it is */
   #touch-drawer { grid: repeat(3, 46px) / auto-flow 46px; }

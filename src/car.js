@@ -328,7 +328,7 @@ export class CarModel {
   }
 
   /** alpha blends between the last two physics steps. weather: { rain, cloud }. */
-  update(car, signals, alpha, dt, lightsOn, weather, high = false, showing = false) {
+  update(car, signals, alpha, dt, lightsOn, weather, high = false, showing = false, wipers = false) {
     const { body, prevPosition: p, prevQuaternion: q } = car;
     this.root.position.set(
       p.x + (body.position.x - p.x) * alpha,
@@ -344,9 +344,10 @@ export class CarModel {
       steer.rotation.y = i < 2 ? -car.steerAngle : 0;
       spin.rotation.z = -car.wheelSpin;
     });
-    // H sets the wipers to automatic: they sweep while it rains, and 4 seconds more to clear the glass
+    // With the headlights on, the wipers are automatic: they sweep while it rains, and 4 seconds more to clear the glass.
+    // Switched on by themselves (K), they sweep until they are switched off.
     this.wet = weather.rain > 0.02 ? 4 : Math.max(0, (this.wet ?? 0) - dt);
-    this.wiping = lightsOn && (showing || this.wet > 0);
+    this.wiping = wipers || (lightsOn && (showing || this.wet > 0));
     this.glass.update(dt, this.wiping, 0);
     this.view.update(dt, this.wiping, weather.rain);
     for (const set of this.headLamps) set(lightsOn);

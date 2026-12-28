@@ -40,8 +40,8 @@ SHAPE = dict(
 HOOD = [
     ([(2.36, 0.0), (2.28, 0.24), (2.05, 0.32), (1.7, 0.42), (1.35, 0.60), (0.9, 0.72), (0.9, -0.4), (2.4, -0.4)], 0.014, 0.022),
 ]
-WHEEL = dict(spokes=5, twin=0.14, spread=0.170, wide=(0.034, 0.040), turn=0.10, side="rimdark", cap="rimdark")
-TONES = dict(rim=["#d9dcde", "satin", "fixed"], disc=["#a9b0b4", "satin", "fixed"], backlight=["#cfd6da", "lens", "reverse"])
+WHEEL = dict(spokes=5, spread=0.260, wide=(0.032, 0.036), fork=(0.140, 0.040, 0.050), turn=0.06, side="rimdark", cap="rimdark")
+TONES = dict(rim=["#d9dcde", "satin", "fixed"], backlight=["#cfd6da", "lens", "reverse"])
 STRIP = [(0, 0.672), (0.285, 0.672), (0.262, 0.636), (0, 0.622)]
 GRILLE = [(0, 0.590), (0.322, 0.590), (0.384, 0.556), (0.512, 0.330), (0.476, 0.256), (0, 0.252)]
 POCKET = [(0.520, 0.464), (0.62, 0.474), (0.800, 0.490), (0.836, 0.395), (0.838, 0.286), (0.585, 0.306)]

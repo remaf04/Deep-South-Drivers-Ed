@@ -42,8 +42,8 @@ SHAPE = dict(
 HOOD = [  # folds that run from the windshield to the lamps
     ([(2.36, 0.0), (2.33, 0.24), (2.1, 0.40), (1.7, 0.55), (1.25, 0.66), (0.8, 0.72), (0.8, -0.4), (2.4, -0.4)], 0.016, 0.03),
 ]
-WHEEL = dict(spokes=5, twin=0.12, spread=0.265, wide=(0.034, 0.030), side="rimdark", cap="rimdark")
-TONES = dict(rim=["#d9dcde", "satin", "fixed"], disc=["#a9b0b4", "satin", "fixed"], backlight=["#cfd6da", "lens", "reverse"])
+WHEEL = dict(spokes=5, spread=0.340, wide=(0.026, 0.020), fork=(0.105, 0.040, 0.042), between=(0.020, 0.020), side="rimdark", cap="rimdark")
+TONES = dict(rim=["#d9dcde", "satin", "fixed"], backlight=["#cfd6da", "lens", "reverse"])
 UPPER = [(0, 0.668), (0.378, 0.668), (0.356, 0.604), (0.312, 0.540), (0, 0.536)]
 LOWER = [(0, 0.470), (0.385, 0.470), (0.450, 0.436), (0.534, 0.300), (0.500, 0.268), (0, 0.268)]
 POCKET = [(0.548, 0.470), (0.700, 0.476), (0.836, 0.470), (0.852, 0.390), (0.846, 0.288), (0.690, 0.288), (0.640, 0.392)]

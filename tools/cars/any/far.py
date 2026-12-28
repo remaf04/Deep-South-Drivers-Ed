@@ -178,6 +178,8 @@ def look(name, skin, err, k):
     turned("tyre", [(R, -w + 0.02), (R, w - 0.02), (r, w)] if not far else [(R, -w), (R, w)], k=k)
     turned("rimdark", [(r, w), (0, w - 0.03)] if not far else [(R, w), (0, w)], k=k)
     m = Y["spokes"]
+    if "fork" in Y:
+        Y["twin"] = Y["spread"] * 0.7
     for i in range(m * 2 if not far and Y["twin"] else m):
         b = 2 * pi * i / m + pi / 2 if far or not Y["twin"] else 2 * pi * (i // 2) / m + pi / 2 + (Y["twin"] + 0.04) * (-1 if i % 2 else 1)
         e = np.array([np.cos(b), np.sin(b)])

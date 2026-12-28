@@ -1056,5 +1056,17 @@ The menu used to stand there half drawn, for as long as it took to build the fou
 | Chevrolet Equinox | 2018 | date on the drawing |
 
 ### Decisions
-- The Accord's back row follows a photo of the real one; the Camry's, F-150's, Ram's and Silverado's follow stills, the last of a newer Silverado. The other five have the front seats' pattern on a typical back row of their class.
-- The filmed CR-V is the body before this one. Its mirrors were never taken from it.
+- The Accord's back row follows a photo of the real one; the Camry's, F-150's, Ram's and Silverado's follow stills, the last of a newer Silverado. The Civic's headrests, pillars and light gray roof follow a video of a 2022 one. The other four have the front seats' pattern on a typical back row of their class.
+
+## Outside details after videos of the real cars
+Stills of twenty videos, two for each vehicle, were laid beside the game's cars from the same angle.
+
+- **Wheels:** each has its own. Five broad spokes (Silverado), pairs of spokes (F-150, Ram, Equinox, RAV4), forked ones (Civic, Accord, Corolla, CR-V). Black on the RAV4 and CR-V.
+- **Tail lamps** are red glass, not black with red lines. The F-150 has its white reverse lamp low on the inside, the Silverado a smoked one in the middle. What blinks there is red until it does, then amber.
+- **Silverado:** honeycomb grille in chrome, one round lens and a bright tile with an amber end in each headlight.
+- **F-150:** bright headlight housings, mirrors in the car's color.
+- **CR-V:** silver brackets in the front bumper, black mirrors. **Accord:** the bar over the grille is chrome. **RAV4:** broader silver plates under the bumpers.
+
+### Decisions
+- Shapes, sizes and logos stay as they were: the drawings are more exact than a photo, and there are no badges on any car.
+- Not used: the Equinox in the videos has the face of 2022, the Corolla is the one sold in Europe, and one of the two CR-V videos shows the body before this one.

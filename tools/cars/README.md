@@ -39,7 +39,7 @@ A description in `cars/` has these parts:
 
 - `SHAPE`: the lines of the body, listed below
 - `HOOD`: folds in the hood, each with its outline, height and softness
-- `WHEEL`: the spokes
+- `WHEEL`: the spokes. `twin` and `spread` set two side by side, `fork` parts one in two on its way out, `hub` is a broad face in the middle, `ring` is where the nuts sit
 - `TONES`: colors for this car alone, if any, written like those in `colors.json`
 - `relief(F, s, y, x)`: what is pressed into the front, the sides and the tail
 - `cuts(F)`: openings and patches of another color. Put what lies inside another after it

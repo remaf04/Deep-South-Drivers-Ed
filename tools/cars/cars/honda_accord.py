@@ -49,7 +49,7 @@ HOOD = [
     ([(2.42, 0.0), (2.38, 0.22), (2.15, 0.34), (1.7, 0.42), (1.25, 0.47), (0.8, 0.50), (0.8, -0.4), (2.5, -0.4)], 0.013, 0.016),
     ([(2.36, 0.42), (2.2, 0.55), (1.9, 0.66), (1.5, 0.735), (0.8, 0.78), (0.8, -0.4), (2.5, -0.4), (2.5, 0.2)], 0.012, 0.03),
 ]
-WHEEL = dict(spokes=5, twin=0.10, spread=0.215, wide=(0.036, 0.030), side="rimdark")
+WHEEL = dict(spokes=5, spread=0.290, wide=(0.030, 0.026), fork=(0.130, 0.046, 0.050), side="rimdark")
 TONES = dict(backlight=["#cfd6da", "lens", "reverse"])
 # From the middle: the slot over the wing, the wing's end between the lamps, and down its slanting side into the lower intake
 GRILLE = [(0, 0.630), (0.400, 0.630), (0.446, 0.640), (0.470, 0.556), (0.436, 0.480), (0.392, 0.385), (0.338, 0.300), (0.300, 0.280), (0, 0.276)]
@@ -176,7 +176,7 @@ def dress(G):
     # the wing: a broad bar from lamp to lamp, and what lies over and under it
     k = 14
     wide = G.np.interp(G.np.linspace(0, 1, k), [0, 0.60, 0.86, 1], [0.086, 0.086, 0.070, 0.040])
-    G.path([f(0, 0.528), f(0.26, 0.528), f(0.40, 0.538), f(0.470, 0.566)], "gloss", wide, 0.030, 0.010, k, seg=5)
+    G.path([f(0, 0.528), f(0.26, 0.528), f(0.40, 0.538), f(0.470, 0.566)], "chrome", wide, 0.030, 0.010, k, seg=5)
     G.across("mouth", [0.598, 0.616], "net", 0.007, 0.006, 0.022, 8)
     G.across("mouth", [0.312, 0.348, 0.384, 0.420, 0.456], "net", 0.013, 0.010, 0.034, 8)
     G.upright("mouth", [0.110, 0.225], "net", 0.010, 0.008, 0.036)

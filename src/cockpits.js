@@ -30,8 +30,8 @@ export const COCKPITS = {
     rear: { heads: 'low', yoke: 0.27 },
   },
   'honda-civic': {
-    trim: { ...BLACK, cloth: '#2b2d30', edge: '#232528', pillar: '#6d6f71', lining: '#515356' },
-    roof: { cap: true, console: [0.2, '#3a3c3f'] },
+    trim: { ...BLACK, cloth: '#2b2d30', edge: '#232528', pillar: '#a3a5a5', lining: '#a9abaa' },
+    roof: { cap: true, console: [0.2, null] },
     dash: { strip: 'mesh', y: [0.782, 0.732, 0.61], line: 'under' },
     screen: { look: 'civic', stand: true, side: 0.038, knobs: KNOBS, keys: row(-0.09, 0.09, -0.083, 6, 0.014, 0.004) },
     climate: { knobs: [[-0.085, 0.045, 0.019], [0, 0.045, 0.019], [0.085, 0.045, 0.019]], keys: [...row(-0.055, -0.03, 0.045, 2, 0.014), ...row(0.03, 0.055, 0.045, 2, 0.014)], tray: true, bright: true },
@@ -39,7 +39,7 @@ export const COCKPITS = {
     gear: 'lever',
     wheel: { hub: [0.125, 0.11, 0.105], low: 'single' },
     seat: { stripes: '#7e8184', pleats: 0 },
-    rear: { heads: 'low' },
+    rear: { heads: 'posts' },
   },
   'honda-cr-v': {
     trim: { ...BLACK, cloth: '#2c2e31', edge: '#26282b', pillar: '#404346', lining: '#3a3d40' },

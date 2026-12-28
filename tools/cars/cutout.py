@@ -45,7 +45,7 @@ def simplify(v, f, lab, want, weight, err, key="a", keep=None):
     open(D + f"s{key}.bin", "wb").write(np.array([len(u), len(f)], np.uint32).tobytes() + p.tobytes() + n.tobytes() + g.tobytes() + lk.tobytes())
     print(
         subprocess.run(
-            ["node", HERE + "simplify.mjs", D + f"s{key}.bin", D + f"r{key}.bin", str(want), str(weight), str(err)], capture_output=True, text=True
+            ["node", HERE + "simplify.mjs", D + f"s{key}.bin", D + f"r{key}.bin", str(want), str(weight), str(err)], stdout=subprocess.PIPE, text=True, check=True
         ).stdout.strip()
     )
     q = np.fromfile(D + f"r{key}.bin", np.uint32).reshape(-1, 3)

@@ -67,11 +67,11 @@ SHAPE = dict(
 HOOD = [
     ([(2.85, 0.0), (2.80, 0.26), (2.5, 0.35), (2.0, 0.42), (1.4, 0.46), (1.4, -0.4), (2.95, -0.4)], 0.036, 0.036),
 ]
-WHEEL = dict(r=0.268, w=0.135, spokes=6, twin=0.13, spread=0.150, wide=(0.040, 0.050), side="rimdark", nuts=6, turn=0.0)
+WHEEL = dict(r=0.268, w=0.135, spokes=6, twin=0.20, spread=0.125, wide=(0.028, 0.050), side="rimdark", nuts=6, hub=0.078, ring=0.056, cap="silver")
 TONES = dict(
     chrome=["#dfe3e6", "chrome", "fixed"],
     rim=["#d9dcde", "satin", "fixed"],
-    disc=["#a9b0b4", "satin", "fixed"],
+    lamp=["#596064", "satin", "fixed"],
     backlight=["#cfd6da", "lens", "reverse"],
 )
 SHELL = [(0, 1.180), (0.552, 1.176), (0.650, 1.050), (0.650, 0.872), (0.556, 0.762), (0, 0.756)]

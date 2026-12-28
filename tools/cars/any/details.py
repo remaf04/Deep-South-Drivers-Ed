@@ -462,6 +462,8 @@ Y = dict(
         cap="gloss",
         sink=0.028,
         turn=0.0,
+        hub=0.0,
+        ring=0.047,
     ),
     **C.WHEEL
 )
@@ -504,7 +506,7 @@ def spoke(a0, a1, wi, wo, hub=0.048, end=None, high=0.0, face=None):
     u = np.linspace(0, 1, k)
     e0, e1 = np.array([np.cos(a0), np.sin(a0)]) * hub, np.array([np.cos(a1), np.sin(a1)]) * (end or r - 0.010)
     xy = e0 + (e1 - e0) * u[:, None]
-    p = np.c_[xy, w - Y["sink"] + Y["sink"] * 0.5 * u + high]
+    p = np.c_[xy, w - Y["sink"] + Y["sink"] * 0.5 * (np.hypot(*xy.T) - 0.048) / (r - 0.058) + high]
     t = unit(np.gradient(p, axis=0))
     s = unit(np.cross([0, 0, 1], t))
     q = np.cross(t, s)
@@ -518,19 +520,26 @@ def spoke(a0, a1, wi, wo, hub=0.048, end=None, high=0.0, face=None):
 
 for i in range(Y["spokes"]):
     b = 2 * pi * i / Y["spokes"] + pi / 2
+    if "fork" in Y:  # one that parts in two on its way out: how far out, and how wide it is up to there
+        spoke(b, b, *Y["fork"][1:], end=Y["fork"][0] + 0.012)
+        for s in (-1, 1):
+            spoke(b, b + s * Y["spread"] + Y["turn"], *Y["wide"], hub=Y["fork"][0] - 0.012)
+        continue
     for s in (-1, 1) if Y["twin"] else (0,):
         spoke(b + s * Y["twin"], b + s * Y["spread"] + Y["turn"], *Y["wide"])
     if "between" in Y:  # thinner, darker ones in the gaps
         b += pi / Y["spokes"]
         spoke(b, b + Y["turn"], *Y["between"], high=-0.012, face="rimdark")
+if Y["hub"]:  # a broad face in the middle that the spokes grow out of
+    turned(Y["face"], [(Y["hub"] + 0.006, w - 0.05), (Y["hub"], w - Y["sink"] + 0.002), (0.030, w - Y["sink"] + 0.003)], k=20, sharp=30)
 turned("rimdark", [(0.062, w - 0.07), (0.060, w - Y["sink"] - 0.008), (0.034, w - Y["sink"])], k=15)
 turned(Y["cap"], [(0.034, w - Y["sink"]), (0.030, w - Y["sink"] + 0.008), (0, w - Y["sink"] + 0.010)], k=12)
 for i in range(Y["nuts"]):
     x = 2 * pi * i / Y["nuts"] + pi / 2 + pi / Y["nuts"]
     turned(
-        "chrome",
-        [(0.008, w - Y["sink"] - 0.010), (0.007, w - Y["sink"] + 0.002), (0, w - Y["sink"] + 0.003)],
-        at=(0.047 * np.cos(x), 0.047 * np.sin(x), 0),
+        "rimdark" if Y["hub"] else "chrome",
+        [(0.008, w - Y["sink"] - 0.010), (0.007, w - Y["sink"] + 0.002 + 0.003 * (Y["hub"] > 0)), (0, w - Y["sink"] + 0.003 + 0.003 * (Y["hub"] > 0))],
+        at=(Y["ring"] * np.cos(x), Y["ring"] * np.sin(x), 0),
         k=5,
     )
 WHEEL = OUT

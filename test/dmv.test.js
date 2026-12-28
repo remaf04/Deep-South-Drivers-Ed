@@ -71,7 +71,8 @@ function course({ turn = {}, gap = 0.18 } = {}) {
     { path: rounded([[box, curb], [box + REVERSE.length + 0.8, curb]]), back: true },
     { path: [...rounded([[box + REVERSE.length + 0.8, curb], [80, curb]]), ...slant([80, curb], [50, curb + 0.15])], signal: 'left', top: 6 },
     { script: threePoint(turn), signal: 'left' },
-    { path: [...(CAR.class === 'pickup' ? slant([44, maple + 1.5], [72, maple - LANES.narrow]) : []), ...rounded([[CAR.class === 'pickup' ? 72 : 20, maple - LANES.narrow], [oak - LANES.narrow, maple - LANES.narrow], bar(4)], 5.6)], signal: 'right', signalAt: 130, top: 8 },
+    { path: [...(CAR.class === 'pickup' ? slant([44, maple + 1.5], [72, maple - LANES.narrow]) : []), ...rounded([[CAR.class === 'pickup' ? 72 : 20, maple - LANES.narrow], bar(3)])], signal: 'right', top: 8 },
+    { path: rounded([bar(3), [oak - LANES.narrow, maple - LANES.narrow], bar(4)], 5.6), signal: 'right', signalAt: 130, top: 8 },
     { path: [...rounded([bar(4), [oak - LANES.narrow, LANES.wide], [118, LANES.wide]]), ...slant([118, LANES.wide], [pull, side])], signal: 'right', top: 6, park: true },
     { path: slant([pull, side], [s.start, s.n0]), signal: 'left', top: 3 },
     { path: s.points, back: true },
@@ -92,7 +93,7 @@ test('a careful driver passes the road test with 100', () => {
   assert.ok(r.hazards.done, where(r));
   assert.deepEqual(r.hazards.drills.results.map((d) => d.state), Array(5).fill('Done'));
   assert.deepEqual([...r.warnings].sort(), ['ped', 'turn'], 'people and cars had to be let through');
-  assert.deepEqual(r.exam.tally.stops, { done: 3, right: 3 });
+  assert.deepEqual(r.exam.tally.stops, { done: 4, right: 4 });
   assert.match(r.hazards.drills.results[2].note, /3 moves/);
   for (const hint of ['Release the parking brake (P)', 'Drive past the space and stop beside the front car', 'Look back, then back up and steer right into the space']) assert.ok(r.hints.has(hint), hint);
   console.log(`# road test: ${r.time.toFixed(0)} s, ${r.hazards.drills.results.map((d) => d.note).join(' | ')}`);
@@ -138,7 +139,7 @@ test('the three-point turn: signal, curbs and moves', () => {
 });
 
 test('pulling over too far from the curb is a miss', () => {
-  const r = drive({ legs: course({ gap: 0.6 }), until: 8 });
+  const r = drive({ legs: course({ gap: 0.6 }), until: 9 });
   assert.ok(r.messages.some((m) => /^2 Pulled over \d/.test(m)), r.messages.join());
   assert.equal(r.hazards.drills.results[3].state, 'Missed');
 });
@@ -203,4 +204,20 @@ test('the parking brake holds the car', () => {
   for (let i = 0; i < 120; i++) car.step({ gas: 1, lever: true, park: true, gear: 'D' });
   assert.ok(Math.abs(car.speed) < 0.05, `${car.speed}`);
   assert.ok(net);
+});
+
+test('every corner of the way is a stop, and practice never begins behind a car that will not go', () => {
+  const net = new DmvNetwork();
+  const traffic = new DmvTraffic(net);
+  const hazards = new DmvHazards(net, traffic, () => 0.5);
+  new LotTrip(hazards, dmvScenario());
+  for (const [step, bar] of [[0, 1], [1, 2], [4, 3], [5, 4]]) {
+    traffic.populate();
+    hazards.rehearse(step);
+    assert.match(hazards.drills.instruction().text, /^Stop at the bar/);
+    traffic.follow(hazards.drills);
+    const { dir, at, mid } = BARS[bar];
+    const ahead = traffic.cars.filter((c) => { const [along, off] = dir[0] ? [c.x * dir[0], -c.z] : [-c.z * dir[1], c.x]; return c.phase === 'wait' && Math.abs(off - mid) < 1.5 && Math.abs(along - at) < 12; });
+    assert.deepEqual(ahead.map((c) => c.id), [], `bar ${bar}`);
+  }
 });

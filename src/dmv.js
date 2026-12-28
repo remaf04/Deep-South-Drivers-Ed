@@ -28,7 +28,7 @@ const cornerOf = ([x0, x1, n0, n1], where) => [where[1] === 'e' ? x1 - CORNER : 
 export const BARS = {
   1: { dir: [1, 0], at: 118, mid: -LANES.wide, half: 1.9, turn: 'left', signalBy: 15, tipAt: 25 },
   2: { dir: [0, 1], at: 98.5, mid: OAK + LANES.narrow, half: 2.3, turn: 'left', signalBy: 15, tipAt: 25 },
-  3: { dir: [1, 0], at: 118, mid: MAPLE - LANES.narrow, half: 2.3, turn: 'right', stop: false, signalBy: 15, tipAt: 25 },
+  3: { dir: [1, 0], at: 118, mid: MAPLE - LANES.narrow, half: 2.3, turn: 'right', signalBy: 15, tipAt: 25 },
   4: { dir: [0, -1], at: -12.8, mid: OAK - LANES.narrow, half: 2.3, turn: 'right', signalBy: 15, tipAt: 25 },
 };
 /** Crosswalks: across the street at x or n. */
@@ -120,7 +120,7 @@ export const checkScenario = () => ({ ...SCENARIO, id: 'CHECK', name: 'Safety ch
 const YIELD_AT = 25; // m before the bar where the student hears of the other car
 const CROSSERS = [
   { id: 11, kind: 'sedan', paint: '#971d22', from: [OAK - LANES.narrow, 12.8 + 2.3], to: [OAK - LANES.narrow, -70], v: 7, bar: 1, near: 12, clear: 23 },
-  { id: 12, kind: 'suv', paint: '#f2f2ee', from: [82, MAPLE - LANES.narrow], to: [208, MAPLE - LANES.narrow], v: 9, bar: 2, near: 20, clear: 56 },
+  { id: 12, kind: 'suv', paint: '#f2f2ee', from: [118 - 2.6, MAPLE - LANES.narrow], to: [208, MAPLE - LANES.narrow], v: 9, bar: 2, near: 12, clear: 22.6 },
   { id: 13, kind: 'suv', paint: '#454b51', from: [108, LANES.wide], to: [-82, LANES.wide], v: 9, bar: 1, near: 150 },
   { id: 14, kind: 'sedan', paint: '#b9bdc1', from: [-80, -LANES.wide], to: [208, -LANES.wide], v: 9, step: 'pullover' },
 ];
@@ -145,6 +145,8 @@ export class DmvTraffic extends LotTraffic {
   /** drills: where the student is in the test. */
   follow(drills) {
     const { step } = drills;
+    // Practice may begin beyond a car that still waits for its turn: it is not in the way then.
+    this.cars = this.cars.filter((c) => c.phase !== 'wait' || !STEPS.slice(0, drills.index).some((past) => past.bar === c.bar));
     for (const car of this.later) if (car.step === step?.id) { this.later = this.later.filter((c) => c !== car); this.cars.push(car); car.phase = 'go'; }
     for (const car of this.cars) {
       if (car.phase !== 'wait' || step?.bar !== car.bar) continue;

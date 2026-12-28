@@ -180,7 +180,7 @@ function buildPaint(scene, net) {
     strip([a, side * 3.7], [b, side * 3.7], 0.1);
     for (const x of [a, b]) strip([x, side * 3.7], [x, side * WIDE], 0.1);
   }
-  bars([BARS[1], BARS[2], BARS[4], { dir: [-1, 0], at: -142, mid: LANES.wide, half: 1.9 }, { dir: [0, 1], at: -12.8, mid: OAK + LANES.narrow, half: 2.3 }]);
+  bars([...Object.values(BARS), { dir: [-1, 0], at: -142, mid: LANES.wide, half: 1.9 }, { dir: [-1, 0], at: -142, mid: MAPLE + LANES.narrow, half: 2.3 }, { dir: [0, 1], at: -12.8, mid: OAK + LANES.narrow, half: 2.3 }]);
   for (const x of [WALKS.market, WALKS.commerce]) for (let n = -WIDE + 0.5; n < WIDE - 0.3; n += 1.05) strip([x - 1.3, n], [x + 1.3, n], 0.5);
   for (const n of [WALKS.oakSouth, WALKS.oakNorth]) for (let x = OAK - NARROW + 0.5; x < OAK + NARROW - 0.3; x += 1.05) strip([x, n - 1.3], [x, n + 1.3], 0.5);
 
@@ -279,7 +279,8 @@ function buildSigns(scene, net, solids) {
     // Across the first intersection, in view while the driver waits at the bar
     own(all, OAK + NARROW + 1.6, -(WIDE + 0.75), [1, 0], (x, n) => x < 100 && n < 10, (x, n) => n > 24),
     own(all, OAK - NARROW - 0.75, 13.1, [0, -1], (x, n) => n > 24, (x, n) => x < 105 && n < 10),
-    own([stop], OAK + NARROW + 0.75, 98.2, [0, 1], (x, n) => n < 60, (x, n) => x < 112 && n > 100),
+    own(all, OAK + NARROW + 0.75, 98.2, [0, 1], (x, n) => n < 60, (x, n) => x < 112 && n > 100),
+    own(all, 118.3, MAPLE - NARROW - 0.75, [1, 0], (x, n) => x < 70 && n > 100, (x, n) => n < 85),
   ];
   const slow = limitSign(25);
   add([slow], -26, -7.1, 1, 0);

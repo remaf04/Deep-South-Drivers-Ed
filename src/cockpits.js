@@ -1,6 +1,6 @@
 // What the inside of each vehicle looks like: colors, dashboard, screen, console, gear selector, wheel and seats.
 // src/dashboards.js draws them. A vehicle that isn't here gets the plain interior of its class (src/cabin.js).
-// roof: see lining() in src/lining.js.
+// roof: see lining() in src/lining.js; rear: see backrow() in src/backrow.js.
 // Sizes in metres. Of the dashboard: [across the car from its middle, up from the ground of a sedan].
 // Of the screen and what is around it: from the middle of the screen. Of the climate panel: from the middle of the panel.
 
@@ -27,6 +27,7 @@ export const COCKPITS = {
     gear: 'lever',
     wheel: { hub: [0.135, 0.1, 0.105], low: 'legs' },
     seat: { pleats: 5, along: true },
+    rear: { heads: 'low', yoke: 0.27 },
   },
   'honda-civic': {
     trim: { ...BLACK, cloth: '#2b2d30', edge: '#232528', pillar: '#6d6f71', lining: '#515356' },
@@ -38,6 +39,7 @@ export const COCKPITS = {
     gear: 'lever',
     wheel: { hub: [0.125, 0.11, 0.105], low: 'single' },
     seat: { stripes: '#7e8184', pleats: 0 },
+    rear: { heads: 'low' },
   },
   'honda-cr-v': {
     trim: { ...BLACK, cloth: '#2c2e31', edge: '#26282b', pillar: '#404346', lining: '#3a3d40' },
@@ -50,6 +52,7 @@ export const COCKPITS = {
     gear: 'lever',
     wheel: { hub: [0.125, 0.11, 0.105], low: 'single', bright: true },
     seat: { stitch: '#b3261e', pleats: 3 },
+    rear: { heads: 'posts', arm: 'down' },
   },
   'toyota-rav4': {
     trim: { ...BLACK, cloth: '#5c5e60', edge: '#8f8d87', lower: '#969389', door: '#6f6e69', panel: '#8a8882', pillar: '#84867d', lining: '#a8a79f' },
@@ -62,6 +65,7 @@ export const COCKPITS = {
     gear: 'lever',
     wheel: { hub: [0.15, 0.1, 0.12], low: 'shield' },
     seat: { pleats: 3, bolster: true },
+    rear: { heads: 'posts' },
   },
   'toyota-camry': {
     trim: { ...BLACK, cloth: '#918d85', edge: '#7f7b73', lower: '#2b2e31', panel: '#948f87', pillar: '#a39d93', lining: '#b7b2a8' },
@@ -73,6 +77,7 @@ export const COCKPITS = {
     gear: 'lever',
     wheel: { hub: [0.145, 0.1, 0.115], low: 'shield' },
     seat: { pleats: 4 },
+    rear: { heads: 'fixed' },
   },
   'toyota-corolla': {
     trim: { ...BLACK, cloth: '#2f3134', edge: '#292b2e', pillar: '#d6cdc2', lining: '#cbc5bb' },
@@ -85,6 +90,7 @@ export const COCKPITS = {
     gear: 'lever',
     wheel: { hub: [0.14, 0.1, 0.11], low: 'legs', plain: true },
     seat: { pleats: 2 },
+    rear: { heads: 'posts' },
   },
   'chevrolet-equinox': {
     trim: { ...BLACK, cloth: '#303236', edge: '#25272a', pillar: '#c6c6c2', lining: '#cac9c4' },
@@ -96,6 +102,7 @@ export const COCKPITS = {
     gear: 'lever',
     wheel: { hub: [0.14, 0.09, 0.11], low: 'shield' },
     seat: { quilt: '#1e2023' },
+    rear: { heads: 'posts' },
   },
   'ford-f150': {
     trim: { ...BLACK, cloth: '#a58a68', edge: '#917858', lower: '#9d8260', door: '#33302d', panel: '#9d8260', bright: '#9a9891', pillar: '#c9b48e', lining: '#c0ab87' },
@@ -109,6 +116,7 @@ export const COCKPITS = {
     gear: 'column',
     wheel: { hub: [0.15, 0.12, 0.115], low: 'plate', bright: true },
     seat: { pleats: 1, stitch: '#cdb68f' },
+    rear: { heads: 'posts', belt: '#6f6352' },
   },
   'chevrolet-silverado-1500': {
     trim: { ...BLACK, cloth: '#2f3235', edge: '#292b2e', bright: '#8c9092', pillar: '#c3c5c5', lining: '#c6c6c2' },
@@ -122,6 +130,7 @@ export const COCKPITS = {
     gear: 'column',
     wheel: { hub: [0.14, 0.12, 0.11], low: 'legs', wide: true },
     seat: { pleats: 2, weave: true },
+    rear: { heads: 'posts', arm: 'down' },
   },
   'ram-1500': {
     trim: { ...BLACK, cloth: '#85878a', edge: '#2d3033', panel: '#3b3e42', pillar: '#4d5053', lining: '#54575a' },
@@ -136,5 +145,6 @@ export const COCKPITS = {
     gear: 'dial',
     wheel: { hub: [0.13, 0.12, 0.12], low: 'legs' },
     seat: { pleats: 2, bolster: true },
+    rear: { heads: 'posts', arc: true, belt: '#4c4f52' },
   },
 };

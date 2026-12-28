@@ -9,6 +9,7 @@
 // Who it is
 //   id            the vehicle's name in files, settings and addresses: small letters, digits and hyphens
 //   name, blurb   for the menu
+//   year          the model year that its body and cockpit are drawn after, shown in brackets
 //   class         'sedan', 'suv' or 'pickup'
 //   filePath      the model, in public/; models/<id>.glb if left out
 //   isTraffic     true: other drivers and parked cars use this model as well as the student. Only for a light one,
@@ -93,70 +94,70 @@ export const CLASSES = {
 
 export const VEHICLES = [
   {
-    id: 'ford-f150', name: 'Ford F-150', class: 'pickup', glass: 'dark',
+    id: 'ford-f150', name: 'Ford F-150', year: 2018, class: 'pickup', glass: 'dark',
     blurb: 'Tall and wide, with a long bed to mind in tight turns',
     length: 5.89, width: 2.03, height: 1.96, wheelbase: 3.683, wheelRadius: 0.42, mass: 2150,
     maxEngineForce: 6660, enginePower: 129000, maxBrakeForce: 14340, maxSteerAngle: 0.63,
     audio: { idle: 650, redline: 6500, gears: [4.7, 2.99, 2.15, 1.77, 1.52, 1.28, 1, 0.85, 0.69, 0.64], finalDrive: 3.55, calmShift: 1850, shiftTime: 0.32, uneven: 0.5, boom: 78, muffler: 470, horn: [311, 392] }, // 5.0 V8 and ten gears. For the turbo V6: cylinders: 6, uneven: 0.35, turbo: 0.5, boom: 85
   },
   {
-    id: 'chevrolet-silverado-1500', name: 'Chevrolet Silverado 1500', class: 'pickup', glass: 'dark',
+    id: 'chevrolet-silverado-1500', name: 'Chevrolet Silverado 1500', year: 2015, class: 'pickup', glass: 'dark',
     blurb: 'The heaviest hood, a broad grille and a long way to stop',
     length: 5.84, width: 2.06, height: 1.92, wheelbase: 3.65, mass: 2200,
     maxEngineForce: 6820, enginePower: 132000, maxBrakeForce: 14680, maxSteerAngle: 0.64,
     audio: { redline: 6000, uneven: 0.65, boom: 68, boomGain: 9, muffler: 400, horn: [294, 370] }, // 5.3 V8
   },
   {
-    id: 'ram-1500', name: 'Ram 1500', class: 'pickup', glass: 'dark',
+    id: 'ram-1500', name: 'Ram 1500', year: 2019, class: 'pickup', glass: 'dark',
     blurb: 'A raised hood you look over, and the most weight to stop',
     length: 5.816, width: 2.08, height: 1.95, wheelbase: 3.673, mass: 2300,
     maxEngineForce: 7130, enginePower: 138000, maxBrakeForce: 15340, maxSteerAngle: 0.62,
     audio: { idle: 640, gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, 0.84, 0.67], finalDrive: 3.21, shiftDip: 0.7, uneven: 0.8, rough: 0.17, rasp: 0.36, boom: 61, boomGain: 9, muffler: 450, level: 1.2, horn: [262, 330] }, // 5.7 V8, the loudest and the lumpiest at idle
   },
   {
-    id: 'toyota-camry', name: 'Toyota Camry', class: 'sedan', glass: 'dark',
+    id: 'toyota-camry', name: 'Toyota Camry', year: 2021, class: 'sedan', glass: 'dark',
     blurb: 'The driving school\'s own car: steady and easy to see out of',
     length: 4.894, width: 1.838, height: 1.45, wheelbase: 2.824, wheelRadius: 0.335, mass: 1580,
     maxEngineForce: 5450, enginePower: 102700, maxBrakeForce: 11620, maxSteerAngle: 0.53,
     audio: { redline: 6800, horn: [420, 500] }, // 2.5 with eight gears
   },
   {
-    id: 'honda-civic', name: 'Honda Civic', class: 'sedan', glass: 'dark',
+    id: 'honda-civic', name: 'Honda Civic', year: 2022, class: 'sedan', glass: 'dark',
     blurb: 'Small and nimble: the easiest to park and turn around',
     length: 4.674, width: 1.801, height: 1.41, wheelbase: 2.736, wheelRadius: 0.325, mass: 1330,
     maxEngineForce: 4660, enginePower: 86450, maxBrakeForce: 10050, maxSteerAngle: 0.57, steeringRate: 1.12,
     audio: { idle: 720, redline: 6700, cvt: [2.65, 0.41], finalDrive: 4.81, rasp: 0.24, boom: 165, muffler: 720, level: 0.76, horn: [466, 554] }, // 2.0 with a belt: one smooth drone
   },
   {
-    id: 'honda-accord', name: 'Honda Accord', class: 'sedan', glass: 'dark',
+    id: 'honda-accord', name: 'Honda Accord', year: 2018, class: 'sedan', glass: 'dark',
     blurb: 'Long and settled at highway speed',
     length: 4.852, width: 1.86, height: 1.45, wheelbase: 2.83, mass: 1530,
     maxEngineForce: 5280, enginePower: 99450, maxBrakeForce: 11260, maxSteerAngle: 0.53, suspensionStiffness: 28, suspensionDamping: 3.3,
     audio: { idle: 750, redline: 6800, gears: [5.25, 3.27, 2.19, 1.6, 1.3, 1, 0.78, 0.65, 0.58, 0.52], finalDrive: 3.55, shiftTime: 0.22, turbo: 0.22, boom: 122, boomGain: 5, muffler: 580, horn: [415, 523] }, // 2.0 turbo with ten gears
   },
   {
-    id: 'toyota-corolla', name: 'Toyota Corolla', class: 'sedan', glass: 'dark',
+    id: 'toyota-corolla', name: 'Toyota Corolla', year: 2020, class: 'sedan', glass: 'dark',
     blurb: 'Compact, with light steering',
     length: 4.63, width: 1.78, height: 1.435, wheelbase: 2.7, wheelRadius: 0.32, mass: 1360,
     maxEngineForce: 4420, enginePower: 78880, maxBrakeForce: 10010, maxSteerAngle: 0.55, steeringRate: 1.2,
     audio: { idle: 780, redline: 6800, cvt: [3.38, 0.45], finalDrive: 4.21, rough: 0.075, boom: 150, boomGain: 3, muffler: 680, level: 0.74, horn: [440, 530] }, // 2.0 with a belt behind a first gear
   },
   {
-    id: 'toyota-rav4', name: 'Toyota RAV4', class: 'suv', glass: 'dark',
+    id: 'toyota-rav4', name: 'Toyota RAV4', year: 2020, class: 'suv', glass: 'dark',
     blurb: 'A higher seat and square corners you can judge',
     length: 4.6, width: 1.855, height: 1.69, wheelbase: 2.69, mass: 1650,
     maxEngineForce: 5440, enginePower: 102300, maxBrakeForce: 11820, maxSteerAngle: 0.54,
     audio: { rough: 0.065, boom: 112, muffler: 500, horn: [392, 466] }, // 2.5 with eight gears
   },
   {
-    id: 'honda-cr-v', name: 'Honda CR-V', class: 'suv', glass: 'dark',
+    id: 'honda-cr-v', name: 'Honda CR-V', year: 2023, class: 'suv', glass: 'dark',
     blurb: 'A smooth ride with a long view ahead',
     length: 4.625, width: 1.855, height: 1.679, wheelbase: 2.7, mass: 1620,
     maxEngineForce: 5350, enginePower: 100440, maxBrakeForce: 11600, maxSteerAngle: 0.54, suspensionStiffness: 24,
     audio: { idle: 720, redline: 6500, cvt: [2.65, 0.41], finalDrive: 5.64, turbo: 0.25, boom: 118, boomGain: 4, muffler: 450, level: 0.74, horn: [415, 494] }, // 1.5 turbo with a belt
   },
   {
-    id: 'chevrolet-equinox', name: 'Chevrolet Equinox', class: 'suv', glass: 'dark',
+    id: 'chevrolet-equinox', name: 'Chevrolet Equinox', year: 2018, class: 'suv', glass: 'dark',
     blurb: 'Wide and rounded, with a smooth ride',
     length: 4.652, width: 1.843, height: 1.661, wheelbase: 2.725, wheelRadius: 0.365, mass: 1640,
     maxEngineForce: 5410, enginePower: 101680, maxBrakeForce: 11740, maxSteerAngle: 0.53,

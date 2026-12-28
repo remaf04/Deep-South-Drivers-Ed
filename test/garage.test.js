@@ -1,7 +1,7 @@
 // The vehicles of the garage: sizes, how they turn and stop, their parking spaces, and who drives what where.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR, CLASS_NAMES, DEFAULT, longer, pickVehicle, resolve, useVehicle, VEHICLES, vehicleOf } from '../src/garage.js';
+import { titleOf, CAR, CLASS_NAMES, DEFAULT, longer, pickVehicle, resolve, useVehicle, VEHICLES, vehicleOf } from '../src/garage.js';
 import { MPH, STEP, Vehicle } from '../src/physics.js';
 import { TEN } from './ten.js';
 import { CityNetwork } from '../src/city.js';
@@ -21,6 +21,9 @@ test('ten vehicles in three classes or more, the Camry first', () => {
   assert.ok(TEN.every((slug) => vehicleOf(slug)));
   assert.deepEqual(Object.keys(CLASS_NAMES).map((k) => TEN.filter((slug) => vehicleOf(slug).class === k).length), [3, 4, 3]);
   assert.equal(vehicleOf(DEFAULT).name, 'Toyota Camry');
+  assert.equal(titleOf(vehicleOf(DEFAULT)), 'Toyota Camry (2021)');
+  assert.equal(titleOf({ name: 'Nissan Altima' }), 'Nissan Altima', 'a new car may do without a year');
+  for (const v of VEHICLES) assert.ok(v.year >= 2015 && v.year <= 2023, v.name);
   assert.equal(vehicleOf('nothing'), null);
   for (const v of VEHICLES) {
     assert.ok(v.wheelbase < v.length - 1.5 && v.height > v.shape.hood[1] && v.shape.cabin[1][1] <= v.height, v.name);

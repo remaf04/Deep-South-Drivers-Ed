@@ -8,6 +8,7 @@ import { CAR, useVehicle, VEHICLES } from '../src/garage.js';
 const pen = new Proxy(() => pen, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'data' ? new Uint8ClampedArray(4) : pen), set: () => true });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen }) };
 const { Cabin, EYE } = await import('../src/cabin.js');
+const { backrow } = await import('../src/backrow.js');
 const { Mirrors } = await import('../src/mirrors.js');
 
 /** plain: with the interior of its class; bare: with its own, but the plain roof and pillars. */
@@ -148,6 +149,33 @@ test('every side mirror is held by the car: its mount goes from the door to its 
       assert.ok(outer > Math.min(...shell), `${slug}, ${name}: into the shell`);
     }
   }
+});
+
+test('the back row: three seats with headrests, belts and buckles, low enough to see over', () => {
+  const looks = new Set();
+  for (const { slug, class: kind } of VEHICLES) {
+    const { trim, seat, rear } = COCKPITS[slug];
+    const parts = backrow({ trim, seat, rear }, kind);
+    looks.add(JSON.stringify([trim.cloth, seat, rear]));
+    assert.equal(parts.filter(([, color]) => color === '#c42a1c').length, 4, `${slug}: red buttons`);
+    let triangles = 0;
+    for (const [g] of parts) {
+      triangles += (g.index?.count ?? g.attributes.position.count) / 3;
+      assert.ok(g.attributes.position.array.every(Number.isFinite), slug);
+      g.computeBoundingBox();
+      assert.ok(Math.abs(g.boundingBox.min.z) < 0.81 && g.boundingBox.max.z < 0.81, `${slug}: within the doors`);
+    }
+    assert.ok(triangles < 16000, `${slug}: ${triangles} triangles`);
+    // Between the headrests the driver still sees out of the back
+    const list = meshes(build(slug));
+    const ray = new THREE.Raycaster();
+    for (const z of [-0.2, 0.2]) {
+      const to = new THREE.Vector3(-1.33 + CAR.ahead, 1.16 + CAR.seatHeight, z * CAR.width / 1.8).sub(eye()).normalize();
+      ray.set(eye(), to);
+      assert.deepEqual(ray.intersectObjects(list, false).filter((h) => h.distance < 1.5 && h.object.geometry.attributes.color).length, 0, `${slug}: out of the back at ${z}`);
+    }
+  }
+  assert.equal(looks.size, 10);
 });
 
 test('the roof and the pillars: a flat roof line, belts, visors, and colors by the photos', () => {

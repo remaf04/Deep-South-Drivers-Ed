@@ -1,6 +1,6 @@
 // The menu's tabs, and Quick Drive: the car, the road and the place to start from, with weather, time of day and camera.
 import { STATE_NAMES, stateAt } from './network.js';
-import { CLASS_NAMES, VEHICLES, vehicleOf } from './garage.js';
+import { CLASS_NAMES, titleOf, VEHICLES, vehicleOf } from './garage.js';
 import { TIMES } from './daylight.js';
 import { ROADS, SKIES, START } from './quickdrive.js';
 import { VIEWS } from './views.js';
@@ -117,7 +117,7 @@ export class Menu {
     for (const kind of Object.keys(CLASS_NAMES)) {
       for (const v of VEHICLES.filter((o) => o.class === kind)) {
         const radio = make('input', { type: 'radio', name: 'quick-car', value: v.slug });
-        list.append(make('label', {}, radio, make('span', {}, make('i', { className: 'photo' }), make('b', { textContent: v.name }), make('small', { textContent: KINDS[kind] }))));
+        list.append(make('label', {}, radio, make('span', {}, make('i', { className: 'photo' }), make('b', { textContent: titleOf(v) }), make('small', { textContent: KINDS[kind] }))));
       }
     }
     list.addEventListener('change', ({ target }) => this.settings.set('vehicle', target.value));
@@ -208,7 +208,7 @@ export class Menu {
     const { road, heading, place } = quick.settle(values);
     const way = quick.way(road, heading);
     const from = quick.along(road, heading).find((p) => p.id === place);
-    const car = vehicleOf(values.vehicle).name;
+    const car = titleOf(vehicleOf(values.vehicle));
     for (const radio of $('quick-cars').querySelectorAll('input')) radio.checked = radio.value === values.vehicle;
     for (const radio of $('quick-roads').querySelectorAll('input')) radio.checked = radio.value === `${road} ${heading}`;
     for (const { road: id, node } of this.lines) node.classList.toggle('dim', id !== road);

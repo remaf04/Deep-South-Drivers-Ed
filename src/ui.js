@@ -5,7 +5,7 @@ import { wheelSteer } from './physics.js';
 import { CHECKS } from './predrive.js';
 import { feedback } from './feedback.js';
 import { drawShot } from './picture.js';
-import { CLASS_NAMES, VEHICLES, vehicleOf } from './garage.js';
+import { CLASS_NAMES, titleOf, VEHICLES, vehicleOf } from './garage.js';
 import { outlineOf } from './looks.js';
 import { stationOf } from './songs.js';
 import { nextHour, TIMES } from './daylight.js';
@@ -419,7 +419,7 @@ export class UI {
         const radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'vehicle', value: v.slug });
         const card = document.createElement('span');
         const [name, size, blurb] = [document.createElement('b'), document.createElement('i'), document.createElement('small')];
-        name.textContent = v.name;
+        name.textContent = titleOf(v);
         size.textContent = `${Math.floor(v.length / 0.3048)} ft ${Math.round((v.length / 0.0254) % 12)} in long`;
         blurb.textContent = v.blurb;
         card.append(silhouette(document.createElementNS('http://www.w3.org/2000/svg', 'svg'), v), name, size, blurb);
@@ -466,7 +466,7 @@ export class UI {
     for (const radio of el['settings-body'].querySelectorAll('[type="radio"]')) radio.checked = values[radio.name] === radio.value;
     for (const radio of el.daytime.querySelectorAll('input')) radio.checked = values.night === (radio.value === 'night');
     for (const radio of el['garage-list'].querySelectorAll('input')) radio.checked = values.vehicle === radio.value;
-    el['car-name'].textContent = el['stop-car'].textContent = vehicleOf(values.vehicle).name;
+    el['car-name'].textContent = el['stop-car'].textContent = titleOf(vehicleOf(values.vehicle));
     el['stop-now'].textContent = `It is ${TIMES[values.time].name.toLowerCase()}`;
     el['stop-then'].textContent = `Turn to ${TIMES[nextHour(values.time)].name.toLowerCase()}`;
     silhouette(el['open-garage'].querySelector('svg'), vehicleOf(values.vehicle));

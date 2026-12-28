@@ -1037,3 +1037,24 @@ The menu used to stand there half drawn, for as long as it took to build the fou
 - Wipers alone do not pass in rain: the coach and the examiner still ask for headlights, as Alabama, Georgia and Tennessee do whenever wipers are needed. The deduction then reads "Rain: headlights not on".
 - The windshield view is as wide as before. The pillars grow towards the side windows, and tests keep the lines of sight free.
 - Colors are matched by eye to one photo of each vehicle; other trims of the same car look different.
+
+## Back rows and model years
+- **Back rows:** three shaped seats instead of a bench: bolsters, a soft middle with each vehicle's own pattern and stitching, headrests, belts with buckles, an armrest that is folded up or down with cup holders. Around them are the shelf with its loudspeakers (sedans), the levers to fold the seats (SUVs) and the sliding back window (pickups). `src/backrow.js` builds them, `rear` in `src/cockpits.js` says which has what.
+- **Model years:** the car lists show the year that a car is drawn after, in brackets. `year` in `vehicles.config.js`.
+
+| Vehicle | Year | From |
+|---|---|---|
+| Ford F-150 | 2018 | date on the drawing |
+| Chevrolet Silverado 1500 | 2015 | undated drawing: two stacked headlights are the 2014-15 front |
+| Ram 1500 | 2019 | date on the drawing |
+| Toyota Camry | 2021 | date on the drawing |
+| Honda Civic | 2022 | date on the drawing |
+| Honda Accord | 2018 | date on the drawing |
+| Toyota Corolla | 2020 | undated drawing: this body came out as a 2020 |
+| Toyota RAV4 | 2020 | undated drawing: a body sold from 2019 on |
+| Honda CR-V | 2023 | the drawing says 2022, when this body was shown; in the US it is the 2023 model |
+| Chevrolet Equinox | 2018 | date on the drawing |
+
+### Decisions
+- The Accord's back row follows a photo of the real one; the Camry's, F-150's, Ram's and Silverado's follow stills, the last of a newer Silverado. The other five have the front seats' pattern on a typical back row of their class.
+- The filmed CR-V is the body before this one. Its mirrors were never taken from it.

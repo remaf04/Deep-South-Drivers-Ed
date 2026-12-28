@@ -13,6 +13,7 @@ import { drawScreen } from './tuner.js';
 import { bar, beveled, hoodOf, paint, tailOf } from './bodies.js';
 import { grainMap, paintwork } from './surfaces.js';
 import { COCKPITS } from './cockpits.js';
+import { backrow, headrest } from './backrow.js';
 import { lining } from './lining.js';
 import { around, climate, console as middle, dashboard, selector, spokes, upholstery } from './dashboards.js';
 import { smooth } from './vehicles.js';
@@ -214,11 +215,11 @@ export class Cabin {
       // The two rear corners, with the back seat between them
       ...[-1, 1].map((side) => [slab(flank, 0.06, side * 0.87), SHELL]),
       [block(1.95, 0.04, 1.64, 0, 0.28, 0), DARK], // floor
-      [block(0.4, 0.62, 1.72, -1.6, 0.6, 0), SOFT], // behind the rear seat
+      [block(0.36, 0.62, 1.72, -1.62, 0.6, 0), SOFT], // behind the rear seat
       ...lining({ trim: this.trim, roof: this.layout?.roof }, kind, { seat: SEAT }),
       [bar([-1.34, 1.385, -0.72], [-1.34, 1.385, 0.72], 0.06, 0.06), this.trim.pillar],
     ];
-    if (kind === 'sedan') parts.push([block(0.62, 0.05, 1.6, -1.55, 0.93, 0), SOFT]); // shelf behind the rear seat
+    if (kind === 'sedan') parts.push([block(0.46, 0.05, 1.6, -1.65, 0.93, 0), SOFT]); // shelf behind the rear seat
     if (kind === 'suv') { // the cargo area, with its own windows, up to the tailgate
       const end = -CAR.front + 0.12 - CAR.ahead;
       const top = CAR.shape.cabin[1][0] - CAR.ahead;
@@ -305,14 +306,12 @@ export class Cabin {
         [pad(0.1, 0.52, 0.1, -0.5, 0.79, z + side * 0.21, 0.3), this.trim.edge],
         [bar([-0.645, 1.05, z + side * 0.06], [-0.67, 1.13, z + side * 0.06], 0.012, 0.012), METAL],
       ]),
-      [pad(0.27, 0.17, 0.1, -0.67, 1.18, z, 0.18), bolster ? this.trim.cloth : this.trim.edge], // headrest
+      [headrest(0.28, 0.18, 0.115).rotateZ(0.18).translate(-0.67, 1.18, z), bolster ? this.trim.cloth : this.trim.edge], // headrest
       ...(this.layout ? upholstery(this.layout, z, [[-0.2, 0.5, Math.PI / 2 - 0.08, 0.13], [-0.55, 0.79, 0.3, 0.12]]) : []),
     ];
     return [
       ...seat(-SEAT),
-      [pad(1.4, 0.55, 0.14, -1.24, 0.72, 0, 0.25), this.trim.cloth], // rear bench
-      [block(0.5, 0.2, 1.4, -1.02, 0.42, 0), this.trim.cloth],
-      ...[-0.42, 0.42].map((z) => [pad(0.26, 0.15, 0.08, -1.36, 1.04, z, 0.15), this.trim.edge]),
+      ...backrow({ trim: this.trim, seat: this.layout?.seat, rear: this.layout?.rear }, CAR.class),
     ];
   }
 

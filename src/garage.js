@@ -48,6 +48,8 @@ export const CLASS_NAMES = { pickup: 'Full-size pickups', sedan: 'Sedans', suv: 
 /** Everyone starts in this one, and Story Mode always uses it. */
 export const DEFAULT = 'toyota-camry';
 export const vehicleOf = (slug) => VEHICLES.find((v) => v.slug === slug) ?? null;
+/** As the player reads it: Toyota Camry (2021). */
+export const titleOf = ({ name, year }) => (year ? `${name} (${year})` : name);
 
 /** The student's vehicle. */
 export const CAR = { ...vehicleOf(DEFAULT) };

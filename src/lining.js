@@ -30,7 +30,7 @@ function mirrored(g) {
 }
 
 /** A smooth skin over rows of points; closed: each row is a ring. */
-function skin(rows, closed = false) {
+export function skin(rows, closed = false) {
   const n = rows[0].length;
   const index = [];
   for (let i = 1; i < rows.length; i++) for (let k = 0; k < (closed ? n : n - 1); k++) {
@@ -43,7 +43,7 @@ function skin(rows, closed = false) {
 }
 
 /** A flat tile with round corners: deep along the car, across it, thick, its underside at y; tilt lifts its back. */
-function tile(deep, across, thick, r, x, y, z, tilt = 0) {
+export function tile(deep, across, thick, r, x, y, z, tilt = 0) {
   const e = Math.min(0.004, thick * 0.4);
   const [a, b] = [deep / 2 - e, across / 2 - e];
   const c = Math.min(r, a, b);
@@ -61,7 +61,7 @@ function leaf(points, thick, soft = 0.008) {
 }
 
 /** Through these points, as thick as r. */
-const tube = (points, r, steps = 18) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), steps, r, 8);
+export const tube = (points, r, steps = 18) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), steps, r, 8);
 
 /** The windshield pillar: wide at the dashboard, where it flows out over it, and round towards the driver. slim: for the far side. */
 function pillar(slim) {

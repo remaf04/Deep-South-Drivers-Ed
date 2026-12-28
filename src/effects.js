@@ -221,8 +221,8 @@ function buildDust(scene, net) {
     const n = puffs.step(dt);
     points.visible = n > 0;
     if (!n) return;
-    const { AL } = stateWeights(x, z); // red clay
-    tint.value.copy(TAN).lerp(CLAY, AL);
+    const { AL, GA } = stateWeights(x, z); // red clay
+    tint.value.copy(TAN).lerp(CLAY, AL + 0.8 * GA);
     g.setDrawRange(0, n);
     at.needsUpdate = look.needsUpdate = true;
   };

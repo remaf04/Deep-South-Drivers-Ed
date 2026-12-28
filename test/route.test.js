@@ -165,6 +165,16 @@ function drive(scenario, { obeyLights = true, blink = true, seed = null, lights 
       }
     }
 
+    // Nor move over into anyone beside: fall back until there is room
+    if (!passing && here.road && here.blink && here.road.length - here.s > 60) {
+      const over = here.blink === 'left' ? -1 : 1;
+      const beside = traffic.cars.find((c) => {
+        const [along, across] = [(c.x - x) * f.x + (c.z - z) * f.z, (c.z - z) * f.x - (c.x - x) * f.z];
+        return c.path.road === here.road && c.path.dir > 0 && along > -9 && along < 13 && across * over > 1.2 && across * over < LANE * 1.4;
+      });
+      if (beside) want = Math.min(want, Math.max(0, beside.v * MPH - 6));
+    }
+
     const ahead = 5 + car.speed * 0.45;
     let j = i;
     for (let d = 0; j < line.length - 1 && d < ahead; j++) d += Math.hypot(line[j + 1].x - line[j].x, line[j + 1].z - line[j].z);

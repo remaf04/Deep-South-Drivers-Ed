@@ -11,7 +11,8 @@ import { BUILDINGS } from './landmarks.js';
 import { fenceLine, plantWalls, powerLines, underWires } from './countryside.js';
 import { buildCountryside } from './countryview.js';
 import { IMPOSTOR_FROM, Treeline } from './impostors.js';
-import { LANE, BAY, STATES, TrafficLights, rolling, stateWeights, smoothstep } from './network.js';
+import { LANE, BAY, TrafficLights, rolling, smoothstep } from './network.js';
+import { airAt, BIOME_CONFIG, blend, pickState, STATES, stateWeights } from './biomes.js';
 import { CROSSOVER } from './stops.js';
 import { buildTrack } from './railroad.js';
 import { handOver } from './pictures.js';
@@ -19,6 +20,7 @@ import { glowing, litAtNight, reflective, whenNight } from './nightview.js';
 import { buildRails, buildRoadside } from './roadside.js';
 import { buildSky } from './sky.js';
 import { paint } from './vehicles.js';
+import { buildVerge } from './vergeview.js';
 import { canvasTexture, DECAL, edgeShade, footShade, ground, lambert, lawn, random, roadway, walls } from './surfaces.js';
 import { FAR_TREES, foliage, TREES } from './trees.js';
 
@@ -26,7 +28,7 @@ export const YELLOW = '#f0b323';
 export const WHITE = '#eeeeea';
 const DETAIL_DISTANCE = 400; // m: trees, poles, signs and buildings farther away are not drawn
 const CHUNK = 72; // m, squares of forest that are drawn or skipped together
-const CLOSE = 34; // m from such a square within which its trees show all their leaves
+const CLOSE = 26; // m from such a square within which its trees show all their leaves
 const PICTURED = { thicket: 62, sapling: 55, scrub: 70 }; // m beyond which these are pictures, sooner than IMPOSTOR_FROM: hundreds of them stand along a road
 
 // ---------------------------------------------------------------- helpers
@@ -96,8 +98,13 @@ const fromEnd = (road, dir, distance) => (dir > 0 ? road.length - distance : dis
 
 // ---------------------------------------------------------------- pavement
 
-/** What each state paves with, against ASPHALT: Mississippi's tan chip seal, Tennessee's red-brown stone, Georgia's fresh blacktop. */
-const PAVED_WITH = { MS: [1.2, 1.09, 0.93], AL: [1, 0.98, 0.96], TN: [1.06, 0.9, 0.79], GA: [0.7, 0.71, 0.74] };
+/** Bleached by the sun. */
+export const ASPHALT = '#6e6c68';
+/** What each state paves with, against ASPHALT. */
+const PAVED_WITH = Object.fromEntries(STATES.map((state) => {
+  const [own, usual] = [BIOME_CONFIG[state].asphalt, ASPHALT].map((c) => new THREE.Color(c).toArray());
+  return [state, own.map((v, k) => v / usual[k])];
+}));
 function pavingAt(x, z) {
   const w = stateWeights(x, z);
   return [0, 1, 2].map((k) => STATES.reduce((sum, state) => sum + w[state] * PAVED_WITH[state][k], 0));
@@ -108,9 +115,6 @@ function tonedAs(g, dx = 0, dz = 0) {
   const tone = Array.from({ length: position.count }, (_, i) => pavingAt(position.getX(i) + dx, position.getZ(i) + dz)).flat();
   return g.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3));
 }
-
-/** Bleached by the sun. */
-export const ASPHALT = '#6e6c68';
 
 function asphalt(ctx, w, h, pxPerM, seed = 7) {
   // Drawn on a tile that is laid side by side: half a million specks, one by one, kept a phone waiting for seconds
@@ -880,14 +884,6 @@ function buildSignals(scene, net, solids) {
 
 // ---------------------------------------------------------------- vegetation
 
-/** Species mix [kind, share], and how thickly each state is wooded near and far. */
-const FORESTS = {
-  MS: { near: 0.42, far: 0.12, mix: [['pine', 0.86], ['oak', 0.94], ['bush', 1]] },
-  AL: { near: 0.24, far: 0.13, mix: [['pine', 0.45], ['oak', 0.7], ['cedar', 0.85], ['bush', 1]] },
-  TN: { near: 0.3, far: 0.17, mix: [['hickory', 0.42], ['oak', 0.68], ['maple', 0.82], ['cedar', 0.93], ['bush', 1]] },
-  GA: { near: 0.1, far: 0.1, mix: [['oak', 0.35], ['pine', 0.6], ['myrtle', 0.85], ['bush', 1]] },
-};
-
 /** Trunk radius at bumper height; bushes give way. */
 const TRUNKS = { pine: 0.3, oak: 0.4, hickory: 0.32, cedar: 0.3, myrtle: 0.16, kudzu: 0.4, thicket: 0.35, sapling: 0.1, maple: 0.35 };
 
@@ -935,20 +931,20 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
   for (let j = 1; j < nz - 1; j++) {
     for (let i = 1; i < nx - 1; i++) {
       const o = out[j * nx + i];
-      if (o < 11 || o > 150) continue;
+      if (o < 10 || o > 150) continue;
       const x = minX + (i + rnd() - 0.5) * step;
       const z = minZ + (j + rnd() - 0.5) * step;
       const roll = rnd();
       const w = stateWeights(x, z);
-      let pick = rnd();
-      const state = STATES.find((s) => (pick -= w[s]) <= 0) ?? 'MS';
-      const forest = FORESTS[state];
+      const state = pickState(w, rnd());
+      const { midground, background } = BIOME_CONFIG[state];
+      if (o < midground.from) continue;
       const field = rolling(x * 1.9 + 50, z * 1.9); // same fields the ground is coloured with
       const wooded = o < 60 && woods.some((p) => Math.hypot(p.x - x, p.z - z) < 110); // deer country
       if (field > 0.3 && !wooded && state !== 'TN' && roll > 0.02) continue;
-      if (roll > (wooded ? 0.42 : o < 45 ? forest.near : forest.far) || blocked(x, z)) continue;
-      const species = rnd();
-      const kind = forest.mix.find(([, share]) => species <= share)[0];
+      if (roll > (wooded ? 0.42 : o < 45 ? midground.near : background.share) || blocked(x, z)) continue;
+      let species = rnd();
+      const kind = Object.keys(midground.mix).find((k) => (species -= midground.mix[k]) <= 0) ?? 'pine';
       if (net.clearance(x, z) < 10 || Math.abs(z - net.rail.z) < 8) continue; // the railroad keeps its line clear
       if (o < 34 && !hides(x, z)) {
         // Low growth where the woods begin, on the side of the road; it gives way like any bush
@@ -962,7 +958,7 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
       }
       const key = `${kind}|${Math.floor(x / CHUNK)}|${Math.floor(z / CHUNK)}`;
       if (!chunks.has(key)) chunks.set(key, []);
-      const scale = 0.75 + rnd() * 0.55;
+      const scale = midground.size[0] + rnd() * (midground.size[1] - midground.size[0]);
       const [turn, tint] = [rnd() * 6.3, 0.82 + rnd() * 0.36];
       if (hides(x, z)) continue;
       if (TRUNKS[kind]) solids.push({ x, z, hx: TRUNKS[kind] * scale, hz: TRUNKS[kind] * scale, what: 'a tree' });
@@ -1039,7 +1035,6 @@ function keepStill(object) {
 
 // ---------------------------------------------------------------- utility poles
 
-const POLE_GAP = 45; // m
 const WIRES = [[-1.05, 8.75], [0, 9.25], [1.05, 8.75]]; // [across the road, height]
 
 /** A power line along the left side of the two-lane roads: poles and sagging wires, one draw each. Returns refresh(position). */
@@ -1060,9 +1055,10 @@ function buildPoles(scene, net, solids) {
   const points = [];
   for (const road of net.route.filter((r) => r.type === 'rural')) {
     const line = [];
-    for (let s = 40; s < road.length - 30; s += POLE_GAP) {
-      const p = net.sample(road, s);
-      const lat = -road.paved - 7.5;
+    for (let s = 40, p, w; s < road.length - 30; s += blend(w, (b) => b.poles.gap)) {
+      p = net.sample(road, s);
+      w = stateWeights(p.x, p.z);
+      const lat = -road.paved - blend(w, (b) => b.poles.out);
       const x = p.x - p.dz * lat;
       const z = p.z + p.dx * lat;
       const crowded = net.land.spanAt(road, s) || net.land.taken(x, z) && !net.land.fields.some((f) => f.road === road) || net.stops.some((o) => o.distance(x, z) < 2) || net.near(x, z).some((hit) => hit.road !== road && hit.out < 4) || Math.abs(z - net.rail.z) < 9
@@ -1307,7 +1303,7 @@ function buildMountains(scene) {
   whenNight((on) => layers.forEach((m, i) => m.color.set(on ? ['#101b30', '#0c1524'][i] : ['#a9c3cf', '#8fb0bb'][i])));
   return (position, storm) => {
     const w = stateWeights(position.x, position.z);
-    const strength = w.TN + 0.25 * (w.AL + w.GA);
+    const strength = blend(w, (b) => b.background.ridges);
     group.position.set(position.x, position.y - 6, position.z);
     group.visible = strength > 0.01;
     for (const m of layers) m.opacity += (strength - m.opacity) * 0.02;
@@ -1337,7 +1333,7 @@ export function buildWorld(...args) {
  * the parts, with [what comes next, how much is done], so that a loading screen can move on: see boot.js.
  */
 export function* worldInParts(scene, net, drawStops = () => null, drawScenery = () => null) {
-  const { update: updateSky, stars } = buildSky(scene);
+  const { update: updateSky, stars } = buildSky(scene, { air: airAt });
   const earth = ground();
   buildGround(scene, net, earth);
   // Flat land all round the hills, but not under them, where water lies deeper
@@ -1377,6 +1373,7 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
   const strungAt = buildPoles(scene, net, solids);
   buildRails(scene, net, solids);
   buildCountryside(scene, net, solids);
+  const verge = buildVerge(scene, net, solids, (x, z) => underWires(wires, x, z) || fenced(x, z) || blocked(x, z) || views(x, z));
   const moveMountains = buildMountains(scene);
   let still = null; // filled at the first frame, once the hazards have added theirs
 
@@ -1392,6 +1389,7 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
       stops?.sort(position);
       shadeFeet(position);
       strungAt(position);
+      verge(position);
       still ??= scene.children.filter((o) => o.userData.still);
       for (const o of still) {
         const { x, z, r, from = -Infinity, to = DETAIL_DISTANCE } = o.userData.still;

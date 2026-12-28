@@ -1,15 +1,17 @@
 // What lines the country roads, after drives through the real towns and back roads of the four states: walls of woods,
 // fences, hay fields, driveways, a power line across the land, and strips milled into the shoulder. Where all of it is;
 // no rendering (see countryview.js).
+import { BIOME_CONFIG, stateAt, WOODS } from './biomes.js';
 import { random } from './surfaces.js';
 
 /**
- * Woods that stand close along a road and hide what lies behind: [road, side, from, to, kind]. hardwood: broad leaves
- * down to the ground, as along Mississippi's rivers. piney: tall loblollies over a thicket. rows: young pines, planted
- * for timber, as along US 331 in Alabama.
+ * Woods that stand close along a road and hide what lies behind: [road, side, from, to, kind]. kind: of WOODS, or none
+ * for what is usual in that state. hardwood: broad leaves down to the ground, as along Mississippi's rivers. piney: tall
+ * loblollies over a thicket. rows: young pines, planted for timber, as along US 331 in Alabama. corridor: tall pines
+ * shoulder to shoulder, as along US 301 in Georgia.
  */
 export const WALLS = [
-  ['us82', 1, 588, 700, 'hardwood'], ['us82', -1, 585, 645, 'hardwood'], ['us82', -1, 780, 868, 'piney'],
+  ['us82', 1, 588, 700], ['us82', -1, 585, 645], ['us82', -1, 720, 800],
   ['us82', 1, 1176, 1284, 'hardwood'], ['us82', 1, 1482, 1735, 'piney'], ['us82', -1, 1445, 1705, 'rows'],
   ['delta-hwy', -1, 42, 145, 'hardwood'], ['delta-hwy', 1, 42, 92, 'hardwood'], ['delta-hwy', -1, 335, 488, 'piney'], ['delta-hwy', 1, 482, 588, 'piney'],
   ['pine-rd', 1, 42, 262, 'rows'], ['pine-rd', -1, 42, 462, 'piney'], ['pine-rd', 1, 330, 480, 'rows'],
@@ -18,18 +20,12 @@ export const WALLS = [
   ['interstate', -1, 280, 715, 'hardwood'], ['interstate', 1, 600, 930, 'hardwood'], ['interstate', -1, 890, 1035, 'hardwood'], ['interstate', -1, 1452, 1690, 'hardwood'],
   // What is seen down the side roads
   ...[['delta-S', 'piney', 'hardwood'], ['delta-W', 'hardwood', 'hardwood'], ['pines-N', 'rows', 'piney'], ['pines-W', 'piney', 'rows'], ['stateline-N', 'piney', 'hardwood'],
-    ['stateline-S', 'rows', 'hardwood'], ['town-S', 'hardwood', 'rows'], ['interchange-E', 'rows', 'hardwood'], ['interchange-W', 'hardwood', 'piney'], ['parkway-E', 'hardwood', 'hardwood'], ['parkway-W', 'hardwood', 'piney']]
+    ['stateline-S', 'rows', 'hardwood'], ['town-S', 'hardwood', 'rows'], ['interchange-E', 'rows', 'hardwood'], ['interchange-W', 'hardwood', 'piney'], ['parkway-E'], ['parkway-W']]
     .flatMap(([road, left, right]) => [[road, -1, 'mouth', 230, left], [road, 1, 'mouth', 230, right]]),
 ];
 const MOUTH = 45; // m from an intersection that stay open, so that drivers see who comes
 const RAILROAD = 46; // and from the railroad
 
-/** Each kind's rows: [kind of tree, m between two, nearest, how much further at most, share of them that stand, smallest, largest]. */
-const PLANTING = {
-  hardwood: [['thicket', 6.4, 12.4, 1.6, 0.96, 0.85, 1.15], ['hickory', 11, 15.5, 3, 0.8, 1, 1.35], ['oak', 22, 18, 4, 0.7, 1.05, 1.4], ['thicket', 11, 21, 4, 0.8, 1.15, 1.45]],
-  piney: [['thicket', 7.4, 13, 2.4, 0.85, 0.5, 0.75], ['pine', 8, 14, 4, 0.85, 0.85, 1.15], ['pine', 9, 20, 6, 0.8, 0.95, 1.3], ['thicket', 11, 21, 5, 0.8, 0.8, 1.1]],
-  rows: [['sapling', 3.9, 11.2, 0.3, 0.95, 0.85, 1.1], ['sapling', 3.9, 14.6, 0.3, 0.95, 1, 1.2], ['sapling', 5.6, 18, 0.4, 0.92, 1.15, 1.4]],
-};
 const SETBACK = { interstate: 5 }; // m more on roads with wide verges
 
 /** Fences: [road, side, from, to, kind, m from the pavement]. board: four dark boards, before a Georgia pasture. wire: strands on wooden posts. */
@@ -75,13 +71,14 @@ export function onStrip(net, x, z, half = 0.8) {
   return 0;
 }
 
-const beside = (net, road, s, side, out) => {
+/** The place out m from the pavement, with the road's direction there. */
+export const beside = (net, road, s, side, out) => {
   const p = net.sample(road, s);
   const lat = side * ((side > 0 ? net.pavedRight(road, s) : road.paved) + out);
   return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, dx: p.dx, dz: p.dz };
 };
 /** Is a place clear of buildings, sights, stops, water, fields and the railroad? r: m round it. */
-const free = (net, x, z, r) => net.clearance(x, z) > 8 && !net.land.taken(x, z)
+export const free = (net, x, z, r) => net.clearance(x, z) > 8 && !net.land.taken(x, z)
   && !net.land.yards.some((o) => o.deep === undefined && Math.hypot(x - o.x, z - o.z) < o.r + r)
   && !net.land.drives.some((d) => d.dots.some((o) => Math.hypot(x - o.x, z - o.z) < 2.6 + r)) && !net.stops.some((o) => o.distance(x, z) < 6 + r)
   && !(Math.abs(z - net.rail.z) < 9 + r && x > net.rail.west - 30 && x < net.rail.east + 30);
@@ -107,11 +104,12 @@ export function plantWalls(net, hides) {
   const rnd = random(331);
   const lines = powerLines(net);
   const trees = [];
-  for (const [id, side, from, to, name] of WALLS) {
+  for (const [id, side, from, to, given] of WALLS) {
     const road = net.road[id];
     const joined = road.ends.map((end) => !!end); // a side road's open end is far away
     const [s0, s1] = [from === 'mouth' ? (joined[0] ? MOUTH : road.length - to) : from, from === 'mouth' && !joined[0] ? road.length - MOUTH : to];
-    for (const [kind, gap, near, spread, share, least, most] of PLANTING[name]) {
+    const middle = net.sample(road, (s0 + s1) / 2);
+    for (const [kind, gap, near, spread, share, least, most] of WOODS[given ?? BIOME_CONFIG[stateAt(middle.x, middle.z)].midground.wall]) {
       for (let s = s0 + rnd() * gap; s < s1; s += gap) {
         const [stands, off, along, size, turn, tint] = [rnd() < share, rnd() * spread, (rnd() - 0.5) * (kind === 'sapling' ? 0.6 : gap * 0.5), rnd(), rnd() * 6.3, 0.84 + rnd() * 0.3];
         if (!stands) continue;

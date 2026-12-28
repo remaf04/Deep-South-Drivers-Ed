@@ -3,61 +3,47 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inSquares } from './batching.js';
-import { DITCH, roadside, rolling, SHOULDER, smoothstep, STATES, stateWeights, STRIP, swells } from './terrain.js';
+import { BIOME_CONFIG, STATES, stateWeights } from './biomes.js';
+import { ditchAt, roadside, rolling, smoothstep, STRIP, swells } from './terrain.js';
 
 const CHUNK = 32; // squares of the grid along each side of a chunk
 const ROW = 4; // m between the rows of the strip
 
-/** Per-state ground colours: base, alternate, bare soil, road edge. */
-const GROUND = {
-  MS: { base: '#949463', alt: '#bba671', soil: '#a68c66', edge: '#a89a84' },
-  AL: { base: '#7f8a55', alt: '#a09659', soil: '#a3603f', edge: '#a88b78' },
-  TN: { base: '#7f8858', alt: '#ab9c62', soil: '#83765c', edge: '#96928a' },
-  GA: { base: '#7d8f58', alt: '#a19e6a', soil: '#b06a48', edge: '#b9b4a8' },
-};
-const palette = Object.fromEntries(Object.entries(GROUND).map(([state, set]) => [
-  state, Object.fromEntries(Object.entries(set).map(([k, v]) => [k, new THREE.Color(v)]))]));
-const NEEDLES = new THREE.Color('#8b5f41'); // of the pines, on the ground of the woods
-const CLAY = new THREE.Color('#9a5b42'); // red-brown, where water and mowers wore the grass off
-const STRAW = new THREE.Color('#b9a067'); // dry grass on the rises
-const LUSH = new THREE.Color('#75804f'); // and greener where the water gathers
+/** The colors of each state's ground, as the light adds up. */
+const palette = Object.fromEntries(STATES.map((state) => [state, Object.fromEntries(Object.entries(BIOME_CONFIG[state].ground)
+  .map(([k, v]) => [k, typeof v === 'string' ? new THREE.Color(v) : v]))]));
+const mixed = Object.fromEntries(['grass', 'dry', 'soil', 'clay', 'straw', 'lush', 'litter'].map((k) => [k, new THREE.Color()]));
 
 const dirt = new THREE.Color();
-const tone = new THREE.Color();
 /**
  * Ground colour at a point, and its bare soil's in dirt. out: metres from pavement; slope: rise over run; low: 0..1, down
  * in a ditch. Returns how bare it is, 0..1.
  */
 function groundColor(target, x, z, out, slope, low = 0) {
   const w = stateWeights(x, z);
+  const ditch = ditchAt(w);
   const field = rolling(x * 1.9 + 50, z * 1.9);
-  const patch = smoothstep(0.05, 0.45, field); // fields and meadows
+  const patch = smoothstep(0.05, 0.45, field) * smoothstep(8, 26, out); // fields and meadows
   const woods = (1 - smoothstep(0.15, 0.4, field)) * smoothstep(9, 15, out) * (1 - smoothstep(60, 110, out)); // where buildTrees() puts them
-  const steep = slope * (0.3 + 0.7 * smoothstep(DITCH.to, STRIP.end, out)); // a ditch is mown, a bank is not
-  let bareness = 0;
-  target.setRGB(0, 0, 0);
-  dirt.setRGB(0, 0, 0);
+  const steep = slope * (0.3 + 0.7 * smoothstep(ditch.to, STRIP.end, out)); // a ditch is mown, a bank is not
+  let [bareness, worn] = [0, 0];
+  for (const c of Object.values(mixed)) c.setRGB(0, 0, 0);
   for (const state of STATES) {
-    if (!w[state]) continue;
+    const share = w[state];
+    if (!share) continue;
     const p = palette[state];
-    tone.copy(p.base).lerp(p.alt, patch * (state === 'MS' ? smoothstep(20, 34, out) : 0.8));
-    const bare = state === 'AL'
-      ? Math.max(smoothstep(0.08, 0.24, steep), 0.16 + 0.2 * smoothstep(12, 3, out)) // clay banks and ditches
-      : Math.max(0.7 * smoothstep(0.12, 0.42, steep), state === 'MS' ? 0.32 : 0.2, 0.5 * smoothstep(5, 1.5, out)); // worn along the shoulder
-    bareness += bare * w[state];
-    for (const k of ['r', 'g', 'b']) {
-      target[k] += tone[k] * w[state];
-      dirt[k] += p.soil[k] * w[state];
-    }
+    bareness += share * Math.max(p.banks * smoothstep(0.1, 0.34, steep), p.bare, p.worn * smoothstep(ditch.from + 3, ditch.from, out)); // worn along the verge
+    worn += share * p.worn;
+    for (const [k, c] of Object.entries(mixed)) { c.r += p[k].r * share; c.g += p[k].g * share; c.b += p[k].b * share; }
   }
   const high = swells(x, z);
-  target.lerp(STRAW, 0.34 * smoothstep(0, 0.5, high)).lerp(LUSH, 0.3 * smoothstep(-0.05, -0.55, high) * smoothstep(8, 20, out));
-  const cut = Math.max(low, 0.7 * smoothstep(DITCH.to + 5, DITCH.to - 1, out) * smoothstep(SHOULDER * 0.5, SHOULDER + 0.6, out)); // the ditch, and its brims
-  dirt.lerp(CLAY, Math.max(0.6 * cut, 0.4 * smoothstep(0.12, 0.35, steep)));
-  dirt.lerp(NEEDLES, woods * (1 - w.TN * 0.6) * 0.8);
+  target.copy(mixed.grass).lerp(mixed.dry, patch * 0.85)
+    .lerp(mixed.straw, 0.34 * smoothstep(0, 0.5, high)).lerp(mixed.lush, 0.3 * smoothstep(-0.05, -0.55, high) * smoothstep(8, 20, out));
+  const cut = Math.max(low, 0.7 * smoothstep(ditch.to + 5, ditch.to - 1, out) * smoothstep(ditch.from * 0.5, ditch.from + 0.6, out)); // the ditch, and its brims
+  dirt.copy(mixed.soil).lerp(mixed.clay, Math.max(0.6 * cut, 0.4 * smoothstep(0.12, 0.35, steep))).lerp(mixed.litter, woods * 0.75);
   // Worn in some places and grown over in others
-  const worn = 0.4 + 0.26 * Math.sin(x * 0.19 + z * 0.13) * Math.sin(x * 0.07 - z * 0.11 + 1);
-  return Math.min(1, Math.max(bareness, cut * (worn + 0.24 * low)) + woods * 0.2);
+  const here = worn + 0.26 * Math.sin(x * 0.19 + z * 0.13) * Math.sin(x * 0.07 - z * 0.11 + 1);
+  return Math.min(1, Math.max(bareness, cut * (here + 0.24 * low)) + woods * 0.2);
 }
 
 /** The ground's looks at a point, for other meshes made of it: { grass, soil: [r, g, b], bare }. */
@@ -120,9 +106,8 @@ function buildHills(scene, net, material) {
   }
 }
 
-/** m from the pavement, dense where the ditch bends. The first is under the pavement, the last under the hills. */
-const middle = (DITCH.from + DITCH.to) / 2;
-const COLUMNS = [-0.4, SHOULDER * 0.8, 1.7, 2.3, middle - 0.35, middle + 0.35, 4.1, 4.7, DITCH.to + 0.3, 8.5, STRIP.end, STRIP.buried];
+/** Across a roadside, dense where the ditch bends: m from the pavement. The first is under the pavement, the last under the hills. */
+const columnsAt = ({ from, to }) => [-0.4, from * 0.8, ...[0.125, 0.275, 0.41, 0.59, 0.725, 0.875, 1.07].map((t) => from + t * (to - from)), 8.5, STRIP.end, STRIP.buried];
 const GRAVEL = 2; // this many of them
 
 /** The ground at a point beside a road; under another road's pavement. */
@@ -165,14 +150,15 @@ function gravelAt(x, z) {
 /** Gravel edge, shoulder, ditch and slope along both sides of every road. */
 const buildRoadsides = (net) => net.roads.flatMap((road) => [-1, 1].map((side) => {
   const stops = net.stops.filter((o) => o.road === road && o.side === side); // where the shoulder widens into level ground
-  const columns = COLUMNS.map((out) => [out, out > SHOULDER ? 1 : 0]);
-  if (stops.length) columns.splice(GRAVEL, 0, ...[0, 0.3, 0.65].map((part) => [SHOULDER, part]));
   const count = Math.ceil(road.length / ROW);
   const rows = Array.from({ length: count + 1 }, (_, i) => {
     const s = (road.length * i) / count;
     const p = net.sample(road, s);
     const paved = side > 0 ? net.pavedRight(road, s) : road.paved;
     const level = stops.reduce((most, o) => Math.max(most, o.reach(s - o.s)), 0);
+    const ditch = ditchAt(stateWeights(p.x, p.z));
+    const columns = columnsAt(ditch).map((out) => [out, out > ditch.from ? 1 : 0]);
+    if (stops.length) columns.splice(GRAVEL, 0, ...[0, 0.3, 0.65].map((part) => [ditch.from, part]));
     return columns.map(([near, part], c) => {
       const lat = side * (paved + near + level * part);
       const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];

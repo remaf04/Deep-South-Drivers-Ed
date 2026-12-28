@@ -25,6 +25,9 @@ const FAIR = Object.fromEntries(Object.entries(TIMES).map(([id, t]) => [id, { ..
 const STORM = { fog: new THREE.Color('#6d777d'), near: 40, far: 430, sun: 0.35, sky: 1.3, exposure: 1.1, shine: 1 };
 const DARK_STORM = { fog: new THREE.Color('#0a0f17'), near: 30, far: 400, sun: 0.05, sky: 0.5, exposure: 1.6, shine: 0.8 };
 
+const CLEAR = { tint: [1, 1, 1], near: 1, far: 1 };
+const tint = new THREE.Color();
+
 let clock = FAIR.noon;
 /** What time it is, in every place to drive: a key of TIMES. */
 export function setTime(id) {
@@ -207,8 +210,8 @@ export function readySky() {
   for (const key of clock.night ? [clock.id] : [clock.id, 'storm']) reflection(key);
 }
 
-/** Sky, haze, clouds, and the sun or the moon. lit: streetlights brighten the night. Returns update(position, { cloud, wet, flash }). */
-export function buildSky(scene, { lit = false } = {}) {
+/** Sky, haze, clouds, and the sun or the moon. lit: streetlights brighten the night. air(position): how the haze differs there, see airAt() in biomes.js. Returns update(position, { cloud, wet, flash }). */
+export function buildSky(scene, { lit = false, air = null } = {}) {
   const uniforms = {
     ...shared, haze: { value: FAIR.noon.fog.clone() }, high: { value: new THREE.Color() }, middle: { value: new THREE.Color() },
     storm: { value: 0 }, dark: { value: 0 }, ground: { value: 0 }, town: { value: 0 }, flash: { value: 0 },
@@ -246,9 +249,10 @@ export function buildSky(scene, { lit = false } = {}) {
     const dark = clock.night;
     const [fair, foul] = [clock, dark ? DARK_STORM : STORM];
     const mix = (key) => fair[key] + (foul[key] - fair[key]) * cloud;
-    scene.fog.color.copy(fair.fog).lerp(foul.fog, cloud);
-    scene.fog.near = mix('near');
-    scene.fog.far = mix('far');
+    const here = air?.(position) ?? CLEAR;
+    scene.fog.color.copy(fair.fog).multiply(tint.setRGB(...here.tint)).lerp(foul.fog, cloud);
+    scene.fog.near = mix('near') * here.near;
+    scene.fog.far = Math.min(VIEW_DISTANCE, mix('far') * here.far);
     sun.intensity = mix('sun');
     skylight.intensity = mix('sky') * (lit && dark ? 1.7 : 1) + flash * (dark ? 0.9 : 1.5);
     uniforms.flash.value = flash;

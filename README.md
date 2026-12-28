@@ -32,8 +32,11 @@ It then runs full screen and without a connection. New versions download by them
 | `src/lamps.js`, `src/wheels.js` | Headlights and taillights with their covers; tires, rims, spokes and brakes |
 | `src/physics.js` | cannon-es car, pedals, steering, turn-signal stalk |
 | `src/network.js` | Route data, lane lookup, `getTerrainHeight(x, z)`, traffic-light timing (no rendering) |
-| `src/terrain.js` | The land: states, layered Simplex noise, ditches, the grid of heights (no rendering) |
+| `src/biomes.js` | `BIOME_CONFIG`: the four states as presets for land, colors, plants, props and haze (pure data) |
+| `src/terrain.js` | The land: layered Simplex noise, ditches and banks, the grid of heights (no rendering) |
 | `src/groundview.js` | Draws the land: hills in chunks, a finer strip along each road, their colors |
+| `src/countryside.js`, `src/countryview.js` | Walls of woods, fences, hay, driveways, power lines and rumble strips: where they are, and how they are drawn |
+| `src/verge.js`, `src/vergeview.js` | Grass, weeds, sedge, sheds, stumps and rocks scattered beside the roads |
 | `src/route.js` | Exam scenarios, trip progress, driving instructions |
 | `src/traffic.js` | AI drivers: following, 4-way turns, lights, merging (no rendering) |
 | `src/hazards.js` | When and where trucks, deer, storms, flaggers and the train appear (no rendering) |

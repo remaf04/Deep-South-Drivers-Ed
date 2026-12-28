@@ -1,17 +1,22 @@
-// The land around the country roads: which state it is in, its hills, and the ditches beside the pavement. Pure maths,
+// The land around the country roads: its hills and the ditches beside the pavement, by the presets in biomes.js. Pure maths,
 // no rendering (see world.js for how it is drawn), so tests can run it in Node.
 //
 // The ground has two layers. A grid of points, drawn in chunks, holds the hills. It is too coarse for a ditch, so a
 // strip with finer points follows both sides of every road and is laid over it. getTerrainHeight() in network.js
 // knows both and gives whatever is on top.
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
+import { blend, stateWeights } from './biomes.js';
+
+export { stateAt, STATES, stateWeights } from './biomes.js';
 
 export const GRID = 8; // m between the grid's points
 const REACH = 170; // m from a road within which the land still knows its height
 
-/** Beside the pavement, in m from its edge. On a two-lane road, whose edge is 4.8 m from the centerline, that is 6 to 10 m. */
-export const SHOULDER = 1.2; // level up to here
-export const DITCH = { from: SHOULDER, to: 5.2, deep: 0.8 }; // and rolling from there on
+/** The ditch where the states have these shares: { from, to: m from the pavement, deep: m }. Level before it, rolling after it. */
+export function ditchAt(w) {
+  const from = blend(w, (b) => b.profile.verge);
+  return { from, to: from + blend(w, (b) => b.profile.ditch.wide), deep: blend(w, (b) => b.profile.ditch.deep) };
+}
 export const STRIP = { end: 13, buried: 14.6 }; // where the strip follows the land, and where it has gone under the grid
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -20,27 +25,6 @@ export const smoothstep = (a, b, v) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
-
-// ---------------------------------------------------------------- states
-
-export const STATES = ['MS', 'AL', 'TN', 'GA'];
-
-/** Which state a point belongs to. */
-export function stateAt(x, z) {
-  const n = -z;
-  if (n < 500) return x > 1650 ? 'GA' : 'MS';
-  if (x < 750) return 'MS';
-  if (n > 1800) return 'TN';
-  if (x < 2100) return 'AL';
-  return n > 1285 ? 'TN' : 'GA';
-}
-
-/** Share of each state around a point, so colours and hills blend across borders. */
-export function stateWeights(x, z) {
-  const w = { MS: 0, AL: 0, TN: 0, GA: 0 };
-  for (const dx of [-80, 0, 80]) for (const dz of [-80, 0, 80]) w[stateAt(x + dx, z + dz)] += 1 / 9;
-  return w;
-}
 
 // ---------------------------------------------------------------- hills
 
@@ -55,28 +39,26 @@ const OCTAVES = [[190, 0.62], [84, 0.27], [41, 0.11]]; // [m from one rise to th
 /** Layered Simplex noise in -1..1: broad swells with smaller ones on them. */
 export const swells = (x, z) => OCTAVES.reduce((sum, [size, share], i) => sum + share * simplex.noise(x / size + i * 31.7, z / size - i * 17.3), 0);
 
-const HILLS = { MS: 0.6, AL: 8, TN: 12, GA: 2.5 }; // m of relief along the road
-const FAR_HILLS = { MS: 0, AL: 6, TN: 22, GA: 1 }; // m added away from it
-const SWELLS = { MS: 5.6, AL: 5, TN: 5.4, GA: 5.2 }; // m that the noise goes up, and down
-
-const mix = (w, table) => STATES.reduce((sum, s) => sum + w[s] * table[s], 0);
+/** 1 along the middle of narrow, winding valleys, 0 between them. */
+const hollows = (x, z) => (1 - Math.abs(simplex.noise(x / 260 + 77, z / 260 - 41))) ** 6;
 
 /** What a road is laid on. */
-export const naturalHeight = (x, z) => 1.5 + mix(stateWeights(x, z), HILLS) * (0.5 + 0.5 * rolling(x, z));
+export const naturalHeight = (x, z) => 1.5 + blend(stateWeights(x, z), (b) => b.hills.road) * (0.5 + 0.5 * rolling(x, z));
 
 /** The open land, o m from the nearest pavement. */
 function openLand(net, x, z, o) {
   const w = stateWeights(x, z);
-  let h = 1.5 + mix(w, HILLS) * (0.5 + 0.5 * rolling(x, z))
-    + mix(w, FAR_HILLS) * smoothstep(45, 170, o) * (0.5 + 0.5 * rolling(x * 1.6 + 400, z * 1.6))
-    + mix(w, SWELLS) * swells(x, z) * (1 - 0.92 * (net.land?.settled(x, z) ?? 0));
-  // Alabama: red-clay banks where the road was cut through the ridges
-  h += w.AL * 5.5 * smoothstep(13, 26, o) * (1 - smoothstep(40, 90, o)) * clamp(rolling(x * 2.1, z * 2.1 + 90) + 0.35, 0, 1);
-  return h;
+  const wild = 1 - 0.92 * (net.land?.settled(x, z) ?? 0);
+  const cut = (1 - smoothstep(40, 90, o)) * clamp(rolling(x * 2.1, z * 2.1 + 90) + 0.35, 0, 1); // where the road was dug through a ridge
+  return 1.5 + blend(w, (b) => b.hills.road) * (0.5 + 0.5 * rolling(x, z))
+    + blend(w, (b) => b.hills.away) * smoothstep(45, 170, o) * (0.5 + 0.5 * rolling(x * 1.6 + 400, z * 1.6))
+    + blend(w, (b) => b.hills.swell) * swells(x, z) * wild
+    + cut * blend(w, ({ profile: { bank } }) => bank.high * smoothstep(bank.from, bank.to, o))
+    - blend(w, (b) => b.hills.hollow) * hollows(x, z) * smoothstep(26, 85, o) * wild;
 }
 
-/** From the level of the road into the hills. */
-const intoHills = (o) => smoothstep(DITCH.to, 42, o);
+/** From the level of the road into the hills, beyond a ditch. */
+const intoHills = (o, to) => smoothstep(to, 42, o);
 /** The height of several roads at a place between them; the nearest counts most. sources: [{ out, h }] */
 function level(sources) {
   let [sum, all] = [0, 0];
@@ -88,7 +70,7 @@ const EDGE = 0.1; // m that the ground beside the pavement lies below it
 // ---------------------------------------------------------------- beside the roads
 
 /** How deep the ditch is, out m from the pavement: round at the bottom and at both brims. */
-const ditch = (out) => (out <= DITCH.from || out >= DITCH.to ? 0 : (DITCH.deep - EDGE) * Math.sin((Math.PI * (out - DITCH.from)) / (DITCH.to - DITCH.from)) ** 2);
+const ditch = (out, { from, to, deep }) => (out <= from || out >= to ? 0 : (deep - EDGE) * Math.sin((Math.PI * (out - from)) / (to - from)) ** 2);
 
 /** Share of its depth the ditch has at s: none at a bridge, in the tunnel, at the railroad and at driveways, and less before houses. */
 function ditchShare(net, road, s, side, x, z) {
@@ -123,20 +105,21 @@ export function roadside(net, x, z) {
   if (!sources.length) return null;
 
   const out = Math.min(...sources.map((o) => o.out));
+  const shape = ditchAt(stateWeights(x, z));
   let deep = 0;
   for (const a of sources) {
-    let d = a.road ? ditch(a.out) : 0;
+    let d = a.road ? ditch(a.out, shape) : 0;
     if (!d) continue;
     for (const b of sources) if (b !== a) d *= smoothstep(1.5, b.node ? 14 : 9, b.out); // it ends before it meets another road
     if (d > 0.01) deep = Math.max(deep, d * ditchShare(net, a.road, a.s, a.side, x, z));
   }
-  let y = level(sources) - EDGE * smoothstep(0, SHOULDER, out) - deep;
-  const far = intoHills(out);
+  let y = level(sources) - EDGE * smoothstep(0, shape.from, out) - deep;
+  const far = intoHills(out, shape.to);
   if (far) y = lerp(y, openLand(net, x, z, out), far);
   const { rail } = net;
   if (rail && x > rail.west && x < rail.east) y = Math.min(y, rail.h - 0.16 + 1.5 * smoothstep(3, 14, Math.abs(z - rail.z)));
   if (out > STRIP.end) y = lerp(y, net.chunkHeight(x, z) - 0.2, (out - STRIP.end) / (STRIP.buried - STRIP.end));
-  return { y, out, low: deep / (DITCH.deep - EDGE), paved: false };
+  return { y, out, low: deep / (shape.deep - EDGE), paved: false };
 }
 
 // ---------------------------------------------------------------- the grid
@@ -216,7 +199,7 @@ export function layGrid(net) {
       const n = j * nx + i;
       const edge = Math.min(x - minX, maxX - x, z - minZ, maxZ - z);
       let h = openLand(net, x, z, out[n]) * smoothstep(0, 200, edge);
-      if (weight[n]) h = lerp(sum[n] / weight[n] - EDGE, h, intoHills(out[n]));
+      if (weight[n]) h = lerp(sum[n] / weight[n] - EDGE, h, intoHills(out[n], ditchAt(stateWeights(x, z)).to));
       height[n] = Math.min(ceiling[n], h);
     }
   }

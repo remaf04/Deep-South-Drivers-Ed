@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoadNetwork } from '../src/network.js';
-import { DITCH, roadside, SHOULDER, STRIP, swells } from '../src/terrain.js';
+import { stateWeights } from '../src/biomes.js';
+import { ditchAt, roadside, STRIP, swells } from '../src/terrain.js';
 import { CAR, useVehicle, VEHICLES } from '../src/garage.js';
 import { STEP, Vehicle } from '../src/physics.js';
 
@@ -13,14 +14,16 @@ const rise = (road, s, lat) => net.getTerrainHeight(...off(road, s, lat)) - net.
 /** Open stretches of two-lane road, with nothing beside them. */
 const OPEN = [['us82', 1500], ['us82', 1560], ['delta-hwy', 250], ['delta-hwy', 420], ['county-12', 300]].map(([id, s]) => [net.road[id], s]);
 
-test('a two-lane road is level to 6 m, has a 0.8 m ditch from there to 10 m, and land beyond', () => {
+test('beside a two-lane road: a level verge, the ditch of that state, and land beyond', () => {
   for (const [road, s] of OPEN) for (const side of [-1, 1]) {
     for (let lat = 0; lat < road.paved; lat += 0.4) assert.ok(Math.abs(rise(road, s, side * lat)) < 0.01, `${road.id} is not level at ${lat}`);
-    assert.ok(rise(road, s, side * (road.paved + SHOULDER)) > -0.13, 'shoulder');
-    assert.ok(Math.abs(rise(road, s, side * 8) + DITCH.deep) < 0.05, `${road.id} at ${s}: ${rise(road, s, side * 8).toFixed(2)}`);
-    assert.ok(rise(road, s, side * 10) > -0.25 && rise(road, s, side * 10) < 0.3);
+    const { x, z } = net.sample(road, s);
+    const { from, to, deep } = ditchAt(stateWeights(x, z));
+    assert.ok(rise(road, s, side * (road.paved + from)) > -0.13, 'verge');
+    const bottom = rise(road, s, side * (road.paved + (from + to) / 2));
+    assert.ok(Math.abs(bottom + deep) < 0.05, `${road.id} at ${s}: ${bottom.toFixed(2)}`);
+    assert.ok(rise(road, s, side * (road.paved + to)) > -0.25 && rise(road, s, side * (road.paved + to)) < 0.3);
   }
-  assert.ok(Math.abs(net.road.us82.paved + DITCH.from - 6) < 0.01 && Math.abs(net.road.us82.paved + DITCH.to - 10) < 0.01);
 });
 
 test('the ground is the same every time, without a step anywhere', () => {

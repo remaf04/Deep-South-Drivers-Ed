@@ -1085,3 +1085,132 @@ Hills came from a few sine waves on an 8 m grid, next to nothing in Mississippi,
 - Wider roads reach past 6 m, so there the ditch starts 1.2 m from the pavement's edge, as it does on the two-lane roads.
 - The ditch ends before intersections, ramps, bridges, the tunnel, the railroad and the rest stops. Before shops and houses it is less than half as deep, and the ground under buildings, parking lots and fields is nearly even.
 - The roads keep their heights, so nothing about driving on them, grading or fuel changes. Whoever leaves the pavement now drops into the ditch; tests drive all ten vehicles out of it again.
+
+## Along the country roads
+Twelve drives filmed in the four states (Richton, Forest, Petal and Vicksburg to Clinton in Mississippi; US 331 and Bibb County in Alabama; Columbia, US 64 and Lebanon in Tennessee; Canton, US 301 at Nahunta and the northern mountains in Georgia) showed what the game's roads lacked.
+
+- **Woods close to the road** hide what lies behind them, along 20 stretches and down the side roads. They stay 45 m clear of intersections and 46 m of the railroad, so that drivers see who comes.
+- **Rumble strips** are milled into the shoulder of the interstate and of country roads from 55 mph. They hum under a tire, faster with speed.
+- **Fences** (four dark boards in Georgia, wire on posts in Tennessee), round hay bales, gravel driveways with mailboxes, porches on the houses, and two power lines on steel towers with a treeless lane under them. All of it is solid.
+- **Shadows of trees** come from their simple shapes instead of from every loose leaf, which pays for much of the new woods.
+
+## Biomes: the four states as numbers
+All of this is `BIOME_CONFIG` in `src/biomes.js`; change it there and terrain, colors, plants, props, poles and haze follow. Over 120 m on each side of a border every number and color blends into the next state's.
+
+**Where the numbers come from.** Four still pictures of each of the twelve videos, not the moving films. Colors were read from the pictures. Distances are estimates by eye, against a 3.7 m lane, cars and poles; nobody surveyed these roads.
+
+### What makes each state look its own
+- **Mississippi:** nearly flat land; the widest ditch, 5 m across; tan chip seal under tall loblollies with a thicket below.
+- **Alabama:** bare red clay on banks up to 6.5 m high; rolling hills; planted rows of young pines and broom sedge.
+- **Tennessee:** the greenest and steepest, with hollows 7 m deep between pastures; hardwoods, red maples and gray limestone; red-brown pavement.
+- **Georgia:** red-orange dirt right beside dark blacktop; corridors of pines shoulder to shoulder; board fences.
+
+### Cross-section of a two-lane road
+Distances from the centerline. The lane is 3.7 m wide, with 1.1 m of paved shoulder outside the white line, so the pavement ends at 4.8 m.
+
+|  | Mississippi | Alabama | Tennessee | Georgia |
+|---|---|---|---|---|
+| Gravel or dirt verge | 4.8 to 6.0 m | 4.8 to 6.0 m | 4.8 to 6.0 m | 4.8 to 6.4 m |
+| Ditch | 6.0 to 11.0 m | 6.0 to 10.0 m | 6.0 to 9.6 m | 6.4 to 9.4 m |
+| Its depth | 0.8 m | 0.8 m | 0.65 m | 0.5 m |
+| Its steepest side | 44% | 55% | 48% | 42% |
+| Embankment, where a ridge was cut | none | up to 6.5 m, from 18 to 29 m | up to 2.5 m, from 18 to 31 m | up to 1.8 m, from 18 to 28 m |
+| Hills the road follows | 0.6 m | 8 m | 12 m | 2.5 m |
+| More away from it | 0 m | 6 m | 22 m | 1 m |
+| Simplex swells, up and down | 3 m | 5 m | 6.5 m | 4.2 m |
+| Hollows | none | none | 7 m | none |
+| Land 50 to 140 m out, against the road | -2.2 to +1.3 m | -2.6 to +6.3 m | -3.6 to +9.9 m | -2.0 to +2.6 m |
+| Its slope: half of it is below, 95% is below | 3%, 8% | 8%, 22% | 13%, 34% | 5%, 11% |
+
+The last two rows were measured on the finished map; the first of them leaves out the lowest and highest 5%.
+
+### Ground and soil
+Colors as given to the material, in sRGB. The film-like color grade and the noon sun make them a little warmer and lighter on the screen.
+
+|  | Mississippi | Alabama | Tennessee | Georgia |
+|---|---|---|---|---|
+| Asphalt | `#7a7268` | `#716d67` | `#74675c` | `#5d5d60` |
+| Verge | `#a3937c` | `#a68472` | `#96918a` | `#b0704c` |
+| Bare soil | `#a08761` | `#a35a3a` | `#83745a` | `#b0623d` |
+| Clay in ditches and on banks | `#96664a` | `#9c4f31` | `#8a6a4c` | `#b05a34` |
+| Bare share of a ditch, of a steep bank | 34%, 70% | 44%, 100% | 18%, 35% | 50%, 85% |
+| Roadside grass | `#87905a` | `#7c8851` | `#74864d` | `#7b8a4e` |
+| Dry fields | `#b09d68` | `#a1965a` | `#94955a` | `#a19a60` |
+| Straw on rises | `#b8a066` | `#b59a5f` | `#b39c63` | `#b69b61` |
+| Lush grass in hollows | `#6f7f49` | `#6d7d45` | `#61783f` | `#6a7c43` |
+| Pine straw and leaves under trees | `#8b5f41` | `#8a5a3e` | `#7a6547` | `#94603f` |
+
+Read from the video pictures (middle value of a patch, with the camera's own exposure and haze in it):
+
+|  | Mississippi | Alabama | Tennessee | Georgia |
+|---|---|---|---|---|
+| Asphalt | `#918078`, I-20 `#765e59` | `#86756d` | `#8c8073`, US 64 `#583e2c` | `#56535a`, US 301 `#8c9c99` |
+| Roadside grass | `#63782f` | `#597216` | hay `#d3a56d` | `#6c700b` |
+| Line of trees | `#3c5618` | `#485928` | `#424c1f`, maples `#9c3936` | `#243f44` |
+| Sky at the horizon | `#bccfe0` | `#989ca6` (overcast) | `#79d7f6` | `#a9c5d6` |
+| Sky higher up | `#6ebbea` | | `#0c6dc7` | `#4f84b9` |
+
+### Plants
+Distances from here on are from the edge of the pavement.
+
+| Foreground | Mississippi | Alabama | Tennessee | Georgia |
+|---|---|---|---|---|
+| Grass tufts | 22 per 10 m, 1.5 to 10 m out, 0.18 to 0.4 m high, `#8d9455` | 18 per 10 m, 1.5 to 10 m out, 0.16 to 0.36 m high, `#83904e` | 26 per 10 m, 1.5 to 12 m out, 0.2 to 0.45 m high, `#7f924c` | 20 per 10 m, 1.8 to 10 m out, 0.16 to 0.36 m high, `#849150` |
+| Tall weeds | 6 per 10 m, 2.4 to 11.5 m out, 0.6 to 1.25 m high, `#76813f` | 2.5 per 10 m, 2.4 to 9 m out, 0.5 to 0.9 m high, `#738041` | 4 per 10 m, 2.6 to 10 m out, 0.5 to 1 m high, `#78873f` | 2.5 per 10 m, 3 to 10 m out, 0.5 to 0.9 m high, `#76833f` |
+| Broom sedge | 5 per 10 m, 7 to 13 m out, 0.55 to 0.95 m high, `#bfa06a` | 9 per 10 m, 5 to 13 m out, 0.55 to 1 m high, `#c49a62` | 3 per 10 m, 6 to 13 m out, 0.5 to 0.85 m high, `#c2a871` | 6 per 10 m, 4.8 to 12 m out, 0.55 to 0.95 m high, `#c39c66` |
+
+| Midground and background | Mississippi | Alabama | Tennessee | Georgia |
+|---|---|---|---|---|
+| Usual wall of woods | `piney` | `rows` | `hardwood` | `corridor` |
+| First single trees | 12 m | 11 m | 14 m | 10.5 m |
+| 8 m squares with a tree, up to 45 m | 42% | 24% | 28% | 24% |
+| Of which kinds | pine 86%, oak 8%, bush 6% | pine 50%, oak 22%, cedar 13%, bush 15% | hickory 42%, oak 26%, maple 14%, cedar 11%, bush 7% | pine 62%, oak 14%, myrtle 14%, bush 10% |
+| The same from 45 to 150 m | 13% | 13% | 17% | 14% |
+| Blue ridges on the horizon | none | 25% | 100% | 25% |
+
+The walls of woods, row by row (kind, meters between two, meters from the pavement):
+- `piney`: thicket every 7.4 m at 13 to 15.4 m; loblolly pine every 8 m at 14 to 18 m; loblolly pine every 9 m at 20 to 26 m; thicket every 11 m at 21 to 26 m.
+- `rows`: young pine every 3.9 m at 11.2 to 11.5 m; young pine every 3.9 m at 14.6 to 14.9 m; young pine every 5.6 m at 18 to 18.4 m.
+- `hardwood`: thicket every 6.4 m at 12.4 to 14 m; hickory every 11 m at 15.5 to 18.5 m; oak every 22 m at 18 to 22 m; thicket every 11 m at 21 to 25 m.
+- `corridor`: bush every 6 m at 10.2 to 11.8 m; loblolly pine every 5.4 m at 11.4 to 13.4 m; loblolly pine every 6.6 m at 16 to 19 m; thicket every 9 m at 18.5 to 21.5 m.
+
+Full-grown pines are 14 to 23 m tall, thickets 5 to 13 m, planted pines 6 to 10 m. Kudzu keeps its own banks from the landmarks section. Trees are drawn up to 400 m away, as flat pictures from 55 to 130 m on.
+
+### Built things and clutter
+
+|  | Mississippi | Alabama | Tennessee | Georgia |
+|---|---|---|---|---|
+| Utility poles | every 45 m, 7.5 m out, `#6b5644` | every 48 m, 7.5 m out, `#705c4a` | every 52 m, 7.5 m out, `#8a7f72` | every 42 m, 7.5 m out, `#665241` |
+| Sheds | 0.8 per km, 34 to 60 m out | 0.8 per km, 34 to 60 m out | 1.2 per km, 36 to 70 m out | 0.5 per km, 34 to 60 m out |
+| Stumps | 5 per km, 12 to 34 m out | 3 per km, 12 to 34 m out | none | 3 per km, 12 to 30 m out |
+| Limestone | none | none | 26 per km, 10 to 60 m out | none |
+| Fences | wire at one hay field | wire at one pasture | wire, posts every 4.2 m, 1.25 m high | four boards, posts every 2.6 m, 1.35 m high |
+
+Props are counted for one side of the road. Poles are wood, 9.2 m high, with one crossarm and three wires. The rest is the same in all four states: a mailbox 1.25 m from the pavement and 3 m before each driveway; guardrails at bridges, water and steep drops; the ditch fades out at driveways, as over a pipe, but no pipe shows. Welcome signs, state route shields, billboards and landmarks stay as described above.
+
+### Air, sky and sun
+The time of day sets haze and light; each state changes the haze a little.
+
+| | Morning | Noon | Evening | Night |
+|---|---|---|---|---|
+| Haze | `#e4d3c0` | `#d9dccf` | `#e6b083` | `#0c1526` |
+| Begins, closes | 110, 860 m | 170, 910 m | 120, 880 m | 60, 700 m |
+| Sun above the horizon | 18° | 49° | 15° | |
+| Sunlight against skylight | 2.7 to 1.2 | 3.1 to 1.45 | 2.9 to 1.12 | 0.75 to 0.42 |
+
+|  | Mississippi | Alabama | Tennessee | Georgia |
+|---|---|---|---|---|
+| Haze is tinted by | `#fffdf6` | `#fffaf2` | `#eef6ff` | `#f7fbff` |
+| It begins at, closes at | 90%, 95% | 100%, 98% | 112%, 103% | 95%, 97% |
+
+### How it is built
+- **Terrain height:** `net.getTerrainHeight(x, z)` blends the presets by `stateWeights(x, z)`. The roads keep their heights, so driving, grading and fuel do not change.
+- **Vertex colors:** `groundColor()` in `src/groundview.js` mixes the state's colors by height, slope, distance from the road and depth in the ditch.
+- **Scatter:** `src/verge.js` decides where every plant and prop is, the same on every load; `src/vergeview.js` draws them. All plants near the driver are one `THREE.InstancedMesh` of up to 2,800, filled again every 8 m from stretches of 40 m that are worked out when first reached. They shrink to nothing at 75 m. Sheds, stumps and rocks are one instanced mesh each.
+- Sheds, stumps and rocks are solid. Cars drive through plants.
+
+### Decisions
+- This replaces the single ditch of 6 to 10 m and -0.8 m from the section above; Alabama still has exactly that one.
+- A state is what stands there on the map, so a drive along US 82 changes from Georgia to Mississippi without a stop.
+- The suburban parkways stay mown: no weeds, sedge or sheds.
+- Not taken from the videos: two-story main streets with angled parking, and Spanish moss.

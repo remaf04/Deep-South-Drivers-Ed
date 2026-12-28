@@ -961,3 +961,24 @@ Only these two bodies changed. The other eight files are the same, byte for byte
 - `vehicles.config.js`, physics and wheel positions are unchanged. The wheels stay centered, so the nose is a little longer and the tail a little shorter than on the drawings.
 - 23,396 triangles (Accord) and 24,306 (CR-V) up close, within the Camry's 24,514.
 - The drawings and downloaded models were used for measuring and comparing only. Neither is in the game.
+
+## The other eight vehicles, brought up to the Accord and CR-V
+The Accord and CR-V files did not change by a byte. The other eight got the same depth and sharpness.
+
+- **Ford F-150:** deeper grille openings with two chrome bars that stand out, a strip of light round the headlights, square fog light pockets and tow hooks, C-shaped tail lamps, and a stepped chrome rear bumper with exhaust tips and a hitch.
+- **Chevrolet Silverado 1500:** dark, deep space behind the stacked chrome bars and both pairs of headlights, framed tail lamps, and steps in the corners of the rear bumper.
+- **Ram 1500:** one bold six-sided chrome frame round a deep dark net, slim headlights with bars of light, upright tail lamps with a red band all round, and one large exhaust tip on each side.
+- **Toyota Camry:** crisper exhaust tips with a rolled lip, one clean strip in each fog light, and brighter bands in the lamps. The grille and trunk were already free of badges, and the fin was already there.
+- **Honda Civic:** a darker, deeper upper grille, headlights with two strips of light, larger fog light pockets, and a dark rim round the tail lamps.
+- **Toyota Corolla:** a deeper, wider grille in a black frame, brighter strips in the swept headlights, and a taller lower rear with a recess, fins and exhaust tips.
+- **Toyota RAV4:** squared charcoal plastic over the wheels, silver skid plates in front and behind, chrome-rimmed exhausts, and a spoiler that is black all round.
+- **Chevrolet Equinox:** a net behind the chrome bars of both grille openings, chrome-rimmed fog lights, stronger strips in the headlights, wider charcoal plastic, black roof rails, and chrome-rimmed exhausts.
+- **All eight:** bright spokes over dark rims with visible brake discs.
+- **The seven besides the Camry:** highlights that run straight along the doors and wheel openings, and solid black pillars where the pillars are black.
+
+### Decisions
+- No badges, letters or logos.
+- Sizes, physics and wheel positions are unchanged.
+- 23,396 to 24,682 triangles up close; the limit is 25,000.
+- The two trucks with a single exhaust in real life have one on each side here, because the bodies are mirrored.
+- The drawings and downloaded models were used for measuring and comparing only. Neither is in the game.

@@ -136,7 +136,7 @@ p, q = line("wrap", pts, 18)
 u = np.linspace(0, 1, 18)
 bar("silver", p - q * 0.003, q, 0.007 + 0.024 * np.clip((u - 0.2) / 0.5, 0, 1), 0.010, 4, 0.04)
 # fog light: a bar of light behind the lower edge of the intake
-run("wrap", [W(0.625, 0.366), W(0.71, 0.350), W(0.785, 0.348)], "lampwhite", 0.024, 0.008, 0.030, 5, 0.01, 2)
+run("wrap", [W(0.625, 0.352), W(0.71, 0.344), W(0.800, 0.342)], "lampwhite", 0.018, 0.008, 0.010, 7, 0, 2)
 # the belt's line, handles
 run("side", [(0.985, 0.948), (0.55, 0.922), (-0.26, 0.966), (-0.97, 0.997), (-1.25, 1.045)], "chrome", 0.009, 0.004, 0.0005, 18, 0.03, 2)
 for x, y in F.O["side"]["handles"]:
@@ -188,18 +188,18 @@ for d in (0, 0.036, 0.072):
         0,
         2,
     )
-run("wrap", [(0.60, 0.752), (0.75, 0.771), (0.95, 0.787), (1.28, 0.803)], "lampwhite", 0.007, 0.006, 0.016, 10, 0.01, 2)
-run("wrap", [(1.03, 0.735), (1.13, 0.758), (1.24, 0.784)], "turn", 0.026, 0.008, 0.022, 5, 0.01, 2)
+run("wrap", [(0.60, 0.752), (0.75, 0.771), (0.95, 0.787), (1.28, 0.803)], "lampwhite", 0.012, 0.007, 0.016, 12, 0, 2)
+run("wrap", [(1.03, 0.735), (1.13, 0.758), (1.24, 0.784)], "turn", 0.028, 0.008, 0.022, 5, 0, 2)
 run("wrap", [(1.02, 0.765), (1.12, 0.780), (1.20, 0.792)], "chrome", 0.008, 0.006, 0.022, 4, 0.01, 2)
 # tail lamps: brighter bands in the red, a clear band with the turn signal, the seam of the trunk lid
 bz = lambda z, y: W(z, y, False)
-run("wrap", [bz(0.350, 0.892), bz(0.412, 0.915), bz(0.62, 0.921), X(-2.05, 0.919), X(-1.88, 0.915)], "redlight", 0.011, 0.004, 0.0005, 16, 0.02, 2)
+run("wrap", [bz(0.350, 0.892), bz(0.412, 0.915), bz(0.62, 0.921), X(-2.05, 0.919), X(-1.88, 0.915)], "redlight", 0.015, 0.009, 0.0005, 18, 0.02, 2)
 run(
     "wrap",
     [bz(0.350, 0.880), bz(0.415, 0.822), bz(0.60, 0.818), bz(0.73, 0.806), X(-2.10, 0.816), X(-1.95, 0.862)],
     "redlight",
-    0.010,
-    0.004,
+    0.014,
+    0.009,
     0.0005,
     18,
     0.02,
@@ -216,13 +216,13 @@ for z in (0.612, 0.702):  # their ends lie just inside the opening
     q1 = len(OUT["matte"])
     turned(
         "tip",
-        [(0.036, 0.10), (0.0385, 0.002), (0.0365, -0.002), (0.0345, -0.002), (0.0290, 0.004), (0.0285, 0.030)],
+        [(0.037, 0.10), (0.0395, 0.002), (0.0385, -0.004), (0.0350, -0.004), (0.0300, 0.004), (0.0295, 0.034)],
         axis=0,
         at=(px + 0.006, 0.256, z),
         k=18,
         sharp=50,
     )
-    turned("matte", [(0.0285, 0.030), (0, 0.030)], axis=0, at=(px + 0.006, 0.256, z), k=18)
+    turned("matte", [(0.0295, 0.034), (0, 0.034)], axis=0, at=(px + 0.006, 0.256, z), k=18)
     for m, q_ in (("tip", q0), ("matte", q1)):
         for n_ in range(q_, len(OUT[m])):
             a, b = OUT[m][n_]
@@ -231,7 +231,7 @@ for z in (0.612, 0.702):  # their ends lie just inside the opening
             c0 = np.array([0, 0.256, z])
             r0 = a.mean(1) - c0
             r0[:, 0] = 0
-            inside = (np.linalg.norm(a - c0 - np.stack([a[:, :, 0], 0 * a[:, :, 0], 0 * a[:, :, 0]], 2), axis=2).max(1) < 0.0326) & (m == "tip")
+            inside = (np.linalg.norm(a - c0 - np.stack([a[:, :, 0], 0 * a[:, :, 0], 0 * a[:, :, 0]], 2), axis=2).max(1) < 0.0360) & (m == "tip")
             g = np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])
             want = np.where(inside[:, None], -r0, r0)
             flat_ = np.abs(g[:, 0]) > 0.7 * np.linalg.norm(g, axis=1)
@@ -262,6 +262,7 @@ for j in range(len(prof) - 1):
     e_ = A[:, j + 1] - A[:, j]
     m = unit(np.stack([e_[:, 1], -e_[:, 0], 0 * zz], 1))
     m *= np.where(m[:, 1] * (1 if j < 3 else -1) + (-m[:, 0] * 0.5) < 0, -1, 1)[:, None]
+    m[e < 0.7] = m[e >= 0.7][-1]  # where it runs out, it is too thin to tell
     sheet("gloss", A[:, [j, j + 1]], np.repeat(m[:, None], 2, 1))
 
 

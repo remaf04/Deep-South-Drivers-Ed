@@ -267,9 +267,9 @@ def handles(mat="paint", trim=None):
             bar(trim, p + q * 0.011, q, 0.012 * (1 - 0.5 * np.abs(u) ** 3), 0.005, 2, 0.02)
 
 
-def pipe(y, z, r=0.036, long=0.11, mat="tip", tall=None, square=1.0, out=0.0, k=18):
-    """The end of an exhaust, round or, with square below 1, nearly a box, seen from behind."""
-    px = float(K.find("wrap", [F.back(z, max(y, F.SILL + 0.03))])[0, 0]) - out
+def pipe(y, z, r=0.036, long=0.11, mat="tip", tall=None, square=1.0, out=0.0, k=18, under=None):
+    """The end of an exhaust, round or, with square below 1, nearly a box, seen from behind. under: the height of the bumper that it lies flush with."""
+    px = float(K.find("wrap", [F.back(z, under or max(y, F.SILL + 0.03))])[0, 0]) - out
     a = np.linspace(0, 2 * pi, k, endpoint=False)
     g = lambda x: np.sign(x) * np.abs(x) ** square
     w, h = r, tall or r
@@ -300,6 +300,7 @@ def lip(half=0.60, mat="gloss", tall=1.0, back=-0.012, grow=0.0):
         e_ = A[:, j + 1] - A[:, j]
         m = unit(np.stack([e_[:, 1], -e_[:, 0], 0 * zz], 1))
         m *= np.where(m[:, 1] * (1 if j < 3 else -1) + (-m[:, 0] * 0.5) < 0, -1, 1)[:, None]
+        m[e < 0.7] = m[e >= 0.7][-1]  # where it runs out, it is too thin to tell
         sheet(mat, A[:, [j, j + 1]], np.repeat(m[:, None], 2, 1))
 
 

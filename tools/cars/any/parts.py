@@ -50,10 +50,15 @@ def cowl(wide):
 
 
 def folds():
-    """Bands along the flank on whose borders edges of triangles come to lie, so that a highlight runs straight along them."""
-    for pts, below, above in S.get("folds", []):
-        p = curve(pts)
-        yield Polygon([*(p - [0, below]), *(p + [0, above])[::-1]])
+    """Bands on whose borders edges of triangles come to lie, so that a highlight runs straight along them: (view, outline, of what)."""
+    if S.get("lipfolds"):  # and along the lips over the wheels
+        a, b = S["lipfolds"]
+        for x in (F.AX, -F.AX):
+            yield "side", arch(x, F.ARCH + b).difference(arch(x, F.ARCH + a)).intersection(box(-9, F.R, 9, 9)), "paint"
+    for pts, below, above, *rest in S.get("folds", []):
+        view, of = rest or ("side", "paint")
+        p = curve(pts(F) if callable(pts) else pts)
+        yield view, Polygon([*(p - [0, below]), *(p + [0, above])[::-1]]), of
 
 
 _made = None

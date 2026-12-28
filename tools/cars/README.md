@@ -73,7 +73,9 @@ These are optional; without them, the measured outlines or a usual value are use
 | `mirror`, `mirrorsize`, `inner`, `floor` | Mirrors, wheel houses, and the floor of the bed |
 | `many`, `spare` | Triangles of the skin up close and at 80 m |
 | `keep` | How much the shading counts when triangles are taken away |
-| `folds` | Lines along the flank that edges of triangles follow, so that highlights run straight |
+| `folds` | Lines that edges of triangles follow, so that highlights run straight: along the flank, or with a view and the name of a part, on that part |
+| `lipfolds` | The same round the lips over the wheels: from where to where outside the opening |
+| `soft` | Materials besides the paint that thin trim must not darken |
 | `tuck` | From where below the belt the cabin stops growing wider, so that its foot does not show in the doors |
 
 The rest, such as `lip`, `slant`, `crown` or `steep`, are explained where `any/field.py` reads them.

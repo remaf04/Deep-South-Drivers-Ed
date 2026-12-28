@@ -54,9 +54,12 @@ def ao(p, q, reach=0.55, out=0.0025):
     return k.reshape(-1, len(DIR)).mean(1)[inv.reshape(-1)].reshape(-1, 3)
 
 
+SOFT = ("paint", *getattr(F, "S", {}).get("soft", ()))
+
+
 def shaded(o, at=(0, 0, 0)):
     # paint looks from 16 mm out: under a thin trim, single corners would darken whole panels
-    return {m: (a, b, ao(a + at, b, out=0.016 if m == "paint" else 0.0025)) for m, (a, b) in o.items()}
+    return {m: (a, b, ao(a + at, b, out=0.016 if m in SOFT else 0.0025)) for m, (a, b) in o.items()}
 
 
 HALF, SINGLE, WHEEL, STILL = shaded(HALF), shaded(SINGLE), shaded(WHEEL, (F.AX, R, SIDE)), shaded(STILL, (F.AX, R, SIDE))

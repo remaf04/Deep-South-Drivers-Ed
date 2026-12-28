@@ -1012,7 +1012,7 @@ Four videos about "reference points" (lining up parts of the car with the road) 
 - **Marks on the windshield:** thin yellow lines in the cockpit view that, from the driver's eye, lie on the right spot of the road. They are worked out for each vehicle: the hood hides about 7 ft of road in a sedan and 16 to 19 ft in a pickup.
 - **Tips before a maneuver:** in every drive but Exam Mode, just before a stop, a lane change, a work zone, parking or backing up. At most three times each in a drive, at least 14 seconds apart, never over a warning, never points. `Settings > Driving tips` switches them off.
 - **Traffic Frenzy:** next to `Start driving`, on the same road. Up to 50 cars (36 on phones), closer together. Some drivers cut in, brake hard for nothing, tailgate or weave, 11 to 24 seconds apart, with a warning. The sign counts the miles without a crash.
-- **Mirrors:** each vehicle has its own center and side mirrors, by the photos of its cockpit.
+- **Mirrors:** each vehicle has its own center and side mirrors, by the photos of its cockpit and stills of filmed test drives. Pickups hold theirs on a thick, level arm, the others on a short, broad foot.
 - **Parking lot and fundamentals:** the limit is 15 mph, and points come off only above 20.
 
 ### Decisions

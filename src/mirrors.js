@@ -145,6 +145,12 @@ function limb(a, b, thick, thin) {
 
 /** Side profile, as wide across the car as this. */
 const slab = (points, width) => tinted(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth: width, bevelEnabled: false }).translate(0, 0, -width / 2), PLASTIC);
+/** Seen from behind, points of [across the car, up], this deep along it: with soft edges. */
+function wedge(points, x0, x1) {
+  const soft = 0.007;
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y))), { depth: x1 - x0 - soft * 2, bevelThickness: soft, bevelSize: soft, bevelOffset: -soft, bevelSegments: 2 });
+  return tinted(g.translate(0, 0, x0 + soft).rotateY(Math.PI / 2), PLASTIC);
+}
 const block = (w, h, d, x, y, z, color) => tinted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color);
 
 export class Mirrors {
@@ -208,7 +214,7 @@ export class Mirrors {
         eye.set(side.x - 0.05, side.y - rideHeight, z);
         camera.fov = side.tall;
         aim.set(-Math.cos(out * DEG), 0, Math.sin(out * DEG));
-        shell.geometry = housing(outline(flip(spec.shell), spec.round * 1.4), [[0.002, 1], [0.008, 1.015], [0.03, 1.01], [0.06, 0.93], [0.085, 0.76], [0.1, 0.5]], (y, depth) => (depth > -0.012 || (spec.lower && y < -0.012) ? PLASTIC : PAINT));
+        shell.geometry = housing(outline(flip(spec.shell), spec.round * 1.4), [[0.002, 1], [0.008, 1.015], [0.03, 1.01], [0.06, 0.93], [0.085, 0.76], [0.1, 0.5]], (y, depth) => (depth > -(spec.dark ? 0.05 : 0.012) || (spec.lower && y < -0.012) ? PLASTIC : PAINT));
         over.material.map?.dispose();
         over.material.map = flank(right, size, 0.5 - Math.tan(side.down * DEG) / Math.tan((side.tall / 2) * DEG) / 2, spec.spot);
         over.material.needsUpdate = true;
@@ -239,15 +245,15 @@ export class Mirrors {
     return parts.map((g) => g.translate(ahead, up, 0));
   }
 
-  /** A side mirror's foot on the door, or a pickup's thick arm. */
+  /** A side mirror's short, broad foot on the door, or a pickup's thick, level arm. */
   hold({ foot, shell }, { x, y, z }, side, ahead, up) {
     const inner = Math.max(...shell.map((p) => p[0]));
     const low = Math.min(...shell.map((p) => p[1]));
-    if (foot === 'arm') {
-      const door = [0.79 + ahead, 0.865 + up, side * 0.835 * wide()];
-      return [limb(door, [x + 0.095, y + low * 0.45, side * (z - inner * 0.7)], [0.12, 0.05], [0.075, 0.07]), limb([door[0], door[1] - 0.09, door[2]], door, [0.16, 0.03], [0.12, 0.05])];
-    }
-    return [limb([0.775 + ahead, 0.8 + up, side * 0.85 * wide()], [x + 0.04, y + low * 0.8, side * (z - inner * 0.35)], [0.085, 0.03], [0.055, 0.05])];
+    const door = 0.838 * wide();
+    const belt = 0.87 + up;
+    const at = ([across, high]) => [side * across, high];
+    if (foot === 'arm') return [wedge([[door, belt - 0.05], [door, belt + 0.075], [z - inner * 0.55, y + low * 0.05], [z - inner * 0.55, y + low * 0.85]].map(at), x + 0.055, x + 0.15)];
+    return [wedge([[door, belt - 0.07], [door, belt + 0.03], [z - inner * 0.62, y + low * 0.3], [z - inner * 0.05, y + low * 0.8], [z - inner * 0.15, y + low * 0.98]].map(at), x + 0.03, x + 0.1)];
   }
 
   /** Is this mirror's glass on the screen? */

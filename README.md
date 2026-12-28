@@ -56,7 +56,13 @@ It then runs full screen and without a connection. New versions download by them
 | `src/storefronts.js` | Shop fronts: recessed windows, displays, signs and awnings, and downtown's trim sheet |
 | `src/downtown.js` | Draws downtown and its pedestrians and vans |
 | `src/effects.js` | Draws rain, tire spray, dust, deer, flaggers and cones |
-| `src/railroad.js` | Draws the railroad crossing, its gates and the train |
+| `src/trains.js` | What a freight train is made of, its paint and its horn (pure data) |
+| `src/trainsystem.js` | `createTrainSystem()`: draws the train |
+| `src/track.js` | `createRailroadTrack()`: gravel bed, ties, rails and the crossing panels along any curve |
+| `src/railroad.js` | Draws the crossing's signals and gates |
+| `src/deer.js` | `DEER_CONFIG`, where herds graze and when they run (pure logic) |
+| `src/deerhazard.js` | `createDeerHazard()`: draws the deer |
+| `src/mold.js` | Low-poly shapes built face by face |
 | `src/bodies.js` | Painted and beveled parts for vehicles, and the hood and trunk seen from the driver's seat |
 | `src/vehicles.js` | Whole vehicles put together at three levels of detail, the log truck, and traffic drawn by model |
 | `src/glb.js`, `src/modelshape.js`, `src/nodenames.js` | Turn any `.glb` car into a body for the game: size, direction, wheels, calipers, lights and glass, by the names of its parts |
@@ -69,7 +75,8 @@ It then runs full screen and without a connection. New versions download by them
 | `src/scenery.js` | Puts all landmarks into the country map, with kudzu, valley woods and their light at night |
 | `src/landmarksview.js` | Draws what is built into the roads: bridges, tunnel, water, cuts, cotton, overhead signs |
 | `src/sights.js` | Draws what stands beside the roads: juke joint, diners, courthouse, barn, guitar, monuments |
-| `src/horizon.js` | The rocket and the Atlanta skyline, seen from far away |
+| `src/horizon.js` | The rocket, seen from far away |
+| `src/atlanta.js` | `createAtlantaSkyline()`: the skyline, and the overpass, barrier and lights on the way in |
 | `src/kit.js` | Shapes, lettering and night glow shared by the landmarks |
 | `src/roadside.js` | Guardrails, overhead interstate signs, mile markers and billboards |
 | `src/atlas.js` | Packs many small pictures onto a few big ones, such as all road signs |

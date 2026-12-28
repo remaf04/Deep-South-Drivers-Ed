@@ -68,7 +68,7 @@ function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic,
   const world = build(scene, net);
   const traffic = new TrafficType(net);
   const hazards = new HazardsType(net, traffic);
-  return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons), glows: world.glow ? new Glows(scene) : null, watch: new NightWatch(net), fits: CAR.slug };
+  return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons, world.solids), glows: world.glow ? new Glows(scene) : null, watch: new NightWatch(net), fits: CAR.slug };
 }
 // This one while the loading screen shows; the others when they are first picked
 await loading('Drawing the map', 0.08);
@@ -526,6 +526,7 @@ function setUp(scenario, plan, goingOn = false) {
   placeCar(pose);
   hazards.endless = !!scenario.free;
   hazards.sky = scenario.free && !scenario.skill ? new Sky(settings.values.weather) : null;
+  hazards.dim = isDim();
   hazards.reset(scenario.free && !scenario.skill ? null : { road: trip.road.id, s: trip.s });
   if (plan) {
     if (plan.start) traffic.clearAround(pose.x, pose.z, 100); // the car starts from rest, on a road that may be fast
@@ -1127,4 +1128,4 @@ liftScreen(); // not awaited: the car bodies are files of their own, which wait 
 setUpInstall({ isDriving: () => running });
 setUpSwipes();
 
-if (import.meta.env.DEV) window.sim = { orbit, turnTo, chooseView, get view() { return camView; }, stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, puddles, post, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { get effects() { return effects; }, orbit, turnTo, chooseView, get view() { return camView; }, stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, puddles, post, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

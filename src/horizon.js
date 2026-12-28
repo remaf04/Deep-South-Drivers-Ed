@@ -1,11 +1,11 @@
-// Far silhouettes that haze over with distance: a moon rocket in northern Alabama and Atlanta's skyline. Farther away
-// than the camera reaches they are drawn nearer and as much smaller, which looks the same.
+// Far silhouettes that haze over with distance: here a moon rocket in northern Alabama; Atlanta is in atlanta.js. Farther
+// away than the camera reaches they are drawn nearer and as much smaller, which looks the same.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { frameOf, takePicture, textures } from './impostors.js';
 import { box, pole, tint } from './kit.js';
 import { night } from './nightview.js';
-import { canvasTexture, lambert, random } from './surfaces.js';
+import { lambert } from './surfaces.js';
 
 const NEAREST = 700; // m from the camera at which something farther away is drawn
 const SEEN = 1750;
@@ -13,7 +13,7 @@ const PICTURE_FROM = 360; // m beyond which the rocket is a picture of itself, t
 const SIDES = 16;
 
 /** Lit by its surroundings, but hazed by its true distance. The alpha of the vertex colors is its own light at night. picture: see pictureOf(). */
-function hazy(options, haze, picture = null) {
+export function hazy(options, haze, picture = null) {
   const material = lambert('#ffffff', { vertexColors: !picture, fog: false, ...options });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { night: night.night, haze: haze.amount, hazeTone: haze.tone });
@@ -76,44 +76,6 @@ function pictureOf(g) {
   } };
 }
 
-/** [east, north, width, depth, height, top] from the middle of town. */
-const TOWERS = [
-  [-6, 0, 46, 46, 212, 'spire'], [58, 24, 40, 40, 168, 'crown'], [-66, 12, 36, 36, 176, 'round'], [112, -10, 44, 40, 150, 'step'], [-122, 6, 42, 38, 140, 'point'],
-  [30, -34, 40, 34, 118, ''], [-36, -38, 44, 34, 104, 'step'], [86, 46, 34, 34, 132, ''], [-96, 44, 38, 34, 112, ''], [150, 26, 38, 38, 104, 'crown'], [-160, 28, 40, 36, 96, ''],
-  [186, -4, 42, 40, 78, ''], [-196, 6, 44, 40, 70, ''], [226, 24, 50, 40, 52, ''], [-236, 30, 50, 40, 48, ''], [10, 52, 50, 36, 90, ''], [132, -44, 50, 34, 62, ''], [-140, -40, 54, 34, 58, ''], [66, -48, 40, 30, 72, ''], [-82, -50, 44, 30, 68, ''],
-];
-
-function skyline() {
-  const parts = [];
-  const rnd = random(75);
-  const tones = ['#8d9aa6', '#a39d93', '#7f8c99', '#b0a596', '#94857b', '#8ea3ad'];
-  const add = (g, color, lit, scale) => { // the facade's cells are 24 m wide and 28 m high; scale 0: no windows
-    const t = tint(g, color, lit);
-    const { position, normal, uv } = t.attributes;
-    const shift = [Math.floor(rnd() * 8) / 8, Math.floor(rnd() * 8) / 8];
-    for (let i = 0; i < uv.count; i++) {
-      if (!scale || Math.abs(normal.getY(i)) > 0.6) { uv.setXY(i, 0.004, 0.004); continue; }
-      uv.setXY(i, shift[0] + (Math.abs(normal.getX(i)) > 0.7 ? position.getZ(i) : position.getX(i)) / 96, shift[1] + position.getY(i) / 112);
-    }
-    parts.push(t);
-  };
-  TOWERS.forEach(([e, n, w, d, h, top], i) => {
-    const color = tones[i % tones.length];
-    const [x, z] = [e, -n];
-    if (top === 'round') { add(pole(w / 2, w / 2, h, x, 0, z, 24), color, 0, 1); add(pole(w / 2 + 1, w / 2 + 1, 6, x, h - 10, z, 24), '#ffd9a0', 0.8, 0); return; }
-    add(box(w, h, d, x, h / 2, z), color, 0, 1);
-    if (top === 'spire') { // a gold lattice pyramid under a lit spire
-      add(new THREE.CylinderGeometry(w * 0.07, w * 0.62, 46, 4, 1).rotateY(Math.PI / 4).translate(x, h + 23, z), '#d9a23f', 1, 0);
-      add(pole(2.2, 0.4, 38, x, h + 45, z, 6), '#ffe3a0', 1, 0);
-      add(box(w * 1.01, 3, d * 1.01, x, h - 2, z), '#ffd98a', 0.9, 0);
-    }
-    if (top === 'crown') { add(box(w * 0.7, 14, d * 0.7, x, h + 7, z), color, 0, 1); add(box(w * 0.72, 2.5, d * 0.72, x, h + 14, z), '#dff0ff', 0.8, 0); add(pole(0.8, 0.3, 26, x, h + 14, z, 5), '#c9ced2', 0.2, 0); }
-    if (top === 'step') { add(box(w * 0.66, 18, d * 0.66, x, h + 9, z), color, 0, 1); add(box(w * 0.36, 12, d * 0.36, x, h + 24, z), color, 0, 1); }
-    if (top === 'point') add(new THREE.ConeGeometry(w * 0.7, 34, 4).rotateY(Math.PI / 4).translate(x, h + 17, z), '#7d6a5e', 0.25, 0);
-  });
-  return mergeGeometries(parts);
-}
-
 /** Returns { update(eye, fogColor, storm), glow(glows) }. */
 export function buildHorizon(scene, net) {
   const list = [];
@@ -136,20 +98,6 @@ export function buildHorizon(scene, net) {
   far.picture.frustumCulled = false;
   far.picture.userData.moves = true;
   scene.add(far.picture);
-
-  const cells = (lit) => canvasTexture(512, 512, (ctx, w, h) => { // 4 by 4 storeys of windows, tile upon tile
-    const rnd = random(9);
-    ctx.fillStyle = lit ? '#000' : '#fff'; ctx.fillRect(0, 0, w, h);
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
-      if (y === 31 && x === 0) continue; // the corner that plain walls take their color from
-      if (lit) { if (rnd() < 0.6) continue; ctx.fillStyle = ['#ffd694', '#ffe9bf', '#cfe2ff', '#ffc670'][Math.floor(rnd() * 4)]; ctx.globalAlpha = 0.35 + rnd() * 0.65; } else ctx.fillStyle = ['#5d6c7b', '#6b7b8a', '#53616f'][(x * 7 + y * 3) % 3];
-      ctx.fillRect(x * 16 + 3, y * 16 + 3, 10, 9);
-      ctx.globalAlpha = 1;
-    }
-  });
-  const [day, dark] = [cells(false), cells(true)];
-  for (const map of [day, dark]) map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  add(3190, -60, 0, skyline(), { map: day, emissive: '#ffffff', emissiveMap: dark }, [[-6, 294, 0, '#ff3b2a', 5], [58, 206, -24, '#ff3b2a', 4], [-66, 178, -12, '#ff3b2a', 3], [150, 142, -26, '#ff3b2a', 3]]);
 
   let eye = null;
   return {

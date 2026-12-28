@@ -100,6 +100,9 @@ export const OVERHEAD = [
   ['interstate', 2226, 1, [['85', 'NORTH', 'Greenville', '1 MILE'], ['75', 'SOUTH', 'Atlanta', '\u2193']]],
 ];
 
+/** A road over the interstate on the way into Atlanta: from and to, m to the right of travel, where it meets the hillsides. */
+const FLYOVER = { road: 'interstate', s: 2270, from: -56, to: 88, half: 5.4 };
+
 const toLine = (path, x, z) => {
   let best = 1e9;
   for (let i = 1; i < path.length; i++) {
@@ -123,6 +126,7 @@ export class Land {
   constructor(net) {
     this.net = net;
     this.spans = SPANS.map((span) => ({ ...span, road: net.road[span.road] }));
+    this.flyover = { ...FLYOVER, road: net.road[FLYOVER.road] };
     this.tunnel = { ...TUNNEL, road: net.road[TUNNEL.road] };
     const strip = (o) => { // its piece of road, and the box in which anything can be beside it
       const road = net.road[o.road];
@@ -254,6 +258,10 @@ export class Land {
   taken(x, z) {
     if (this.sites.some((o) => Math.hypot(x - o.x, z - o.z) < o.r || (o.eye && toLine([[o.x, o.z], [o.eye.x, o.eye.z]], x, z) < 9))) return true;
     for (const c of this.channels) if (toLine(c.path, x, z) < c.half + c.bank * 0.75) return true;
+    const { road, s, from, to, half } = this.flyover;
+    const p = this.net.sample(road, s);
+    const [along, lat] = [(x - p.x) * p.dx + (z - p.z) * p.dz, -(x - p.x) * p.dz + (z - p.z) * p.dx];
+    if (Math.abs(along) < half + 5 && lat > from - 6 && lat < to + 6) return true;
     if (this.net.stops.some((stop) => { if (stop.kind !== 'overlook') return false; const { a, o } = stop.local(x, z); return o > 0 && o < 190 && Math.abs(a) < stop.half + 8 + o * 0.35; })) return true;
     for (const cut of this.cuts) { const at = this.beside(cut, x, z); if (at && at.out < 25) return true; }
     return this.fields.some((f) => { const at = this.beside(f, x, z); return at && at.out < FIELD.far + 4; });

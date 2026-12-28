@@ -37,7 +37,7 @@ test('nothing solid stands on the pavement', () => {
       assert.ok(at - s.hx > road.work.shut[0] && at + s.hx < road.work.shut[1] && lat - s.hz > edge + 0.4, `equipment sticks out on ${road.id}`);
       continue;
     }
-    const first = ['a guardrail', 'the tunnel wall'].includes(s.what) && net.near(s.x, s.z).find((hit) => Math.abs(hit.lat) < hit.road.med);
+    const first = ['a guardrail', 'the tunnel wall', 'a concrete barrier', 'a bridge pier'].includes(s.what) && net.near(s.x, s.z).find((hit) => Math.abs(hit.lat) < hit.road.med);
     if (first) { // in the middle of the interstate, on grass
       assert.ok(first.road.med - Math.abs(first.lat) - (s.what === 'a guardrail' ? 0 : Math.min(s.hz, 1.6) - 0.7) > 0.8, `${s.what} at the median's edge at ${first.s.toFixed(0)}`);
       continue;

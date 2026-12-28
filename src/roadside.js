@@ -9,6 +9,7 @@ import { reflective } from './nightview.js';
 import { paint } from './vehicles.js';
 
 const GAP = 3.81; // m from post to post
+const ATLANTA_BARRIER = [2186, 2408]; // m of the interstate with concrete instead, see atlanta.js
 const RAIL = 0.95; // m from the pavement to a guardrail's face
 const PIECE = 52; // posts in one piece
 const SECTION = 400; // m, squares of them drawn or skipped together
@@ -39,6 +40,7 @@ export function railRuns(net) {
       const { work } = road;
       const shut = (work && side !== -1 && s > work.from - 10 && s < work.end + 30)
         || DEER_ZONES.some((zone) => zone.road === road.id && s > zone.from - 70 && s < zone.to + 90)
+        || (!side && road.id === 'interstate' && s > ATLANTA_BARRIER[0] - 6 && s < ATLANTA_BARRIER[1] + 6)
         || (road.rail && Math.abs(s - road.rail.s) < 45)
         || (!side && road.id === CROSSOVER.road && s > CROSSOVER.from - 4 && s < CROSSOVER.to + 4)
         || [...net.land.spans, net.land.tunnel].some((o) => o.road === road && s > o.from - 5 && s < o.to + 5)

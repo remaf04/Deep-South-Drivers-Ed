@@ -117,7 +117,7 @@ export function roadside(net, x, z) {
   const far = intoHills(out, shape.to);
   if (far) y = lerp(y, openLand(net, x, z, out), far);
   const { rail } = net;
-  if (rail && x > rail.west && x < rail.east) y = Math.min(y, rail.h - 0.16 + 1.5 * smoothstep(3, 14, Math.abs(z - rail.z)));
+  if (rail && x > rail.west && x < rail.east) y = Math.min(y, rail.h - 0.26 + 1.6 * smoothstep(3, 14, Math.abs(z - rail.z)));
   if (out > STRIP.end) y = lerp(y, net.chunkHeight(x, z) - 0.2, (out - STRIP.end) / (STRIP.buried - STRIP.end));
   return { y, out, low: deep / (shape.deep - EDGE), paved: false };
 }
@@ -183,11 +183,18 @@ export function layGrid(net) {
     visit(cx, cz, (x, z) => ({ d: stop.distance(x, z), h: stop.level(stop.local(x, z).a) }));
   });
 
-  if (net.rail) { // a level bed for the track
+  const floor = new Float32Array(size).fill(-1e6);
+  if (net.rail) { // a level bed for the track: hills are cut away before it and hollows filled up
     for (let i = 0; i < nx; i++) {
       const x = minX + i * GRID;
       if (x < net.rail.west - GRID || x > net.rail.east + GRID) continue;
-      for (let j = 0; j < nz; j++) if (Math.abs(minZ + j * GRID - net.rail.z) < 12) ceiling[j * nx + i] = Math.min(ceiling[j * nx + i], net.rail.h - 0.5);
+      for (let j = 0; j < nz; j++) {
+        const off = Math.abs(minZ + j * GRID - net.rail.z);
+        if (off > 26) continue;
+        const [n, bed] = [j * nx + i, net.rail.h - 0.55];
+        if (off < 12) ceiling[n] = Math.min(ceiling[n], bed);
+        floor[n] = bed - 0.36 * Math.max(0, off - 7.5);
+      }
     }
   }
 
@@ -200,7 +207,7 @@ export function layGrid(net) {
       const edge = Math.min(x - minX, maxX - x, z - minZ, maxZ - z);
       let h = openLand(net, x, z, out[n]) * smoothstep(0, 200, edge);
       if (weight[n]) h = lerp(sum[n] / weight[n] - EDGE, h, intoHills(out[n], ditchAt(stateWeights(x, z)).to));
-      height[n] = Math.min(ceiling[n], h);
+      height[n] = Math.min(ceiling[n], Math.max(floor[n], h));
     }
   }
   return { minX, minZ, nx, nz, step: GRID, height, out: roadOut, apart: out };

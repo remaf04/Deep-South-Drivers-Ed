@@ -1,10 +1,11 @@
 // Draws the moving parts of the hazards: rain, storm clouds, deer, flaggers, cones and the railroad.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CrossingView } from './railroad.js';
+import { createDeerHazard } from './deerhazard.js';
+import { createTrainSystem } from './trainsystem.js';
+import { isDim } from './sky.js';
 import { CAR } from './garage.js';
-import { eyeShine } from './night.js';
-import { night, PAINT, reflective, whenNight } from './nightview.js';
+import { isNight, night, PAINT, reflective, whenNight } from './nightview.js';
 import { stateWeights } from './network.js';
 import { canvasTexture } from './pictures.js';
 import { Nearest, Puffs } from './pool.js';
@@ -228,81 +229,6 @@ function buildDust(scene, net) {
   };
 }
 
-// ---------------------------------------------------------------- deer
-
-function buildDeer(buck) {
-  const coat = '#8a5f3a';
-  const pale = '#e9dfcb';
-  const parts = [
-    [box(1.05, 0.46, 0.34, 0, 0.98, 0), coat],
-    [box(0.9, 0.08, 0.26, 0, 0.74, 0), pale],
-    [box(0.55, 0.22, 0.2, 0.68, 1.3, 0, 0.95), coat],
-    [box(0.36, 0.2, 0.18, 0.98, 1.56, 0, -0.2), coat],
-    [box(0.08, 0.1, 0.12, 1.17, 1.51, 0, -0.2), '#1d1713'],
-    [box(0.1, 0.22, 0.2, -0.56, 1.08, 0, -0.3), pale],
-    [box(0.05, 0.16, 0.07, 0.84, 1.72, -0.11, 0.4), coat],
-    [box(0.05, 0.16, 0.07, 0.84, 1.72, 0.11, 0.4), coat],
-  ];
-  if (buck) {
-    for (const z of [-1, 1]) {
-      parts.push([box(0.04, 0.4, 0.04, 0.84, 1.88, z * 0.13, 0.35), '#cbb48e'], [box(0.26, 0.04, 0.04, 0.88, 1.98, z * 0.18, 0.4), '#cbb48e']);
-    }
-  }
-  return painted(parts);
-}
-
-class DeerView {
-  constructor(scene) {
-    this.material = lambert('#ffffff', { vertexColors: true, flatShading: true });
-    whenNight((on) => this.material.color.setScalar(on ? 1.9 : 1)); // a pale shape once the beams reach it
-    const leg = painted([[box(0.09, 0.78, 0.09, 0, -0.39, 0), '#6f4a2c']]);
-    this.herd = [true, false].map((buck) => {
-      const group = new THREE.Group();
-      const body = new THREE.Mesh(buildDeer(buck), this.material);
-      const legs = [[0.42, 0.12], [0.42, -0.12], [-0.42, 0.12], [-0.42, -0.12]].map(([x, z]) => {
-        const mesh = new THREE.Mesh(leg, this.material);
-        mesh.position.set(x, 0.8, z);
-        return mesh;
-      });
-      group.add(body, ...legs);
-      group.traverse((m) => { m.castShadow = true; });
-      group.rotation.order = 'YXZ';
-      group.visible = false;
-      scene.add(group);
-      return { group, body, legs, stride: 0 };
-    });
-  }
-
-  /** Two eyes for each animal, as far as the headlights find them. */
-  glow(glows) {
-    for (const { group } of this.herd) {
-      if (!group.visible || group.rotation.x) continue;
-      const { x, y, z } = group.position;
-      const pos = night.beamPos.value;
-      const shine = eyeShine(x - pos.x, z - pos.z, night.beamDir.value, night.beamReach.value);
-      if (!shine) continue;
-      const s = group.scale.x;
-      const [fx, fz] = [Math.cos(group.rotation.y), -Math.sin(group.rotation.y)];
-      for (const side of [-0.11, 0.11]) glows.add(x + (fx * 1.1 - fz * side) * s, y + 1.6 * s, z + (fz * 1.1 + fx * side) * s, '#c8ff8a', 1, shine * 2);
-    }
-  }
-
-  update({ deer, crossing }, alpha, dt) {
-    this.herd.forEach((view, i) => {
-      const d = deer[i];
-      view.group.visible = !!d;
-      if (!d) return;
-      const mix = (k) => d.prev[k] + (d[k] - d.prev[k]) * alpha;
-      view.stride += d.v * dt * 2.6;
-      const hop = d.v > 0 ? Math.abs(Math.sin(view.stride)) * 0.14 : 0;
-      view.group.position.set(mix('x'), mix('y') + hop, mix('z'));
-      view.group.scale.setScalar(d.size);
-      view.group.rotation.set(crossing?.struck ? Math.PI / 2 : 0, -d.heading, 0);
-      view.legs.forEach((leg, k) => { leg.rotation.z = d.v > 0 ? Math.sin(view.stride + (k % 3 ? Math.PI : 0)) * 0.6 : 0; });
-    });
-  }
-}
-
 // ---------------------------------------------------------------- work zones
 
 function paddleFace(text, fill, sides, turn) {
@@ -432,22 +358,22 @@ export function flaggerSpot(net, road, s, dir) {
 const ahead = new THREE.Vector3();
 
 export class Effects {
-  constructor(scene, net, hazards) {
+  constructor(scene, net, hazards, beacons, solids = []) {
     this.net = net;
     this.hazards = hazards;
     this.rain = buildRain(scene);
     this.spray = buildSpray(scene);
     this.sprayers = new Nearest(SPRAYERS); // the student first
     this.dust = buildDust(scene, net);
-    this.deer = new DeerView(scene);
+    this.deer = createDeerHazard(scene, net, solids.filter((o) => o.what === 'a tree'));
     this.work = new WorkView(scene, net, hazards.cones);
-    this.crossing = new CrossingView(scene, net);
+    this.trains = createTrainSystem(scene, net);
   }
 
   glow(glows, eye) {
     this.deer.glow(glows);
     this.work.glow(glows, eye);
-    this.crossing.glow(glows);
+    this.trains.glow(glows);
   }
 
   /** The student's car, as the spray and the dust need it. root: its model. */
@@ -468,8 +394,8 @@ export class Effects {
     if (wet > 0.15) for (const car of this.hazards.traffic.cars) this.sprayers.offer(car, 90); // near enough for their spray to be seen
     this.spray(wet, dt, this.sprayers.slots, this.sprayers.count);
     this.dust(dt, own, wet < 0.15);
-    this.deer.update(this.hazards, alpha, dt);
+    this.deer.update(this.hazards, alpha, dt, { x: root.position.x, z: root.position.z, speed: Math.hypot(velocity.x, velocity.z) }, isNight() ? 'night' : isDim() ? 'dim' : 'noon');
     this.work.update(dt || 1);
-    this.crossing.update(this.hazards, alpha, dt);
+    this.trains.update(this.hazards, alpha, dt);
   }
 }

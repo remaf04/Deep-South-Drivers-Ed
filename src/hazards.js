@@ -5,6 +5,7 @@ import { LANE } from './network.js';
 import { CAR, MPH } from './physics.js';
 import { trafficKind, vehicleOf } from './garage.js';
 import { OPPOSITE } from './traffic.js';
+import { consist, lengthOf, sounding, TRAIN_CONFIG } from './trains.js';
 
 /** Storms cover a stretch of the route: [road, m] to [road, m]. */
 const STORMS = [
@@ -35,12 +36,11 @@ const TRUCKS = [
 const ARROWS = [{ road: 'red-clay-rd', from: 'town-E' }, { road: 'mall-blvd', from: 'arrow-W' }];
 const ARROW_LEAD = 130; // m from the line at which those cars set out
 
-export const TRAIN = { speed: 24, cars: 9, length: 15.5, gap: 1.2, width: 3 };
-const TRAIN_LEAD = 18; // s from the first flash to the train
 const TRAIN_NOTICE = 230; // m before the white line
 export const GATE_DOWN = [4, 9]; // s after the first flash: the arms start down, and are down
 const GATE_UP = 4; // s to rise again
 const BELL_RANGE = 260; // m
+const HORN_RANGE = 620;
 
 const FLAG_GREEN = 14; // s each way when nobody special is waiting
 const FLAG_CLEAR = 1.5;
@@ -57,6 +57,7 @@ export class Hazards {
     net.route.reduce((sum, road) => { this.base.set(road.id, sum); return sum + road.length; }, 0);
     this.sky = null; // the weather chosen for a Free Cruise; otherwise it storms where the route says
     this.clap = 0; // thunder that begins in this step, 0..1
+    this.dim = false; // dawn, dusk or night, when more deer are about
     this.endless = false; // Free Cruise: what happened once can happen again on the next visit
     this.cones = net.workZones.flatMap((zone) => coneLine(net, zone));
     this.reset();
@@ -171,20 +172,21 @@ export class Hazards {
     // Once per drive, with room to stop and nothing else going on.
     if (!this.trainDone && !this.crossing && sign && sign.toLine < TRAIN_NOTICE && sign.toLine > speed * 1.5 + (speed * speed) / 5 + CAR.front) {
       this.trainDone = true;
-      const dir = this.rng() < 0.5 ? 1 : -1;
-      this.train = { dir, x: -dir * TRAIN.speed * TRAIN_LEAD, time: 0 };
+      const pick = this.rng();
+      const dir = pick < 0.5 ? 1 : -1;
+      const { speed: pace, lead, width } = TRAIN_CONFIG;
+      const list = consist(pick);
+      this.train = { dir, x: -dir * pace * lead, time: 0, long: lengthOf(list) };
       rail.active = true;
-      for (let i = 0; i < TRAIN.cars; i++) {
-        this.trainCars.push({ id: `train-${i}`, what: 'a train', index: i, length: TRAIN.length, width: TRAIN.width, v: TRAIN.speed, heading: dir > 0 ? 0 : Math.PI, x: 0, y: rail.h, z: rail.z });
-      }
+      this.trainCars = list.map((car, i) => ({ ...car, id: `train-${i}`, what: 'a train', index: i, width, v: pace, heading: dir > 0 ? 0 : Math.PI, x: 0, y: rail.h, z: rail.z }));
       this.placeTrain();
     }
     const t = this.train;
     if (t) {
       t.time += dt;
-      t.x += t.dir * TRAIN.speed * dt;
+      t.x += t.dir * TRAIN_CONFIG.speed * dt;
       this.placeTrain();
-      const tail = t.x * t.dir - TRAIN.cars * (TRAIN.length + TRAIN.gap);
+      const tail = t.x * t.dir - t.long;
       if (tail > 10) rail.active = false;
       if (tail > -rail.west) { this.train = null; this.trainCars = []; }
     }
@@ -195,20 +197,34 @@ export class Hazards {
   placeTrain() {
     const { dir, x } = this.train;
     for (const c of this.trainCars) {
-      const at = x - dir * (c.index * (TRAIN.length + TRAIN.gap) + TRAIN.length / 2);
+      const at = x - dir * c.behind;
       c.prev = { x: this.train.time ? c.x : at, y: c.y, z: c.z };
       c.x = at;
     }
   }
 
-  /** How loud the crossing is where the driver sits: { bell, rumble }, each 0..1. */
+  /**
+   * How loud the crossing is where the driver sits: { bell, rumble, horn }, each 0..1. pitch: how much higher the horn
+   * sounds while the train comes closer, and lower once it is past.
+   */
   noise(x, z) {
     const { rail } = this.net;
-    if (!rail) return { bell: 0, rumble: 0 };
-    const near = (d) => Math.max(0, 1 - d / BELL_RANGE) ** 2;
-    const train = Math.min(...this.trainCars.map((c) => Math.hypot(c.x - x, c.z - z)), Infinity);
-    return { bell: rail.active ? near(Math.hypot(x, z - rail.z)) : 0, rumble: near(train) };
+    if (!rail) return { bell: 0, rumble: 0, horn: 0, pitch: 1 };
+    const near = (d, range = BELL_RANGE) => Math.max(0, 1 - d / range) ** 2;
+    const train = Math.min(...this.trainCars.map((c) => Math.max(0, Math.hypot(c.x - x, c.z - z) - c.length / 2 + 6)), Infinity);
+    const out = { bell: rail.active ? near(Math.hypot(x, z - rail.z)) : 0, rumble: near(train), horn: 0, pitch: 1 };
+    const t = this.train;
+    if (t) {
+      const [dx, dz] = [t.x - x, rail.z - z];
+      const away = Math.hypot(dx, dz) || 1;
+      out.pitch = 343 / (343 + (dx / away) * t.dir * TRAIN_CONFIG.speed);
+      if (this.horn) out.horn = near(away, HORN_RANGE);
+    }
+    return out;
   }
+
+  /** The engineer is sounding the horn. */
+  get horn() { return !!this.train && sounding((-this.train.x * this.train.dir) / TRAIN_CONFIG.speed); }
 
   // ---------------------------------------------------------------- log trucks
 
@@ -329,9 +345,10 @@ export class Hazards {
       width: edge * 2,
     };
     const animal = (behind, size, offset) => ({
-      id: `deer-${behind}`, what: 'a deer', length: 1.7 * size, width: 0.55, size, behind, offset, along: 0, v: 0, buck: size === 1,
+      id: `deer-${behind}`, what: 'a deer', length: 1.5 * size, width: 0.45, size, behind, offset, along: 0, v: 0, buck: size === 1,
     });
-    this.deer.push(animal(0, 1, 0), animal(4.5, 0.75, 1.6));
+    this.deer.push(animal(0, 1, 0), animal(4.5, 0.8, 1.6));
+    if (this.dim) this.deer.push(animal(8, 0.88, -1.4)); // where there is one there are more
     for (const deer of this.deer) {
       this.placeDeer(deer, this.crossing);
       deer.prev = { x: deer.x, y: deer.y, z: deer.z };

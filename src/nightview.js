@@ -251,7 +251,11 @@ export function lightPools(scene, spots, tint = '#ffd9a0', strength = 0.13) {
   });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, spots.length);
   const m = new THREE.Matrix4();
-  spots.forEach(({ x, y, z, r }, i) => mesh.setMatrixAt(i, m.makeScale(r, 1, r).setPosition(x, y, z)));
+  const [turn, up, normal, at, size] = [new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  spots.forEach(({ x, y, z, r, rise = [0, 0] }, i) => { // rise: how steep the ground is towards +x and +z
+    turn.setFromUnitVectors(up, normal.set(-rise[0], 1, -rise[1]).normalize());
+    mesh.setMatrixAt(i, m.compose(at.set(x, y, z), turn, size.set(r, 1, r)));
+  });
   mesh.computeBoundingSphere();
   whenNight((on) => { mesh.visible = on; });
   scene.add(mesh);

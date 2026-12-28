@@ -7,6 +7,7 @@ import { glide, VehicleAudio } from './audio/vehicleAudio.js';
 import { DEFAULT, vehicleOf } from './garage.js';
 import { Radio } from './radio.js';
 import { OFF } from './songs.js';
+import { CHIME } from './trains.js';
 
 const OPEN = 18000; // Hz: nothing in between
 const INSIDE = 0.82; // of the loudness outside
@@ -141,6 +142,39 @@ export class Sound {
     }
   }
 
+  /** The train's air horn: five chimes at once, held for as long as level is above 0. pitch: 1 as it is on the engine. */
+  blow(level, pitch) {
+    const { ctx } = this;
+    const t = ctx.currentTime;
+    if (level > 0.004 && !this.air) {
+      const gain = new GainNode(ctx, { gain: 0 });
+      const tone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1500, Q: 0.7 });
+      const bells = CHIME.map((hz, i) => {
+        const osc = new OscillatorNode(ctx, { type: 'sawtooth', frequency: hz, detune: [-5, 4, -2, 6, 0][i] });
+        const share = new GainNode(ctx, { gain: [0.24, 0.2, 0.2, 0.17, 0.12][i] });
+        osc.connect(share).connect(tone);
+        osc.start(t + i * 0.012); // the air reaches them one after another
+        return osc;
+      });
+      const breath = new AudioBufferSourceNode(ctx, { buffer: this.noise, loop: true });
+      const hiss = new GainNode(ctx, { gain: 0.05 });
+      breath.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 900, Q: 0.6 })).connect(hiss).connect(tone);
+      breath.start(t);
+      tone.connect(gain).connect(this.outside);
+      this.air = { gain, bells, sources: [...bells, breath] };
+    }
+    if (!this.air) return;
+    const { gain, bells, sources } = this.air;
+    if (level > 0.004) {
+      glide(gain.gain, level * 0.5, t, 0.07);
+      bells.forEach((osc, i) => glide(osc.frequency, CHIME[i] * pitch, t, 0.05));
+      return;
+    }
+    glide(gain.gain, 0, t, 0.09); // and it dies away between the trees
+    for (const source of sources) source.stop(t + 0.7);
+    this.air = null;
+  }
+
   get level() { return 0.8 * this.volume * this.step.share * (this.ducked ? 0.35 : 1); }
   get muted() { return this.step.share === 0; }
 
@@ -240,10 +274,10 @@ export class Sound {
   }
 
   /**
-   * Every frame. dt: s; car: { speed, throttle, reversing }; inside: the view from the seat; crossing: { bell, rumble },
-   * 0..1 by distance from the railroad crossing and the train; strip: 0..1, tires on the strips in the shoulder; traffic: { cars, ear, toEar }, see passing.js.
+   * Every frame. dt: s; car: { speed, throttle, reversing }; inside: the view from the seat; crossing: { bell, rumble, horn, pitch },
+   * from Hazards.noise(); strip: 0..1, tires on the strips in the shoulder; traffic: { cars, ear, toEar }, see passing.js.
    */
-  update({ dt, car, running, inside = false, rain = 0, strip = 0, crossing: { bell = 0, rumble = 0 } = {}, night = false, traffic = null }) {
+  update({ dt, car, running, inside = false, rain = 0, strip = 0, crossing: { bell = 0, rumble = 0, horn = 0, pitch = 1 } = {}, night = false, traffic = null }) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const { speed } = car;
@@ -255,6 +289,7 @@ export class Sound {
       this.nextStrike = t + 0.34;
       this.strike(bell);
     }
+    this.blow(running ? horn : 0, pitch);
     const buzz = rattle(running ? strip : 0, speed);
     glide(this.stripGain.gain, buzz.level, t, 0.03);
     glide(this.strip.frequency, buzz.hz, t, 0.05);

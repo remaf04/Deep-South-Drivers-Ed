@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { KUDZU, OVERHEAD, VALLEY } from './landmarks.js';
 import { buildLandmarks, tide } from './landmarksview.js';
 import { buildSights } from './sights.js';
+import { createAtlantaSkyline } from './atlanta.js';
 import { buildHorizon } from './horizon.js';
 import { ASPHALT, drape } from './world.js';
 import { lightPools } from './nightview.js';
@@ -49,6 +50,7 @@ export function buildScenery(scene, net, solids, earth) {
   const built = buildLandmarks(scene, net, solids, earth, OVERHEAD, trees);
   const [sights, lots] = buildSights(scene, net, solids, trees);
   const horizon = buildHorizon(scene, net);
+  const atlanta = createAtlantaSkyline(scene, net, solids);
   vines(net, trees);
   valleyWoods(net, trees);
   const all = [...built, ...sights];
@@ -61,11 +63,13 @@ export function buildScenery(scene, net, solids, earth) {
     trees,
     glow(glows, eye) {
       horizon.glow(glows);
+      atlanta.glow(glows, eye);
       for (const { x, y, z, color, size, power, f } of lamps) if (Math.hypot(x - eye.x, z - eye.z) < GLOWS) glows.add(x, y, z, color, size, power, f[0], f[1]);
     },
     update(eye, fog, storm) {
       tide.value = (performance.now() / 1000) % 1000;
       horizon.update(eye, fog, storm);
+      atlanta.update(eye, fog, storm);
     },
   };
 }

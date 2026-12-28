@@ -341,7 +341,8 @@ function buildDecals(scene, net) {
     if (back) put(paint, ribbon(net, road, { s0: back - 0.6, s1: back, left: -LANE + 0.1, right: -0.2, lift: 0.03, uv: () => [0, 0] }));
   }
   if (net.rail) {
-    const { road, line, back } = net.rail;
+    const { rail } = net;
+    const { road, line, back } = rail;
     for (const [s0, side] of [[line, 1], [back - 0.6, -1]]) {
       put(paint, ribbon(net, road, { s0, s1: s0 + 0.6, left: side > 0 ? 0.2 : -LANE + 0.1, right: side > 0 ? LANE - 0.1 : -0.2, lift: 0.03, uv: () => [0, 0] }));
     }
@@ -349,10 +350,12 @@ function buildDecals(scene, net) {
       ctx.strokeStyle = ctx.fillStyle = WHITE;
       ctx.lineWidth = w * 0.09;
       for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(w * 0.08, h * (0.5 - d * 0.42)); ctx.lineTo(w * 0.92, h * (0.5 + d * 0.42)); ctx.stroke(); }
-      signText(ctx, 'R', w * 0.18, h * 0.5, w * 0.34);
-      signText(ctx, 'R', w * 0.82, h * 0.5, w * 0.34);
+      ctx.fillRect(0, 0, w, h * 0.05); ctx.fillRect(0, h * 0.95, w, h * 0.05);
+      signText(ctx, 'R', w * 0.17, h * 0.5, w * 0.46, w * 0.3);
+      signText(ctx, 'R', w * 0.83, h * 0.5, w * 0.46, w * 0.3);
     });
-    for (const [s0, dir] of [[line - 62, 1], [back + 56, -1]]) {
+    // Once well ahead, and again 15 m before the track
+    for (const [s0, dir] of [[line - 62, 1], [back + 56, -1], [rail.s - 21, 1], [rail.s + 15, -1]]) {
       if (s0 + 6 > road.length) continue;
       put(mark, ribbon(net, road, {
         s0, s1: s0 + 6, left: dir > 0 ? 0.6 : -LANE + 0.6, right: dir > 0 ? LANE - 0.6 : -0.6, lift: 0.03, step: 2,
@@ -1368,7 +1371,7 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
   const fenced = fenceLine(net);
   const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || underWires(wires, x, z) || fenced(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, [...south?.trees ?? [], ...plantWalls(net, views)]);
   yield ['Setting out the cones', 0.93];
-  buildTrack(scene, net, solids);
+  const track = buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
   const strungAt = buildPoles(scene, net, solids);
   buildRails(scene, net, solids);
@@ -1390,6 +1393,7 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
       shadeFeet(position);
       strungAt(position);
       verge(position);
+      track(position);
       still ??= scene.children.filter((o) => o.userData.still);
       for (const o of still) {
         const { x, z, r, from = -Infinity, to = DETAIL_DISTANCE } = o.userData.still;

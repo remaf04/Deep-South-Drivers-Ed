@@ -746,7 +746,7 @@ Same look, physics, controls and Milestones 1–30; less work for the phone's gr
 - Traffic is grouped by model: every Camry at the same distance is one draw, whatever its color and whichever lamps are lit.
 - Downtown's shops and parked cars are cut into squares, so that streets out of view cost nothing.
 - The pictures of trees are taken when the game starts, from four sides, with the direction of every surface. That way they take the light like the real ones at any time of day.
-- The Atlanta skyline stays a real shape. It is one draw of about 600 triangles, and it is seen from too many sides for one picture.
+- The Atlanta skyline stays a real shape, because it is seen from too many sides for one picture. It is four draws of instanced towers, trees and tops (see "Freight trains, deer and Atlanta as numbers").
 - Rain was already one fixed set of drops. Spray and dust used to make small objects while driving, and no longer do.
 - The road lookups of the physics still use a little short-lived memory. They were left alone so that driving stays exactly the same.
 
@@ -1214,3 +1214,60 @@ The time of day sets haze and light; each state changes the haze a little.
 - A state is what stands there on the map, so a drive along US 82 changes from Georgia to Mississippi without a stop.
 - The suburban parkways stay mown: no weeds, sedge or sheds.
 - Not taken from the videos: two-story main streets with angled parking, and Spanish moss.
+
+## Freight trains, deer and Atlanta as numbers
+
+Ten videos of freight trains in Mississippi, white-tailed deer and Atlanta's skyline were the reference. Only their still pictures could be looked at. No deer shows in any of those stills, so the deer's sizes and colors come from general knowledge of the southeastern animal.
+
+### Freight trains: `createTrainSystem(scene, net)`
+
+| | |
+|---|---|
+| Speed, warning | 54 mph; lights flash 18 s before the nose is on the road |
+| Train | 2 engines and 9 cars; every kind of car turns up at least once; a new mix each time |
+| Engine | 22.4 m long, 4.85 m high, 3.1 m wide, six axles |
+| Boxcar, covered hopper, tank car | 17.2, 17.9 and 18.2 m long; 4.6 to 4.75 m high; 28%, 28% and 18% of the cars |
+| Double-stack well car | 21.6 m long, 6.15 m high; two containers of 40 or 53 ft; 26% |
+| Black livery | body `#26282c`, stripes `#eceae4`, sill `#d9d7d0`, steps `#e0a51c` |
+| Red livery | cab `#d5311f`, slanted band `#ece8dc`, hood `#26282e`, sill `#e0a51c` |
+| Lights | headlight `#fff1cf`; two ditch lights `#ffe9b8` that take turns at 1.1 Hz while the horn sounds |
+| Horn | two long, one short, one long: 15.5 to 12.6, 11.4 to 8.5, 7.4 to 6.5 s before the road, then from 5.3 s until the nose is on it; 311, 370, 415, 494 and 622 Hz |
+
+The colors are those of the two railroads in the videos. Their names, horse head and noodle emblem are trademarks and stay out of a public game: these engines say DEEP SOUTH.
+
+### Railroad track: `createRailroadTrack(scene, curve, options)`
+
+| | |
+|---|---|
+| Ballast | 3.8 m wide on top, 5.4 m at the foot, 0.4 m high; stone `#6f6a63`, rust `#8a5a3e` along the middle; it darkens down the slopes and thins out over 0.75 m of grass |
+| Ties | 2.6 x 0.22 x 0.15 m, one every 0.55 m, `#3b322b` to `#2b241f`, each turned a little |
+| Rails | gauge 1.435 m; web `#5a3b2a`, matte; top `#9ea4ab`, metalness 0.85, roughness 0.25 |
+| Crossing | dark rubber panels of 2.44 m, level with the road; R X R and a stop bar 15 m before the track; black and white crossbucks, flashing lights, striped arms |
+| Beside it | yellow mileposts, a silver and a rusty relay box, weeds along the gravel |
+| Distance | ties and plates within 180 m of the driver, clips within 45 m, weeds within 90 m; farther off one textured strip |
+
+Hills are cut and hollows filled to 0.55 m below the crossing's height, so that the bed always lies on the ground.
+
+### Deer: `createDeerHazard(scene, net, trees, month)`
+
+| | |
+|---|---|
+| Height at the shoulder | buck 0.9 m, doe 0.8 m, yearling 0.68 m |
+| Summer coat (April to September) | back `#8f4f2b`, side `#a8623a` |
+| Winter coat | back `#6a5847`, side `#8c7560` |
+| Belly, throat, rump, underside of the tail | `#f0e9dc` |
+| Where | 15 to 27 m from the pavement, within 30 m of at least five trees; none in towns or between the malls |
+| When | 35% of the herds at noon, all at dawn and dusk, 75% at night |
+| Behavior | they graze; heads come up at 85 m; they run for the trees at 42 m from a moving car, 20 m from a slow one, at 11.5 m/s with the tail up |
+
+These herds always run away from the road. The deer that jump in front of the car are the same three places as before, now with a third animal at dawn, dusk and night.
+
+### Atlanta: `createAtlantaSkyline(scene, net, solids)`
+
+| | |
+|---|---|
+| Towers | 12 drawn after the real shapes (gold lattice pyramid 238 m, round glass hotel 212 m, stepped crown, twin temples, staircase slab) and 58 lower ones in two humps, Midtown and Downtown |
+| At their feet | 64 brick buildings of 9 to 24 m, a stadium with a petal roof, a big wheel, 170 tree crowns |
+| Windows | 3 x 3.5 m each; 40% lit at night in four tones, some floors all lit, some dark |
+| Seen from | 1,750 m; it fades into the haze |
+| The way in, interstate 2,186 to 2,408 m | concrete barrier 1.06 m high, lights of 11.5 m with two arms every 44 m, an overpass with 6.9 m to its surface, a sound wall, a message board |

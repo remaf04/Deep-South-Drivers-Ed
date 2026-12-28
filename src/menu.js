@@ -2,7 +2,7 @@
 import { STATE_NAMES, stateAt } from './network.js';
 import { CLASS_NAMES, titleOf, VEHICLES, vehicleOf } from './garage.js';
 import { TIMES } from './daylight.js';
-import { ROADS, SKIES, START } from './quickdrive.js';
+import { DOWNTOWN, ROADS, SKIES, START } from './quickdrive.js';
 import { VIEWS } from './views.js';
 
 export const STATE_COLORS = { MS: '#8fc1ff', AL: '#ff9b7a', TN: '#ffd84d', GA: '#a4e27c' };
@@ -26,9 +26,9 @@ export function draw(parent, name, attributes, text) {
 }
 
 /** The roads' real centerlines, split wherever one crosses a state line: [{ road, state, d }]. */
-export function centerlines(net) {
+export function centerlines(net, roads = net.route) {
   const paths = [];
-  for (const road of net.route) {
+  for (const road of roads) {
     let run = null;
     for (const p of road.points.filter((q, i) => i % 5 === 0 && (!road.accel || q.s > road.accel.from))) {
       const at = `${p.x.toFixed(0)} ${p.z.toFixed(0)}`;
@@ -44,6 +44,7 @@ export function centerlines(net) {
   return paths;
 }
 export const MAP_BOX = '-150 -2150 3350 2320';
+const WIDE_BOX = '-150 -2150 4990 2320'; // with the way into Atlanta
 export function nameStates(map) {
   for (const [state, x, y] of [['MS', 760, -360], ['AL', 1010, -1180], ['TN', 2230, -1660], ['GA', 2070, -480]]) draw(map, 'text', { x, y }, STATE_NAMES[state]);
 }
@@ -148,9 +149,12 @@ export class Menu {
 
   buildRoads() {
     const map = $('quick-map');
-    map.setAttribute('viewBox', MAP_BOX);
-    this.lines = centerlines(this.net).map(({ road, state, d }) => ({ road, node: draw(map, 'path', { d, stroke: STATE_COLORS[state], 'data-road': road }) }));
+    map.setAttribute('viewBox', WIDE_BOX);
+    const more = this.net.roads.filter((r) => (r.city && !r.stub) || r.type === 'freeway' || r.beside);
+    const listed = (road) => (ROADS[road] ? road : this.net.road[road].city ? DOWNTOWN.road : 'atl-connector');
+    this.lines = [...centerlines(this.net), ...centerlines(this.net, more).map((o) => ({ ...o, road: listed(o.road) }))].map(({ road, state, d }) => ({ road, node: draw(map, 'path', { d, stroke: STATE_COLORS[state], 'data-road': road }) }));
     nameStates(map);
+    draw(map, 'text', { x: 4220, y: -150 }, 'Atlanta');
     this.pin = draw(map, 'path', { class: 'pin', d: 'M-95 -70L95 0L-95 70L-45 0Z' });
     map.addEventListener('click', ({ target }) => {
       const { road } = target.dataset;
@@ -191,8 +195,9 @@ export class Menu {
       this.key = key;
       const kept = list.contains(document.activeElement);
       this.listed = this.quick.search(words, road, heading);
+      if (!words.trim() && road !== DOWNTOWN.road) this.listed.unshift(this.quick.along(DOWNTOWN.road, DOWNTOWN.heading).find((p) => p.id === DOWNTOWN.place)); // straight into town from anywhere
       list.replaceChildren(...this.listed.map((p, i) => make('label', {}, make('input', { type: 'radio', name: 'quick-place', value: i }), make('span', { className: p.stop ? 'stop' : p.id === START ? '' : 'sight' },
-        make('b', { textContent: p.name }), make('i', { textContent: miles(p.miles) }), ...(words.trim() ? [make('small', { textContent: `On ${this.quick.way(p.road, p.heading).name}` })] : [])))));
+        make('b', { textContent: p.name }), make('i', { textContent: p.id === DOWNTOWN.place ? 'Downtown' : miles(p.miles) }), ...(words.trim() ? [make('small', { textContent: `On ${this.quick.way(p.road, p.heading).name}` })] : [])))));
       $('no-place').hidden = this.listed.length > 0;
       this.mark(place, road);
       if (kept) list.querySelector('input:checked')?.focus({ preventScroll: true });
@@ -220,7 +225,7 @@ export class Menu {
     $('pick-road').textContent = way.name;
     $('pick-place').textContent = from.name;
     for (const [id, value] of [['pick-weather', values.weather], ['pick-time', values.time], ['pick-view', values.view]]) $(id).value = value;
-    $('sum-way').textContent = place === START ? `${way.name}, from the start` : `${way.name}, from ${from.name}`;
+    $('sum-way').textContent = place === DOWNTOWN.place ? `Downtown Atlanta, ${way.name}` : place === START ? `${way.name}, from the start` : `${way.name}, from ${from.name}`;
     $('sum-rest').textContent = [car, TIMES[values.time].name, values.weather === 'changing' ? 'Changing weather' : SKIES[values.weather]].join(' · ');
     $('sum-view').textContent = ` · ${VIEWS[values.view]} view`;
   }

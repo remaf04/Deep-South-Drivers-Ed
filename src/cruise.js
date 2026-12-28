@@ -8,6 +8,7 @@ const PARKED = 0.6; // s at rest
 const STILL = 0.15; // m/s
 const LOST = 170; // m from any road
 const AHEAD = 1000; // m from which a stop is announced
+const EXIT_AHEAD = 900; // and the exit into Atlanta
 export const LOT_LIMIT = 15; // mph
 
 /** from: a stop to start in, or { road, s, dir }: see QuickDrive.start(). Without it, the first welcome center. */
@@ -63,6 +64,12 @@ export class CruiseTrip {
       const right = dir === next.side;
       return { move: right ? 'right' : 'left', text: `${next.name} on the ${right ? 'right' : 'left'}`, feet: Math.max(0, ahead(next.entry(dir))) * FEET };
     }
+    if (road.exit && dir > 0) { // the way into town
+      const { s: from, apart } = road.exit;
+      if (ahead(from + apart) > 0 && ahead(from) < EXIT_AHEAD) return { move: 'right', text: 'Exit Right \u2192 Downtown Atlanta', feet: Math.max(0, ahead(from)) * FEET };
+    }
+    if (road.beside) return { move: 'straight', text: 'Downtown Atlanta. Slow down for the lights', feet: Math.max(0, ahead(road.length)) * FEET };
+    if (road.city && !road.stub) return { ...cruising, text: `Atlanta, ${road.name}` };
     const end = closedEnd(road, dir);
     if (end !== null) {
       const gap = road.id === CROSSOVER.road ? (CROSSOVER.from + CROSSOVER.to) / 2 : null;
@@ -79,6 +86,7 @@ export class CruiseTrip {
     if (inStop) return inside(inStop, inStop.local(x, z).a);
     let best = null;
     for (const road of net.roads) {
+      if (road.city && road.stub) continue; // too short to stand in
       for (const p of road.points) {
         const d = (p.x - x) ** 2 + (p.z - z) ** 2;
         if (!best || d < best.d) best = { d, road, p };

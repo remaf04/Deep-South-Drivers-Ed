@@ -129,7 +129,7 @@ const under = (d, ditched) => (ditched ? Math.max(-2, -0.95 + 0.11 * (d - 3.2)) 
 
 /** The grid of heights: { minX, minZ, nx, nz, step, height, out: m to the nearest pavement, apart: or stop }. */
 export function layGrid(net) {
-  const minX = -480, maxX = 3480, minZ = -2480, maxZ = 480;
+  const minX = -480, maxX = 5032, minZ = -2480, maxZ = 480;
   const nx = (maxX - minX) / GRID + 1;
   const nz = (maxZ - minZ) / GRID + 1;
   const size = nx * nz;
@@ -207,6 +207,8 @@ export function layGrid(net) {
       const edge = Math.min(x - minX, maxX - x, z - minZ, maxZ - z);
       let h = openLand(net, x, z, out[n]) * smoothstep(0, 200, edge);
       if (weight[n]) h = lerp(sum[n] / weight[n] - EDGE, h, intoHills(out[n], ditchAt(stateWeights(x, z)).to));
+      const even = net.city?.leveled(x, z);
+      if (even) h = lerp(h, net.city.level - net.city.pit(x, z), even);
       height[n] = Math.min(ceiling[n], Math.max(floor[n], h));
     }
   }

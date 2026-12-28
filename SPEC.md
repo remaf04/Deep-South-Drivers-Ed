@@ -1320,3 +1320,52 @@ These herds always run away from the road. The deer that jump in front of the ca
 | `driver` | sits with hands at ten and two, which follow the wheel up to 0.75 rad |
 
 - **Drivers:** from the student's own seat, the arms and hands are the same rig. In every other car the driver is worked out behind the glass by the window shader (head, hair, shoulders, both arms), so they cost no triangles. Parked cars are empty.
+
+## Drivable Atlanta as numbers
+
+Atlanta is part of the same seamless country map, not a level of its own: `src/cityplan.js` holds the plan (pure data and
+maths), `src/cityview.js` draws it with the pieces of
+`src/streetkit.js` (shared with the downtown test), `src/walkers.js` moves the people. The graded four-state route is unchanged.
+
+### Route layout
+
+Compressed road-trip scale: 9.9 km from the start in Mississippi to downtown, 7.5 minutes at the posted limits (6 at a steady 60 mph).
+
+| Segment | Road | Length | Lanes | Limit |
+| --- | --- | --- | --- | --- |
+| Mississippi and Alabama | US-82, Delta Highway, Pine Road, Red Clay Road, County Road 12 | as before | 2 | 35 to 55 |
+| Tennessee foothills | on-ramp and interstate, as before | 2.4 km | 4 | 65, 35 in the bends |
+| `HIGHWAY_TO_ATLANTA` | `atl-connector`, from the east arm of the parkway lights | 2.5 km | 6, divided by a jersey barrier | 45, 65, 55, 45, 35 |
+| Exit | `atl-exit`, leaves the right lane by a lane of its own | 0.55 km | 1 | 55, 45, 30 |
+| `ATLANTA_CITY` | five avenues by five streets, 110 m apart: 4 by 4 blocks | 440 m square | 4 | 30 |
+
+* The freeway climbs northeast, then bends southeast into a straight of 300 m that points at the towers: they come up over
+  the trees about 1.2 km ahead. The exit lane opens on that straight, and the freeway curves away to the left. It ends at the
+  east side of the grid, which is also the way out of town.
+* Overhead signs: I-20 East and Atlanta, I-75/I-85, the exit half a mile and a quarter mile before it, and the exit itself. The cruise card
+  says "Exit Right → Downtown Atlanta" from 900 m before the ramp.
+* The biome runs from Georgia pines and red banks into suburbs: apartment and office blocks between the trees, tall lights
+  on the barrier, then the city.
+
+### `ATLANTA_CITY`
+
+* Streets: four lanes, no parking lane, curbs of 0.15 m, sidewalks of 4.2 m, crosswalks and WALK signs at all 25 lights.
+* Every block is flat at 4 m. The country's ground is lowered under it, so nothing floats and nothing pokes through.
+* Each block has four parcels, each flush with the sidewalk on two sides: a glass tower on a podium of shops, a brick
+  building with shops below, or a parking deck. One block is a park with a ring fountain.
+* All around the grid stand more buildings. Side streets end after 45 m at concrete barriers with a building across the way behind them, and the outer avenues
+  make a loop, so there is no way to fall out of town.
+* People wait at crosswalks, stroll round the blocks and stand outside the shops. Drivers must yield as downtown.
+* Up to 24 cars, 88% of them put on the city's own streets while the student is there.
+
+### Streaming
+
+* Physics: only solids within 12 m of the car have a body (as everywhere), so the whole city costs nothing at rest.
+* Streets, shops, lamps, signals and trees are drawn within 420 m of the city, people within 135 m (simpler ones beyond 38 m), walkers move within 230 m.
+* Merged scenery of the country is switched off in town where it is more than 460 m away, and comes back on the way out. It is not
+  taken out of memory, so there is no pause at the city limits.
+* Towers, blocks round the grid, lamps, signals and trees are `InstancedMesh`.
+
+### Start in Atlanta
+
+The Start list has "Start in Atlanta" at the top for every road: it puts the car on Peachtree Street in the grid.

@@ -98,6 +98,11 @@ export const OVERHEAD = [
   ['interstate', 1118, 1, [['75', 'SOUTH', 'Atlanta', '\u2193'], ['85', 'SOUTH', 'Montgomery', '2 MILES']]],
   ['interstate', 1128, -1, [['65', 'SOUTH', 'Birmingham', '1 MILE']]],
   ['interstate', 2226, 1, [['85', 'NORTH', 'Greenville', '1 MILE'], ['75', 'SOUTH', 'Atlanta', '\u2193']]],
+  ['atl-connector', 120, 1, [['20', 'EAST', 'Atlanta', '\u2193'], ['20', 'EAST', 'Augusta', '\u2193']]],
+  ['atl-connector', 215, 1, [['20', 'EAST', 'Atlanta', '\u2193'], ['75', 'SOUTH', 'Downtown Atlanta', '1/2 MILE']]],
+  ['atl-connector', 620, 1, [['20', 'EAST', 'I-75 / I-85', '\u2193'], ['75', 'SOUTH', 'Downtown Atlanta', '1/4 MILE']]],
+  ['atl-connector', 985, 1, [['20', 'EAST', 'Midtown', '\u2193'], ['75', 'SOUTH', 'Downtown Atlanta', 'EXIT \u2198']]],
+  ['atl-connector', 2080, -1, [['20', 'WEST', 'Birmingham', '\u2193'], ['75', 'NORTH', 'Chattanooga', '6 MILES']]],
 ];
 
 /** A road over the interstate on the way into Atlanta: from and to, m to the right of travel, where it meets the hillsides. */
@@ -256,6 +261,7 @@ export class Land {
 
   /** Is the ground here in the water, a cut, a field, the view from the overlook or a sight's yard? No tree grows there. */
   taken(x, z) {
+    if (this.net.city?.taken(x, z)) return true;
     if (this.sites.some((o) => Math.hypot(x - o.x, z - o.z) < o.r || (o.eye && toLine([[o.x, o.z], [o.eye.x, o.eye.z]], x, z) < 9))) return true;
     for (const c of this.channels) if (toLine(c.path, x, z) < c.half + c.bank * 0.75) return true;
     const { road, s, from, to, half } = this.flyover;

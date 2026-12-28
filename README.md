@@ -79,6 +79,9 @@ It then runs full screen and without a connection. New versions download by them
 | `src/atlanta.js` | `createAtlantaSkyline()`: the skyline, and the overpass, barrier and lights on the way in |
 | `src/edges.js`, `src/edgesview.js`, `src/mud.js` | the edges of the world: pine belt, pasture fences, closed road ends, soft ground |
 | `src/recovery.js` | what state the car is in after a crash, and when `Reset to Road` is offered |
+| `src/cityplan.js`, `src/cityview.js` | Drivable Atlanta: the plan of the freeway, the exit and the 4 by 4 blocks, and how they are drawn |
+| `src/streetkit.js` | Sidewalk slabs, brick buildings with shops and WALK signs, for Atlanta and the downtown test |
+| `src/walkers.js` | People on foot in towns with signals: waiting, crossing, strolling, standing about |
 | `src/human.js`, `src/humanview.js` | `createHumanCharacter()`: people, their clothes, gait and poses, and the crowd that draws them |
 | `src/kit.js` | Shapes, lettering and night glow shared by the landmarks |
 | `src/roadside.js` | Guardrails, overhead interstate signs, mile markers and billboards |

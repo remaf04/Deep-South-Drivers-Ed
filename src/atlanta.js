@@ -1,16 +1,19 @@
 // Atlanta: the skyline over the trees, and the last quarter mile of interstate before it, which already feels like the city:
 // an overpass, a concrete barrier with tall lights on it, a sound wall and a message board.
 import * as THREE from 'three';
+import { CITY, DECK_FLOOR } from './cityplan.js';
 import { hazy } from './horizon.js';
 import { box, pole, tint } from './kit.js';
 import { Mold } from './mold.js';
 import { lightPools, whenNight } from './nightview.js';
+import { SHOP_H } from './storefronts.js';
 import { canvasTexture, lambert, random } from './surfaces.js';
 
-/** m, and colors in hex. Everything in the skyline is given from the middle of town: east, north. */
+/** m, and colors in hex. The towers are given from their own middle: east, north. */
 export const ATLANTA = {
-  at: { x: 3215, z: -40 },
-  seen: 1750, // m
+  at: { x: 4220, z: -540 }, // the middle of the streets one can drive in, see cityplan.js
+  south: 430, // m from there to the middle of the towers
+  seen: 1900, // m
   nearest: 700, // m at which it is drawn when it is farther away than that, and as much smaller
   /** [east, north, width, depth, height, top, glass 0..1, color]. Midtown is the left half as seen from Peach Parkway. */
   towers: [
@@ -20,7 +23,7 @@ export const ATLANTA = {
     [128, 34, 36, 34, 148, 'crown', 0.9, '#6d8ba0'], [336, 26, 34, 32, 126, 'flat', 0.95, '#86a6b6'], [-236, 2, 44, 36, 118, 'crown', 0.8, '#7391a5'],
   ],
   fill: 58, // more towers, lower and lower away from the two middles
-  brick: { count: 64, high: [9, 24], tones: ['#8a5240', '#9c6650', '#75473a', '#a88a72', '#b7a48e'] }, // the old town at their feet
+  brick: { count: 60, high: [9, 24], tones: ['#8a5240', '#9c6650', '#75473a', '#a88a72', '#b7a48e'] }, // the old town at their feet
   canopy: { count: 170, r: [9, 17], tones: ['#4c6a38', '#587842', '#436034', '#6b8448'] },
   windows: { lit: 0.4, glow: ['#ffd694', '#ffe9bf', '#cfe2ff', '#ffc670'] },
   /** The way in, m along the interstate. */
@@ -29,7 +32,9 @@ export const ATLANTA = {
 
 function cells(lit) {
   const { windows } = ATLANTA;
-  return canvasTexture(512, 512, (ctx, w, h) => { // 32 by 32 windows, 96 by 112 m
+  return canvasTexture(1024, 1024, (ctx) => { // 32 by 32 windows, 96 by 112 m
+    const [w, h] = [512, 512];
+    ctx.scale(2, 2);
     const rnd = random(9);
     ctx.fillStyle = lit ? '#000' : '#fff'; ctx.fillRect(0, 0, w, h);
     for (let y = 0; y < 32; y++) {
@@ -41,14 +46,18 @@ function cells(lit) {
         } else ctx.fillStyle = ['#5d6c7b', '#6b7b8a', '#53616f'][(x * 7 + y * 3) % 3];
         ctx.fillRect(x * 16 + 3, y * 16 + 3, 10, 9);
         ctx.globalAlpha = 1;
+        if (lit) continue; // seen from the street: a sill, a mullion and the sky in the upper half
+        ctx.fillStyle = 'rgba(210,226,236,0.35)'; ctx.fillRect(x * 16 + 3, y * 16 + 3, 10, 4);
+        ctx.fillStyle = 'rgba(20,24,28,0.5)'; ctx.fillRect(x * 16 + 7.7, y * 16 + 3, 0.6, 9);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(x * 16 + 2, y * 16 + 12, 12, 1);
       }
     }
   });
 }
 
 /** Facades of copies stretched to any size: windows stay as large as windows. round: the copies are cylinders. */
-function facade(haze, maps, round) {
-  const material = hazy({ map: maps[0], emissive: '#ffffff', emissiveMap: maps[1] }, haze);
+export function facade(haze, maps, round, options = {}) {
+  const material = hazy({ map: maps[0], emissive: '#ffffff', emissiveMap: maps[1], ...options }, haze);
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
@@ -63,18 +72,27 @@ function facade(haze, maps, round) {
       .replace('#include <common>', '#include <common>\nvarying vec2 vPane;')
       .replace('#include <map_fragment>', `
         vec3 pane = texture2D(map, vMapUv).rgb;
-        vec3 curtain = vec3(0.7, 0.8, 0.88) * (fract(vMapUv.y * 32.0) < 0.2 ? 0.62 : 1.0) * (fract(vMapUv.x * 64.0) < 0.1 ? 0.8 : 1.0); // glass from floor to floor
-        diffuseColor.rgb *= vPane.y > 0.5 ? mix(pane, curtain, vPane.x) : vec3(0.7);`)
+        float each = fract(sin(dot(floor(vMapUv * vec2(32.0, 32.0)), vec2(12.98, 78.23))) * 43758.5); // no two panes show the same piece of sky
+        vec3 curtain = (vec3(0.82, 0.88, 0.92) + 0.22 * each) * (fract(vMapUv.y * 32.0) < 0.2 ? 0.62 : 1.0) * (fract(vMapUv.x * 64.0) < 0.1 ? 0.8 : 1.0); // glass from floor to floor
+        diffuseColor.rgb *= vPane.y > 0.5 ? mix(pane, curtain, vPane.x) : vec3(0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.6, 0.68), 0.38 * vPane.x * vPane.y);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vPane.y;');
   };
-  material.customProgramCacheKey = () => `atlanta ${round}`;
+  material.customProgramCacheKey = () => `atlanta ${round} ${!!options.fog}`;
   return material;
 }
 
 const white = (g) => tint(g, '#ffffff', 0);
 
-/** The towers and all that stands round them: { group, haze, lamps }. */
-function skyline() {
+/** The two sheets of windows, by day and by night. */
+export function windowSheets() {
+  const maps = [cells(false), cells(true)];
+  for (const map of maps) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return maps;
+}
+
+/** The towers and all that stands round them: { group, haze, lamps, low }. city: what stands in the streets, see cityplan.js. */
+function skyline(city) {
   const { towers, fill, brick, canopy } = ATLANTA;
   const rnd = random(1837); // the year the railroad reached it
   const haze = { amount: { value: 0 }, tone: { value: new THREE.Color() } };
@@ -148,13 +166,31 @@ function skyline() {
   // Trees all round: from outside, the town rises out of a forest
   for (let k = 0; k < canopy.count; k++) {
     const front = rnd() < 0.7;
-    const [e, n] = front ? [-440 + rnd() * 900, 118 + rnd() * 70] : [(rnd() < 0.5 ? -1 : 1) * (380 + rnd() * 90), -90 + rnd() * 210];
+    const [e, n] = front ? [-440 + rnd() * 900, 116 + rnd() * 14] : [(rnd() < 0.5 ? -1 : 1) * (380 + rnd() * 90), -90 + rnd() * 210];
     const r = canopy.r[0] + rnd() * (canopy.r[1] - canopy.r[0]);
     add(green, e, -n, r * 2, r * 1.5, r * 2, -r * 0.35, canopy.tones[Math.floor(rnd() * 4)], 0, rnd() * 3);
   }
 
-  const maps = [cells(false), cells(true)];
-  for (const map of maps) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  for (const list of [blocks, drums, green]) for (const o of list) o.z += ATLANTA.south;
+  for (const g of crowns) g.translate(0, 0, ATLANTA.south);
+  for (const o of lamps) o[2] += ATLANTA.south;
+  // The towers between the streets, and for as long as one is far away everything lower as plain blocks
+  const lower = [];
+  for (const { kind, x0, x1, z0, z1, floors, tall } of city.parcels) {
+    const [x, z, w, d] = [(x0 + x1) / 2 - city.center.x, (z0 + z1) / 2 - city.center.z, x1 - x0, z1 - z0];
+    const podium = kind === 'deck' ? floors * DECK_FLOOR : SHOP_H + floors * 3.5;
+    add(lower, x, z, w, podium, d, 0, kind === 'deck' ? '#b6b1a6' : brick.tones[Math.floor(rnd() * 5)], 0);
+    if (kind !== 'tower') continue;
+    const glass = rnd() < 0.6 ? 0.92 : 0.3;
+    const color = glass > 0.5 ? ['#7fa0b4', '#6d8ba0', '#86a6b6', '#5f7f92', '#93aab5'][Math.floor(rnd() * 5)] : ['#b59a8b', '#a99c8e', '#c2bcb0', '#9a8577'][Math.floor(rnd() * 4)];
+    const [tw, td] = [w - 9, d - 9];
+    add(blocks, x, z, tw, tall, td, podium, color, glass);
+    add(blocks, x, z, tw * 0.72, 8, td * 0.72, podium + tall, color, glass);
+    trim(box(tw * 0.74, 1.4, td * 0.74, x, podium + tall + 8.6, z), '#dff0ff', 0.7);
+    if (tall > 120) { trim(pole(0.7, 0.2, 20, x, podium + tall + 9, z, 5), '#c9ced2', 0.2); lamps.push([x, podium + tall + 29, z, 3.5]); }
+  }
+
+  const maps = windowSheets();
   const [matrix, turn, up, color] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0), new THREE.Color()];
   const many = (g, material, list) => {
     const mesh = new THREE.InstancedMesh(g, material, list.length);
@@ -166,8 +202,12 @@ function skyline() {
     });
     if (material.map) g.setAttribute('front', new THREE.InstancedBufferAttribute(front, 3));
     group.add(mesh);
+    return mesh;
   };
-  many(white(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0)), facade(haze, maps, false), blocks);
+  const glazed = facade(haze, maps, false);
+  const cube = () => white(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0));
+  const tall = many(cube(), glazed, blocks);
+  const low = many(cube(), glazed, lower);
   many(white(new THREE.CylinderGeometry(0.5, 0.5, 1, 24).translate(0, 0.5, 0)), facade(haze, maps, true), drums);
   many(white(new THREE.IcosahedronGeometry(0.5, 1).translate(0, 0.5, 0)), hazy({}, haze), green);
   const merged = new THREE.BufferGeometry();
@@ -177,7 +217,7 @@ function skyline() {
   group.add(new THREE.Mesh(merged, hazy({}, haze)));
   for (const mesh of group.children) { mesh.frustumCulled = false; mesh.userData.moves = true; }
   group.userData.moves = true;
-  return { group, haze, lamps };
+  return { group, haze, lamps, tall, low };
 }
 
 /** Where the overpass crosses: see Land. */
@@ -235,6 +275,37 @@ function flyover(net, solids, m, put) {
   }
 }
 
+/** A concrete barrier along a road, broad at the foot; lat: m right of its middle. */
+export function jersey(net, road, from, to, solids, lat = 0) {
+  const shape = [[-0.34, -0.1], [-0.34, 0.08], [-0.16, 0.33], [-0.1, 1.06], [0.1, 1.06], [0.16, 0.33], [0.34, 0.08], [0.34, -0.1]];
+  const m = new Mold();
+  const at = (s, [across, y]) => { const p = net.sample(road, s); const o = lat + across; return [p.x - p.dz * o, p.h + 0.05 + y, p.z + p.dx * o]; };
+  for (let s = from; s < to - 1; s += 6) {
+    const e = Math.min(to, s + 6);
+    for (let k = 0; k + 1 < shape.length; k++) m.quad(at(s, shape[k]), at(e, shape[k]), at(e, shape[k + 1]), at(s, shape[k + 1]), k === 3 ? '#c9c4b8' : ((s - from) / 6) % 2 < 1 ? '#b4afa3' : '#aaa599');
+    const p = net.sample(road, (s + e) / 2);
+    solids.push({ x: p.x - p.dz * lat, z: p.z + p.dx * lat, hx: (e - s) / 2, hz: 0.34, yaw: -Math.atan2(p.dz, p.dx), height: 1, what: 'a concrete barrier' });
+  }
+  for (const [s, way] of [[from, 1], [to, -1]]) {
+    const c = shape.map((o) => at(s, o));
+    for (let k = 1; k + 1 < c.length; k++) m.quad(c[0], ...(way > 0 ? [c[k + 1], c[k], c[k]] : [c[k], c[k + 1], c[k + 1]]), '#b4afa3');
+  }
+  return m.done();
+}
+
+/** A tall light with two arms, as it stands on the barrier. */
+export function medianLamp() {
+  const { high, arm } = ATLANTA.connector.lights;
+  const lamp = new Mold();
+  lamp.add(pole(0.15, 0.08, high - 1, 0, 1, 0, 8), '#9aa1a4');
+  for (const side of [-1, 1]) {
+    lamp.add(new THREE.CylinderGeometry(0.045, 0.06, arm * 1.08, 6).rotateZ(-side * 1.2).translate((side * arm) / 2, high + 0.3, 0), '#9aa1a4');
+    lamp.box(0.75, 0.14, 0.3, side * (arm + 0.2), high + 0.78, 0, '#6f7679');
+    lamp.box(0.6, 0.05, 0.24, side * (arm + 0.2), high + 0.7, 0, '#fff3d6');
+  }
+  return lamp.done();
+}
+
 /** The last stretch of interstate. Returns { glow(glows, eye) }. */
 function connector(scene, net, solids) {
   const road = net.road.interstate;
@@ -247,21 +318,7 @@ function connector(scene, net, solids) {
   };
   flyover(net, solids, new Mold(), put);
 
-  // Concrete between the two halves, broad at the foot
-  const shape = [[-0.34, -0.1], [-0.34, 0.08], [-0.16, 0.33], [-0.1, 1.06], [0.1, 1.06], [0.16, 0.33], [0.34, 0.08], [0.34, -0.1]];
-  const m = new Mold();
-  const at = (s, [lat, y]) => { const p = net.sample(road, s); return [p.x - p.dz * lat, p.h + 0.05 + y, p.z + p.dx * lat]; };
-  for (let s = barrier[0]; s < barrier[1] - 1; s += 6) {
-    const e = Math.min(barrier[1], s + 6);
-    for (let k = 0; k + 1 < shape.length; k++) m.quad(at(s, shape[k]), at(e, shape[k]), at(e, shape[k + 1]), at(s, shape[k + 1]), k === 3 ? '#c9c4b8' : (s / 6) % 2 < 1 ? '#b4afa3' : '#aaa599');
-    const p = net.sample(road, (s + e) / 2);
-    solids.push({ x: p.x, z: p.z, hx: (e - s) / 2, hz: 0.34, yaw: -Math.atan2(p.dz, p.dx), height: 1, what: 'a concrete barrier' });
-  }
-  for (const [s, way] of [[barrier[0], 1], [barrier[1], -1]]) {
-    const c = shape.map((o) => at(s, o));
-    for (let k = 1; k + 1 < c.length; k++) m.quad(c[0], ...(way > 0 ? [c[k + 1], c[k], c[k]] : [c[k], c[k + 1], c[k + 1]]), '#b4afa3');
-  }
-  parts.push(m.done());
+  parts.push(jersey(net, road, barrier[0], barrier[1], solids));
 
   // A wall against the noise, on the far side
   for (let s = wall[0]; s < wall[1]; s += 4.6) {
@@ -299,13 +356,6 @@ function connector(scene, net, solids) {
 
   // Tall lights with two arms, on the barrier
   const [high, arm] = [lights.high, lights.arm];
-  const lamp = new Mold();
-  lamp.add(pole(0.15, 0.08, high - 1, 0, 1, 0, 8), '#9aa1a4');
-  for (const side of [-1, 1]) {
-    lamp.add(new THREE.CylinderGeometry(0.045, 0.06, arm * 1.08, 6).rotateZ(-side * 1.2).translate((side * arm) / 2, high + 0.3, 0), '#9aa1a4');
-    lamp.box(0.75, 0.14, 0.3, side * (arm + 0.2), high + 0.78, 0, '#6f7679');
-    lamp.box(0.6, 0.05, 0.24, side * (arm + 0.2), high + 0.7, 0, '#fff3d6');
-  }
   const spots = [];
   for (let s = lights.from; s < barrier[1] - 8; s += lights.every) {
     if (Math.abs(s - net.land.flyover.s) < 12) continue;
@@ -314,7 +364,7 @@ function connector(scene, net, solids) {
     spots.push({ ...o, rise: [grade * o.dx, grade * o.dz] });
   }
   const material = lambert('#ffffff', { vertexColors: true });
-  const lamps = new THREE.InstancedMesh(lamp.done(), material, spots.length);
+  const lamps = new THREE.InstancedMesh(medianLamp(), material, spots.length);
   const [matrix, turn, one, up] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1), new THREE.Vector3(0, 1, 0)];
   spots.forEach((o, i) => lamps.setMatrixAt(i, matrix.compose(new THREE.Vector3(o.x, o.h, o.z), turn.setFromAxisAngle(up, -Math.atan2(o.dx, -o.dz)), one)));
   const heads = spots.flatMap((o) => [-1, 1].map((side) => { const lat = side * (arm + 0.2); return { x: o.x - o.dz * lat, y: o.h + high + 0.66, z: o.z + o.dx * lat, ground: o.h, rise: o.rise }; }));
@@ -336,7 +386,8 @@ function connector(scene, net, solids) {
 /** Returns { update(eye, fogColor, storm), glow(glows, eye) }. */
 export function createAtlantaSkyline(scene, net, solids) {
   const { at, seen, nearest } = ATLANTA;
-  const { group, haze, lamps } = skyline();
+  const { group, haze, lamps, tall, low } = skyline(net.city);
+  const base = net.city.level;
   scene.add(group);
   const way = connector(scene, net, solids);
   let k = 0;
@@ -347,7 +398,9 @@ export function createAtlantaSkyline(scene, net, solids) {
       group.visible = away < seen && storm < 0.97;
       k = Math.min(1, nearest / away);
       if (!group.visible) return;
-      group.position.set(eye.x + dx * k, eye.y - eye.y * k, eye.z + dz * k);
+      group.position.set(eye.x + dx * k, eye.y + (base - eye.y) * k, eye.z + dz * k);
+      low.visible = net.city.away(eye.x, eye.z) >= CITY.detail; // nearer, cityview.js draws them
+      tall.castShadow = !low.visible;
       group.scale.setScalar(k);
       const t = Math.min(1, Math.max(0, (away - 120) / 1500));
       haze.amount.value = Math.max(0.55 * t ** 0.8 + 0.3 * Math.max(0, (away - 1450) / 300), storm);

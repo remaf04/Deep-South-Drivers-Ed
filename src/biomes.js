@@ -97,7 +97,7 @@ export function stateAt(x, z) {
   if (x < 750) return 'MS';
   if (n > 1800) return 'TN';
   if (x < 2100) return 'AL';
-  return n > 1285 ? 'TN' : 'GA';
+  return n > 1285 && x < 3300 ? 'TN' : 'GA';
 }
 
 const BLEND = 120; // m each side of a border over which one state turns into the next
@@ -111,7 +111,7 @@ export function stateWeights(x, z) {
   const high = past(n, 1800);
   const hills = inland * (1 - high);
   const east = hills * past(x, 2100);
-  const upper = past(n, 1285);
+  const upper = past(n, 1285) * (1 - past(x, 3300)); // all of the way into Atlanta is Georgia
   return { MS: (1 - north) * (1 - gulf) + north - inland, AL: hills - east, TN: inland * high + east * upper, GA: (1 - north) * gulf + east * (1 - upper) };
 }
 

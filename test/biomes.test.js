@@ -44,9 +44,10 @@ test('the states differ as they do in life', () => {
   assert.ok(bank.AL > 2 * Math.max(bank.MS, bank.TN, bank.GA));
   // How much the land really goes up and down, 30 to 140 m from the roads
   const spread = Object.fromEntries(STATES.map((s) => [s, []]));
-  for (const road of net.roads) for (let s = 0; s < road.length; s += 40) for (const lat of [-130, -80, -45, 45, 80, 130]) {
+  for (const road of net.roads.filter((r) => !r.city)) for (let s = 0; s < road.length; s += 40) for (const lat of [-130, -80, -45, 45, 80, 130]) {
     const p = net.sample(road, s);
     const [x, z] = [p.x - p.dz * lat, p.z + p.dx * lat];
+    if (net.city.away(x, z) < 200) continue; // Atlanta is built on level ground
     const w = stateWeights(x, z);
     const state = STATES.find((k) => w[k] === 1);
     if (state) spread[state].push(Math.abs(net.getTerrainHeight(x, z) - p.h));

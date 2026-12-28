@@ -108,8 +108,8 @@ test('pines or fences line the roads, clear of everything', () => {
   for (const p of posts) assert.ok(net.clearance(p.x, p.z) > 5);
 });
 
-test('every road that stops short is closed off', () => {
+test('every road that stops short is closed off (the streets of Atlanta have their own barriers)', () => {
   const ends = roadEnds(net);
-  const open = net.roads.filter((r) => r.type !== 'ramp').reduce((n, r) => n + r.ends.filter((e) => !e).length, 0);
+  const open = net.roads.filter((r) => r.type !== 'ramp' && !r.city).reduce((n, r) => n + r.ends.filter((e) => !e).length, 0);
   assert.equal(ends.length, open);
 });

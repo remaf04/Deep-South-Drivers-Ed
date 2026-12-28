@@ -5,6 +5,7 @@ import { LANE } from './network.js';
 import { CAR, MPH } from './physics.js';
 import { trafficKind, vehicleOf } from './garage.js';
 import { OPPOSITE } from './traffic.js';
+import { Walkers } from './walkers.js';
 import { consist, lengthOf, sounding, TRAIN_CONFIG } from './trains.js';
 
 /** Storms cover a stretch of the route: [road, m] to [road, m]. */
@@ -60,6 +61,7 @@ export class Hazards {
     this.dim = false; // dawn, dusk or night, when more deer are about
     this.endless = false; // Free Cruise: what happened once can happen again on the next visit
     this.cones = net.workZones.flatMap((zone) => coneLine(net, zone));
+    this.walkers = net.city ? new Walkers(net, traffic, net.city.nodes, rng, { each: 2, reach: 230, ...net.city.people }) : null; // in Atlanta
     this.reset();
   }
 
@@ -84,6 +86,9 @@ export class Hazards {
     this.lines = new Set(); // left turns whose oncoming cars have been sent
     for (const cone of this.cones) Object.assign(cone, cone.home, { hit: false, vx: 0, vy: 0, vz: 0, tilt: 0 });
     for (const zone of this.net.workZones) Object.assign(zone, { go: 1, next: -1, time: 0, waited: 0, served: false });
+    this.walkers?.settle();
+    this.inTown = false; // the student is near enough to Atlanta for its people to matter
+    this.traffic.peds = [];
     this.traffic.wet = false;
     this.traffic.deer = this.deer;
     const first = start && TRUCKS.find((t) => t.onStart && t.road === start.road && start.s < t.s && start.s > t.s - 400);
@@ -91,10 +96,14 @@ export class Hazards {
   }
 
   /** Moving things besides traffic that the car can hit. */
-  get movers() { return this.trainCars.length ? [...this.deer, ...this.trainCars] : this.deer; }
+  get movers() { return this.inTown ? this.walkers.peds : this.trainCars.length ? [...this.deer, ...this.trainCars] : this.deer; }
 
   /** Something moving was hit. */
-  strike(id) { if (this.deer.some((d) => d.id === id) && this.crossing) this.crossing.struck = true; }
+  strike(id) {
+    const ped = this.inTown && this.walkers.peds.find((p) => p.id === id);
+    if (ped) ped.struck = true;
+    if (this.deer.some((d) => d.id === id) && this.crossing) this.crossing.struck = true;
+  }
 
   get grip() { return 1 - (1 - RAIN_GRIP) * this.weather.wet; }
 
@@ -117,6 +126,16 @@ export class Hazards {
       this.lastRoad = place.road;
     }
     this.truck = this.nearestTruck(player);
+    this.updateTown(dt, player);
+  }
+
+  /** People on the sidewalks and crosswalks of Atlanta. */
+  updateTown(dt, player) {
+    const { walkers } = this;
+    if (!walkers) return;
+    this.inTown = this.net.city.away(player.x, player.z) < 200;
+    this.traffic.peds = this.inTown ? walkers.peds : [];
+    if (this.inTown) walkers.walk(dt, player);
   }
 
   /** Everything on the other roads is ready to happen again. */
@@ -129,12 +148,13 @@ export class Hazards {
   /** After a crash that did not end the drive: whatever was hit is gone. */
   clearWreck() {
     for (const car of this.traffic.cars.filter((c) => c.crashed)) this.traffic.remove(car);
+    for (const ped of this.inTown ? this.walkers.peds : []) ped.struck = false;
     if (this.crossing?.struck) { this.deer.length = 0; this.crossing = null; }
   }
 
   /** What the examiner needs to know this step. */
   report() {
-    return { rain: this.weather.raining, truck: this.truck, deer: this.crossing?.id ?? null, cone: this.cone, cutOff: this.traffic.cutOff, waiting: !!this.turnOf(this.place) };
+    return { rain: this.weather.raining, truck: this.truck, deer: this.crossing?.id ?? null, cone: this.cone, cutOff: this.traffic.cutOff, waiting: !!this.turnOf(this.place), ...(this.inTown && { crosswalk: this.walkers.event }) };
   }
 
   /** At a 4-way stop where the driver has stopped: the car whose turn comes first, if any. */
@@ -418,6 +438,7 @@ export class Hazards {
 
   /** One line for the HUD about the most pressing hazard: { kind, text } or null. */
   advice(place, limit, mph) {
+    if (this.inTown && this.walkers.warned) return { kind: 'stop', text: 'Pedestrian crossing. Stop and wait' };
     const road = place?.type === 'road' ? place : null;
     const line = road?.flagger;
     if (line && line.toLine > 0 && line.toLine < 130) {

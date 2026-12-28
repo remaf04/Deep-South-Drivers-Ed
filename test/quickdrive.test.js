@@ -21,7 +21,7 @@ const dice = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed /
 
 test('every road can be driven both ways, and says where it leads', () => {
   assert.deepEqual(Object.keys(ROADS).filter((id) => !net.road[id]), []);
-  assert.equal(quick.ways.length, 18);
+  assert.equal(quick.ways.length, 22);
   for (const { road, side } of quick.ways) assert.notEqual(side, quick.way(road, -quick.ways.find((w) => w.road === road && w.side === side).heading).side, road);
   assert.equal(quick.way('us82', 1).name, 'US-82 West');
   assert.equal(quick.way('interstate', 1).name, 'Interstate East');

@@ -1,6 +1,7 @@
 // AI traffic: lane-following cars that keep their distance, take turns at 4-way
 // stops, obey the lights and make room for merging. Pure logic, no rendering.
 import { BAY, LANE, stateAt, stateWeights } from './network.js';
+import { CITY } from './cityplan.js';
 import { turnDirection } from './rules.js';
 import { CAR, PAINTS, pickVehicle, trafficKind } from './garage.js';
 
@@ -109,7 +110,7 @@ export class Traffic {
       const a = this.pose(from, from.length);
       for (const [arm, { road: out, end: outEnd }] of Object.entries(end.node.arms)) {
         const dir = outEnd === 0 ? 1 : -1;
-        if (arm === end.arm || (out.oneWay && dir < 0) || (out.stub && net.map.sealed)) continue;
+        if (arm === end.arm || (out.oneWay && dir < 0) || (out.stub && (net.map.sealed || out.city))) continue;
         const probe = this.pose(this.lane(out, dir, 0), 0);
         const move = turnDirection({ x: a.dx, z: a.dz }, { x: probe.dx, z: probe.dz });
         const rightmost = lane === road.lanes - 1;
@@ -117,13 +118,22 @@ export class Traffic {
         if (move === 'right' && rightmost) target = out.lanes - 1;
         // Without a turn bay, AI drivers only turn left where nobody can come the other way.
         const opposite = end.node.arms[OPPOSITE[end.arm]].road;
-        const freeLeft = lane === 0 && !road.bays && net.map.sealed && (road.oneWay || opposite.stub);
+        const freeLeft = lane === 0 && !road.bays && (net.map.sealed || road.city) && (road.oneWay || opposite.stub);
         if (move === 'left' && (signal ? lane === -1 || freeLeft : lane === 0)) target = 0;
         if (move === 'straight' && lane >= 0) {
           if (road.lanes === out.lanes) target = lane;
+          else if (road.type === 'freeway' || out.type === 'freeway') target = lane < out.lanes ? lane : null; // a third lane only turns right
           else if (rightmost) target = out.lanes - 1;
         }
         if (target !== null) from.links.push(this.buildLink(from, this.lane(out, dir, target), move, end.node));
+      }
+      if (road.city && !from.links.length) { // at the edge of town both lanes turn the same way
+        for (const [arm, { road: out, end: outEnd }] of Object.entries(end.node.arms)) {
+          if (arm === end.arm || out.stub || (out.oneWay && outEnd !== 0) || arm === OPPOSITE[end.arm]) continue;
+          const to = this.lane(out, outEnd === 0 ? 1 : -1, Math.min(lane, out.lanes - 1));
+          const probe = this.pose(to, 0);
+          from.links.push(this.buildLink(from, to, turnDirection({ x: a.dx, z: a.dz }, { x: probe.dx, z: probe.dz }), end.node));
+        }
       }
     }
     // The ramp flows straight into the acceleration lane.
@@ -209,11 +219,12 @@ export class Traffic {
 
   target({ x, z }) {
     if (this.net.map.cars) return this.net.map.cars;
+    if (this.net.city && !this.rush && this.net.city.away(x, z) < 60) return Math.min(this.most, CITY.cars);
     const w = stateWeights(x, z);
     return Math.min(this.most, Math.round(Object.entries(this.rush ? RUSH.cars : DENSITY).reduce((sum, [s, n]) => sum + w[s] * n, 0)));
   }
 
-  spawn(player, min = this.rush ? RUSH.near : this.net.map.spawnMin ?? SPAWN_MIN, max = this.rush ? RUSH.far : SPAWN_MAX) {
+  spawn(player, min = this.rush ? RUSH.near : this.net.map.spawnMin ?? (this.net.city?.covers(player.x, player.z) ? 170 : SPAWN_MIN), max = this.rush ? RUSH.far : SPAWN_MAX) {
     const { rng } = this;
     let options = this.spawnPoints.filter((p) => {
       const d = Math.hypot(p.x - player.x, p.z - player.z);
@@ -223,6 +234,10 @@ export class Traffic {
       const road = player.place?.road ?? this.spawnPoints.reduce((best, p) => { const away = Math.hypot(p.x - player.x, p.z - player.z); return away < best.away ? { away, id: p.path.road.id } : best; }, { away: Infinity }).id;
       let here = options.filter((p) => p.path.road.id === road);
       if (player.place?.dir && rng() < RUSH.sameWay) here = this.spawnPoints.filter((p) => p.path.road.id === road && p.path.dir === player.place.dir && this.mayJoin(p, player, min, max));
+      if (here.length) options = here;
+    }
+    if (!this.rush && this.net.city?.covers(player.x, player.z) && rng() < CITY.local) { // in town, most of them on its streets
+      const here = options.filter((p) => p.path.road.city);
       if (here.length) options = here;
     }
     if (!options.length) return null;
@@ -367,7 +382,7 @@ export class Traffic {
   recycle(player) {
     for (const car of [...this.cars]) {
       const away = Math.hypot(car.x - player.x, car.z - player.z);
-      if (away > (this.rush ? RUSH.gone : DESPAWN) || (car.idle > 75 && away > 150)) this.remove(car);
+      if (away > (this.rush ? RUSH.gone : this.net.city?.covers(player.x, player.z) && car.path.road && !car.path.road.city ? CITY.gone : DESPAWN) || (car.idle > 75 && away > 150)) this.remove(car);
     }
     if (this.cars.length < this.target(player)) this.spawn(player);
   }
@@ -410,6 +425,7 @@ export class Traffic {
     if (path.road.work) a = Math.min(a, this.obeyFlagger(car), this.leaveClosedLane(car, player));
     if (path.road.rail) a = Math.min(a, this.obeyCrossing(car));
     if (path.road.accel && path.dir > 0) a = Math.min(a, this.merge(car, player));
+    if (path.road.exit && path.dir > 0) this.leave(car);
     if (path.end) a = Math.min(a, this.obeyIntersection(car, player));
     return a;
   }
@@ -853,6 +869,21 @@ export class Traffic {
     car.oldPath = car.path;
     car.path = path;
     if (car.plan?.from !== path) this.choosePlan(car);
+  }
+
+  /** Some of those in the right lane take the exit, once its own lane has begun beside them. */
+  leave(car) {
+    const { path } = car;
+    const { ramp, s, apart } = path.road.exit;
+    if (path.lane !== path.road.lanes - 1 || car.d < s - 170 || car.d > s + apart - 20) return;
+    car.exits ??= this.rng() < 0.4;
+    if (!car.exits) return;
+    car.signal = 'right';
+    if (car.d < s + 8 || car.shiftTime < LANE_CHANGE_TIME) return;
+    const lane = this.lane(ramp, 1, 0);
+    if ((this.onPath.get(lane) ?? []).some((o) => Math.abs(o.d - (car.d - s)) < 12)) return;
+    Object.assign(car, { path: lane, d: car.d - s, oldPath: path, shiftFrom: -LANE, shift: -LANE, shiftTime: 0 });
+    this.choosePlan(car);
   }
 
   /** Both sides of the interstate merge. Returns an acceleration cap. */

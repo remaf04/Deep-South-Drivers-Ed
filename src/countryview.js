@@ -203,6 +203,7 @@ function buildStrips(scene, net) {
   map.anisotropy = 8;
   const [position, normal, uv, index] = [[], [], [], []];
   for (const road of net.roads) {
+    if (road.city) continue;
     for (const side of [1, -1]) {
       let open = false;
       for (let s = 0; s <= road.length; s += 4) {

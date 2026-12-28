@@ -5,15 +5,14 @@ import {
   addMesh, approaches, ASPHALT, freeze, limitSign, plaque, plate, rebuilt, ROAD_CLOSED, signKit, signText, WHITE, words, YELLOW, yawTowards,
 } from './world.js';
 import { buildSky } from './sky.js';
-import { canvasTexture, DECAL, edgeShade, FINISH, fleetwork, footShade, lambert, random, roadway, SPARE_FROM, WEAR, wheelMarks } from './surfaces.js';
+import { DECAL, FINISH, fleetwork, footShade, lambert, random, roadway, SPARE_FROM, wheelMarks } from './surfaces.js';
 import { grove } from './impostors.js';
 import { LANE } from './network.js';
 import { ARMS, COLUMNS, crosswalkPoint, CURB, LEVEL, PAVED, ROWS, STUB, VAN } from './city.js';
 import { box, Fleet, paint, wholeOf } from './vehicles.js';
 import { PAINTS, trafficKind, VEHICLES, vehicleOf } from './garage.js';
-import { Blocks, SHOP_H, Storefronts, trimSheet } from './storefronts.js';
-import { createHumanCharacter } from './human.js';
-import { Crowd } from './humanview.js';
+import { Townsfolk } from './humanview.js';
+import { brickwork, DARK, instances, pavements, walkSigns } from './streetkit.js';
 import { glowing, lightPools, reflective } from './nightview.js';
 
 const HALF = 13;
@@ -21,23 +20,7 @@ const EDGE = HALF + STUB; // where the closed-off streets end
 const PATH = 4.2; // sidewalk width
 const xs = Object.values(COLUMNS);
 const zs = Object.values(ROWS).map((n) => -n).reverse(); // north to south
-const matrix = new THREE.Matrix4();
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
-/** Instanced copies of one shape; poses: [{ x, y, z, yaw, scale, color }]. */
-export function instances(scene, g, material, poses) {
-  const mesh = new THREE.InstancedMesh(g, material, poses.length);
-  const turn = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  poses.forEach(({ x, y = LEVEL, z, yaw = 0, scale = 1, color }, i) => {
-    mesh.setMatrixAt(i, matrix.compose(new THREE.Vector3(x, y, z), turn.setFromAxisAngle(up, yaw), new THREE.Vector3(scale, scale, scale)));
-    if (color) mesh.setColorAt(i, new THREE.Color(color));
-  });
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.computeBoundingSphere();
-  scene.add(mesh);
-  return mesh;
-}
 
 const NEAR = 32; // m within which a parked car is drawn with all its curves
 const FAR = 260; // and beyond which it is not drawn
@@ -181,37 +164,10 @@ function buildStreets(scene, net) {
   }
   addMesh(scene, mergeGeometries(marks), wheelMarks());
 
-  const slabs = [];
-  const gutters = []; // the dark along each curb
-  for (const { x0, x1, z0, z1 } of quarters()) {
-    const r = HALF - PAVED;
-    const rim = [];
-    for (const [cx, cz, from] of [[x1 - r, z1 - r, 0], [x0 + r, z1 - r, 1], [x0 + r, z0 + r, 2], [x1 - r, z0 + r, 3], [x1 - r, z1 - r, 4]]) {
-      for (let k = 0; k <= (from < 4 ? 6 : 0); k++) {
-        const angle = (from + k / 6) * (Math.PI / 2);
-        for (const [far, u] of [[r + 0.5, 1], [r - 0.02, 0.5]]) rim.push([cx + Math.cos(angle) * far, cz + Math.sin(angle) * far, u, 0.5]);
-      }
-    }
-    strip(rim, gutters);
-    const s = new THREE.Shape();
-    const [a, b, c, d2] = [x0, -z1, x1, -z0];
-    s.moveTo(a + r, b).lineTo(c - r, b).absarc(c - r, b + r, r, -Math.PI / 2, 0).lineTo(c, d2 - r).absarc(c - r, d2 - r, r, 0, Math.PI / 2)
-      .lineTo(a + r, d2).absarc(a + r, d2 - r, r, Math.PI / 2, Math.PI).lineTo(a, b + r).absarc(a + r, b + r, r, Math.PI, Math.PI * 1.5);
-    slabs.push(new THREE.ExtrudeGeometry(s, { depth: CURB, bevelEnabled: false, curveSegments: 8 }).rotateX(-Math.PI / 2).translate(0, LEVEL, 0));
-  }
-  const slab = canvasTexture(128, 128, (ctx, cw, ch) => {
-    ctx.fillStyle = '#c3c0b6';
-    ctx.fillRect(0, 0, cw, ch);
-    ctx.strokeStyle = '#a19e94';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(0, 0, cw, ch);
-  });
-  slab.wrapS = slab.wrapT = THREE.RepeatWrapping;
-  slab.repeat.set(1 / 1.6, 1 / 1.6);
-  addMesh(scene, mergeGeometries(slabs), lambert('#ffffff', { map: slab }));
-  addMesh(scene, mergeGeometries(gutters), edgeShade());
+  pavements(scene, quarters().map((o) => ({ ...o, r: Array(4).fill([HALF - PAVED, HALF - PAVED]) })), LEVEL);
   return fitBay;
 }
+
 
 /** Every block, curb to curb: nine inside the grid and a ring round it. */
 function quarters() {
@@ -222,97 +178,11 @@ function quarters() {
 // ---------------------------------------------------------------- buildings
 
 const SHOPS = ['DINER', 'BOOKS', 'PHARMACY', 'HARDWARE', 'BARBER', 'RECORDS', 'BAKERY', 'FIRST BANK', 'FLORIST', 'PAWN', 'TAILOR', 'COFFEE', 'BBQ', 'SHOES', 'THEATRE', 'SCHOOL']; // the last is only for the school
-const BRICKS = ['#c47a5e', '#ddb189', '#e9dabd', '#b3604c', '#d6cab6', '#b7977a', '#d8916c', '#cdb99c']; // walls upstairs
-const STONES = ['#e2d5bb', '#cfa585', '#d9c9a8', '#c98f73', '#e6dfd0', '#c8b496']; // and at street level
-const FLOOR = 3.5;
+
 
 function buildBuildings(scene, solids) {
   const rnd = random(77);
-  // One tile is a 4 m bay of one floor. Two window styles; vertex colours give the brick.
-  const windows = (ctx, style, W, H) => {
-      const [w, h] = [128, 112];
-      ctx.scale(W / w, H / h);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(0,0,0,0.12)';
-      ctx.fillRect(0, h - 6, w, 6);
-      for (const x of style ? [14, 72] : [30]) {
-        const ww = style ? 42 : 68;
-        ctx.fillStyle = '#d9d0be';
-        ctx.fillRect(x - 4, 18, ww + 8, 72);
-        ctx.fillStyle = '#a89f8e';
-        ctx.fillRect(x - 6, 84, ww + 12, 6);
-        ctx.fillStyle = '#5b7180';
-        ctx.fillRect(x, 22, ww, 60);
-        const sky = ctx.createLinearGradient(0, 22, 0, 60);
-        sky.addColorStop(0, '#c3d6e0');
-        sky.addColorStop(1, '#5b7180');
-        ctx.fillStyle = sky;
-        ctx.fillRect(x, 22, ww, 38);
-        ctx.fillStyle = 'rgba(240,230,208,0.75)'; // curtains
-        for (const s of [0, 1]) { ctx.beginPath(); ctx.moveTo(x + s * ww, 22); ctx.lineTo(x + ww * (s ? 0.66 : 0.34), 22); ctx.quadraticCurveTo(x + ww * (s ? 0.78 : 0.22), 50, x + ww * (s ? 0.88 : 0.12), 82); ctx.lineTo(x + s * ww, 82); ctx.fill(); }
-        ctx.fillStyle = '#f2ede2';
-        ctx.fillRect(x + ww / 2 - 2, 22, 4, 60);
-        ctx.fillRect(x, 48, ww, 3);
-        ctx.fillStyle = 'rgba(0,0,0,0.28)'; // the shadow of the wall over it
-        ctx.fillRect(x, 22, ww, 5);
-      }
-  };
-  // The light that comes out of them at night: some windows upstairs, most shops
-  const upstairs = (ctx, style, W, H) => {
-      const pick = random(40 + style);
-      ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, W, H);
-      for (let i = 0; i < 64; i++) {
-        for (const x of style ? [14, 72] : [30]) {
-          if (pick() > 0.3) continue;
-          const ww = style ? 42 : 68;
-          ctx.fillStyle = ['#ffcf87', '#ffe0ae', '#e8b46a', '#bcd0e8'][Math.floor(pick() * 4)];
-          ctx.fillRect((i % 8) * 128 + x, (i >> 3) * 112 + 22, ww, 60);
-          ctx.fillStyle = '#000';
-          ctx.fillRect((i % 8) * 128 + x + ww / 2 - 2, (i >> 3) * 112 + 22, 4, 60);
-        }
-      }
-  };
-  const blocks = new Blocks();
-  const [plainA, plainB, flat, bricks] = ['tileA', 'tileB', 'stucco', 'brick'].map((wear) => blocks.as(WEAR[wear]));
-  const fronts = new Storefronts(SHOPS.map((name) => ({ name })), (shops) => ({ blocks, sheet: trimSheet(shops, windows, upstairs) }));
-  const base = LEVEL + CURB;
-  let shop = 0;
-  /** front: the arm (N, E, S, W) of the side with shops. */
-  const building = (x0, x1, z0, z1, floors, streets, name = null) => {
-    const top = base + SHOP_H + floors * FLOOR;
-    const tint = BRICKS[Math.floor(rnd() * BRICKS.length)];
-    const b = rnd() < 0.5 ? plainA : plainB;
-    const sides = { S: [x0, z1, x1, z1], N: [x1, z0, x0, z0], E: [x1, z1, x1, z0], W: [x0, z0, x0, z1] };
-    for (const [arm, [ax, az, bx, bz]] of Object.entries(sides)) {
-      const long = Math.hypot(bx - ax, bz - az);
-      const n = [ARMS[arm].x, 0, ARMS[arm].z];
-      const ring = (lo, hi) => [[ax, lo, az], [bx, lo, bz], [bx, hi, bz], [ax, hi, az]];
-      b.face(ring(base + SHOP_H, top), n, [0, 0, Math.max(1, Math.round(long / 4)), floors], tint);
-      if (streets.includes(arm)) {
-        const units = Math.max(1, Math.round(long / 13));
-        for (let u = 0; u < units; u++) {
-          const i = name ? SHOPS.indexOf(name) : shop++ % (SHOPS.length - 1);
-          const at = (t) => [ax + (bx - ax) * t, az + (bz - az) * t];
-          fronts.add(i, at(u / units), at((u + 1) / units), [n[0], n[2]], base, { tint: STONES[(i * 3 + floors) % STONES.length], cover: name || SHOPS[i] === 'FIRST BANK' ? null : SHOPS[i] === 'THEATRE' ? 'canopy' : i % 3 === 1 ? 'plain' : 'striped' });
-        }
-      } else bricks.face(ring(base, base + SHOP_H), n, undefined, tint);
-      // A ledge over the ground floor
-      const ledge = 0.16;
-      const [px, pz] = [n[0] * ledge, n[2] * ledge];
-      const [y0, y1] = [base + SHOP_H - 0.1, base + SHOP_H + 0.12];
-      flat.face([[ax + px, y0, az + pz], [bx + px, y0, bz + pz], [bx + px, y1, bz + pz], [ax + px, y1, az + pz]], n, undefined, '#efe5cf');
-      flat.face([[ax + px, y1, az + pz], [bx + px, y1, bz + pz], [bx, y1, bz], [ax, y1, az]], [0, 1, 0], undefined, '#efe5cf');
-      flat.face([[ax, y0, az], [bx, y0, bz], [bx + px, y0, bz + pz], [ax + px, y0, az + pz]], [0, -1, 0], undefined, '#c9bea6');
-      // Parapet
-      const [ox, oz] = [n[0] * 0.25, n[2] * 0.25];
-      flat.face([[ax + ox, top - 0.3, az + oz], [bx + ox, top - 0.3, bz + oz], [bx + ox, top + 0.7, bz + oz], [ax + ox, top + 0.7, az + oz]], n, [0, 0, 1, 1], '#e4dcc9');
-      flat.face([[ax + ox, top + 0.7, az + oz], [bx + ox, top + 0.7, bz + oz], [bx, top + 0.7, bz], [ax, top + 0.7, az]], [0, 1, 0], [0, 0, 1, 1], '#e4dcc9');
-    }
-    flat.face([[x0, top + 0.4, z1], [x1, top + 0.4, z1], [x1, top + 0.4, z0], [x0, top + 0.4, z0]], [0, 1, 0], [0, 0, 1, 1], '#6b6864');
-    solids.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, height: top - base, what: 'a building' });
-  };
+  const { building, finish } = brickwork(SHOPS, LEVEL + CURB, rnd, solids);
   const lots = (from, to) => {
     const count = Math.max(1, Math.round((to - from) / (17 + rnd() * 7)));
     return Array.from({ length: count }, (_, i) => [from + ((to - from) * i) / count, from + ((to - from) * (i + 1)) / count]);
@@ -337,8 +207,7 @@ function buildBuildings(scene, solids) {
   for (const [p, q] of lots(x0, x1)) { building(p, q, z0 - 20, z0, tall(), ['S']); building(p, q, z1, z1 + 20, tall(), ['N']); }
   for (const [p, q] of lots(z0, z1)) { building(x0 - 20, x0, p, q, tall(), ['E']); building(x1, x1 + 20, p, q, tall(), ['W']); }
 
-  scene.add(...blocks.meshes(fronts.sheet.material));
-  fronts.finish(scene);
+  finish(scene);
 }
 
 // ---------------------------------------------------------------- along the curbs
@@ -481,13 +350,12 @@ function buildSigns(scene, net, solids) {
 // ---------------------------------------------------------------- signals
 
 const LAMPS = { red: '#ff2a1c', yellow: '#ffc21a', green: '#22e06a' };
-const DARK = new THREE.Color('#171a1c');
+
 
 function buildSignals(scene, net, solids) {
   const steel = [];
   const lamps = []; // { node, arm, color, matrix }
   const posts = []; // lamps on top of the poles, over the crosswalks
-  const signs = []; // { node, arm, matrix }
   const frame = new THREE.Object3D();
   const place = (g, color) => paint(g, color).applyMatrix4(frame.matrixWorld);
   for (const { road, dir, node, arm } of approaches(net)) {
@@ -513,21 +381,7 @@ function buildSignals(scene, net, solids) {
       }));
     }
   }
-  // WALK signs at both ends of each crosswalk, facing the people across the street
-  for (const node of net.nodes) {
-    for (const arm of 'NESW') {
-      for (const side of [-1, 1]) {
-        const at = crosswalkPoint(node, arm, side * (PAVED + 0.95), 1.9);
-        const back = crosswalkPoint(node, arm, 0, 1.9);
-        frame.position.set(at.x, LEVEL + CURB, at.z);
-        frame.rotation.y = yawTowards(back.x - at.x, back.z - at.z);
-        frame.updateMatrixWorld();
-        steel.push(place(new THREE.CylinderGeometry(0.05, 0.06, 2.9, 6).translate(0, 1.45, 0), '#2b3a34'), place(new THREE.BoxGeometry(0.8, 0.56, 0.2).translate(0, 2.75, 0), '#1c1f21'));
-        signs.push({ node, arm, matrix: frame.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(0, 2.75, 0.11)) });
-        solids.push({ x: at.x, z: at.z, hx: 0.07, hz: 0.07, what: 'a walk signal' });
-      }
-    }
-  }
+  const walkers = walkSigns(scene, net, net.nodes, solids);
   addMesh(scene, mergeGeometries(steel), lambert('#ffffff', { vertexColors: true })).castShadow = true;
 
   const discs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.21, 16), glowing(new THREE.MeshBasicMaterial({ toneMapped: false })), lamps.length);
@@ -535,21 +389,6 @@ function buildSignals(scene, net, solids) {
   discs.computeBoundingSphere();
   scene.add(discs);
   const colors = Object.fromEntries(Object.entries(LAMPS).map(([k, c]) => [k, new THREE.Color(c)]));
-  const walkSign = (lines, color) => {
-    const map = canvasTexture(256, 176, (ctx, w, h) => {
-      ctx.fillStyle = '#0c0d0e';
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = color;
-      lines.forEach((t, i) => signText(ctx, t, w / 2, (h * (i + 1)) / (lines.length + 1) + 4, 68, w * 0.92));
-    });
-    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.72, 0.5), glowing(new THREE.MeshBasicMaterial({ map, toneMapped: false })), signs.length);
-    signs.forEach((s, i) => mesh.setMatrixAt(i, s.matrix));
-    mesh.computeBoundingSphere();
-    scene.add(mesh);
-    return mesh;
-  };
-  const walk = walkSign(['WALK'], '#f4fbff');
-  const stay = walkSign(["DON'T", 'WALK'], '#ff7a1c');
   let shown = '';
   let clock = 0;
   for (const l of lamps) {
@@ -567,12 +406,7 @@ function buildSignals(scene, net, solids) {
     shown = key;
     lamps.forEach((l, i) => discs.setColorAt(i, net.lights.color(l.node, l.arm, 'through') === l.color ? colors[l.color] : DARK));
     discs.instanceColor.needsUpdate = true;
-    signs.forEach((s, i) => {
-      const now = net.lights.walk(s.node, s.arm);
-      walk.setMatrixAt(i, now === 'walk' ? s.matrix : ZERO);
-      stay.setMatrixAt(i, now === 'stop' || (now === 'clear' && flash) ? s.matrix : ZERO);
-    });
-    walk.instanceMatrix.needsUpdate = stay.instanceMatrix.needsUpdate = true;
+    walkers(flash);
   };
   return { refresh, glow, posts };
 }
@@ -638,8 +472,7 @@ export class DowntownEffects {
   constructor(scene, net, hazards, beacons) {
     this.hazards = hazards;
     this.clock = 0;
-    this.people = new Crowd(scene, Math.max(4, hazards.peds.length));
-    this.looks = new Map(); // id -> who they are
+    this.people = new Townsfolk(scene, Math.max(4, hazards.peds.length));
 
     this.amber = { off: lambert('#7c4a12'), on: glowing(new THREE.MeshBasicMaterial({ color: '#ffb020', toneMapped: false })) };
     const van = buildVan();
@@ -682,14 +515,6 @@ export class DowntownEffects {
     for (const lights of this.hazard) lights.material = lit ? this.amber.on : this.amber.off;
     for (const { mesh, side } of this.beacons) mesh.material = lit === side > 0 ? this.amber.on : this.amber.off;
 
-    const { people, looks } = this;
-    people.begin(eye);
-    for (const p of this.hazards.peds) {
-      if (!looks.has(p.id)) looks.set(p.id, createHumanCharacter({ role: p.role ?? 'pedestrian', pose: p.cart ? 'push' : 'stand', seed: looks.size + 3 }));
-      const [x, z] = [p.prev.x + (p.x - p.prev.x) * alpha, p.prev.z + (p.z - p.prev.z) * alpha];
-      const to = p.watch ? Math.atan2(p.watch.z - z, p.watch.x - x) - p.heading : null; // they keep an eye on the student's car
-      people.add(looks.get(p.id), x, p.y, z, p.heading, dt, { speed: p.v, checks: !!p.checks, watch: to === null ? null : Math.atan2(Math.sin(to), Math.cos(to)) }, !!p.struck);
-    }
-    people.end();
+    this.people.draw(this.hazards.peds, alpha, dt, eye);
   }
 }

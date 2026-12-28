@@ -14,7 +14,11 @@ export const ROADS = {
   'peach-pkwy': ['Peach Parkway', 'the interstate', 'Mall Boulevard'],
   'mall-blvd': ['Mall Boulevard', 'Peach Parkway', 'Dogwood Drive'],
   'dogwood-dr': ['Dogwood Drive', 'Mall Boulevard', 'US-82'],
+  'atl-connector': ['Interstate 20', 'Peach Parkway, Georgia', 'Downtown Atlanta'],
+  'atl-c2-c3': ['Peachtree Street', '5th Street, Atlanta', 'Ponce de Leon Avenue'],
 };
+/** The shortcut into town: the place 'atlanta' on this road. */
+export const DOWNTOWN = { road: 'atl-c2-c3', heading: 1, place: 'atlanta' };
 
 /** Landmarks worth starting at: [id, name, road, from, to, only this way]. */
 const LANDMARKS = [
@@ -35,7 +39,9 @@ const LANDMARKS = [
   ['barn', 'Rock City Barn', 'interstate', 1910, 1934],
   ['tunnel', 'Smoky Gap Tunnel', 'interstate', 2070, 2165],
   ['peach', 'Peach Water Tower', 'peach-pkwy', 50, 74, -1],
-  ['skyline', 'Atlanta Skyline View', 'peach-pkwy', 160, 160, 1],
+  ['skyline', 'Atlanta Skyline View', 'atl-connector', 860, 860, 1],
+  ['downtown-exit', 'Exit to Downtown Atlanta', 'atl-connector', 790, 790, 1],
+  ['atlanta', 'Start in Atlanta', 'atl-c2-c3', 40, 40],
   ['waffle-dogwood', 'Waffle Diner, Dogwood Drive', 'dogwood-dr', 212, 232],
 ];
 const LEAD = 110; // m before a landmark, so that it comes into view

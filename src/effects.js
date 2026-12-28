@@ -6,7 +6,7 @@ import { createTrainSystem } from './trainsystem.js';
 import { isDim } from './sky.js';
 import { CAR } from './garage.js';
 import { createHumanCharacter } from './human.js';
-import { Crowd } from './humanview.js';
+import { Crowd, Townsfolk } from './humanview.js';
 import { isNight, night, PAINT, reflective, whenNight } from './nightview.js';
 import { stateWeights } from './network.js';
 import { canvasTexture } from './pictures.js';
@@ -369,6 +369,7 @@ export class Effects {
     this.deer = createDeerHazard(scene, net, solids.filter((o) => o.what === 'a tree'));
     this.work = new WorkView(scene, net, hazards.cones);
     this.trains = createTrainSystem(scene, net);
+    this.people = hazards.walkers ? new Townsfolk(scene, hazards.walkers.peds.length) : null; // in Atlanta
   }
 
   glow(glows, eye) {
@@ -398,5 +399,7 @@ export class Effects {
     this.deer.update(this.hazards, alpha, dt, { x: root.position.x, z: root.position.z, speed: Math.hypot(velocity.x, velocity.z) }, isNight() ? 'night' : isDim() ? 'dim' : 'noon');
     this.work.update(dt || 1, dt, eye);
     this.trains.update(this.hazards, alpha, dt);
+    if (this.hazards.inTown || this.crowded) this.people.draw(this.hazards.inTown ? this.hazards.walkers.peds : [], alpha, dt, eye);
+    this.crowded = !!this.hazards.inTown;
   }
 }

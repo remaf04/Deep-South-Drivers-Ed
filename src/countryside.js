@@ -18,15 +18,16 @@ export const WALLS = [
   ['red-clay-rd', 1, 196, 492, 'rows'], ['red-clay-rd', -1, 166, 492, 'hardwood'],
   ['county-12', 1, 345, 480, 'rows'],
   ['interstate', -1, 280, 715, 'hardwood'], ['interstate', 1, 600, 930, 'hardwood'], ['interstate', -1, 890, 1035, 'hardwood'], ['interstate', -1, 1452, 1690, 'hardwood'],
+  ...[[1, 46, 250, 'piney'], [-1, 46, 270, 'piney'], [-1, 330, 560, 'hardwood'], [1, 330, 520, 'piney'], [1, 640, 700, 'hardwood'], [-1, 640, 690, 'piney'], [1, 1820, 1900, 'piney']].map((o) => ['atl-connector', ...o]),
   // What is seen down the side roads
   ...[['delta-S', 'piney', 'hardwood'], ['delta-W', 'hardwood', 'hardwood'], ['pines-N', 'rows', 'piney'], ['pines-W', 'piney', 'rows'], ['stateline-N', 'piney', 'hardwood'],
-    ['stateline-S', 'rows', 'hardwood'], ['town-S', 'hardwood', 'rows'], ['interchange-E', 'rows', 'hardwood'], ['interchange-W', 'hardwood', 'piney'], ['parkway-E'], ['parkway-W']]
+    ['stateline-S', 'rows', 'hardwood'], ['town-S', 'hardwood', 'rows'], ['interchange-E', 'rows', 'hardwood'], ['interchange-W', 'hardwood', 'piney'], ['parkway-W']]
     .flatMap(([road, left, right]) => [[road, -1, 'mouth', 230, left], [road, 1, 'mouth', 230, right]]),
 ];
 const MOUTH = 45; // m from an intersection that stay open, so that drivers see who comes
 const RAILROAD = 46; // and from the railroad
 
-const SETBACK = { interstate: 5 }; // m more on roads with wide verges
+const SETBACK = { interstate: 5, freeway: 5 }; // m more on roads with wide verges
 
 /** Fences: [road, side, from, to, kind, m from the pavement]. board: four dark boards, before a Georgia pasture. wire: strands on wooden posts. */
 export const FENCES = [

@@ -1,7 +1,7 @@
 // Draws the people of human.js: one smooth low-poly body with every hairstyle and thing they may carry, bent at its joints in
 // the shader. Any number of them takes one draw, and one for the soft dark under their feet.
 import * as THREE from 'three';
-import { BODY, bitsOf, EXTRAS } from './human.js';
+import { BODY, bitsOf, createHumanCharacter, EXTRAS } from './human.js';
 import { reflective, whenNight } from './nightview.js';
 import { footShade } from './surfaces.js';
 
@@ -194,10 +194,20 @@ let shape = null;
 const FIELDS = ['legs', 'arms', 'trunk', 'turns', 'paint', 'kit'];
 
 /** Any number of characters in two draws: between begin() and end(), add() all of them. */
+const SEEN_AFAR = ['short', 'long', 'curly', 'cap', 'sleeves', 'trousers'];
+/** The faces of everybody's body, and of what still shows from across a square. */
+function withoutKit({ index, attributes: { part } }) {
+  const keep = new Set([0, ...SEEN_AFAR.map(bit)]);
+  const faces = [];
+  for (let i = 0; i < index.count; i += 3) if (keep.has(part.getY(index.getX(i)))) faces.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+  return faces;
+}
+
 export class Crowd {
-  /** inside: in the student's cabin, where nothing is lit by the scene and no shadow falls. */
-  constructor(scene, most = 24, { inside = false, shadows = !inside } = {}) {
+  /** inside: in the student's cabin, where nothing is lit by the scene and no shadow falls. afar: bodies and hats only, no bags and the like. */
+  constructor(scene, most = 24, { inside = false, shadows = !inside, afar = false } = {}) {
     shape ??= humanGeometry();
+    this.index = afar ? withoutKit(shape) : shape.index;
     this.scene = scene;
     this.shadows = shadows;
     this.material = inside ? bodied(new THREE.MeshBasicMaterial({ fog: false }), 'inside') : bodied(reflective(new THREE.MeshLambertMaterial({ color: '#ffffff' }), 0.25));
@@ -214,7 +224,7 @@ export class Crowd {
     for (const mesh of [this.mesh, this.feet]) { mesh?.removeFromParent(); mesh?.dispose(); }
     const g = new THREE.BufferGeometry();
     for (const [name, attribute] of Object.entries(shape.attributes)) g.setAttribute(name, attribute);
-    g.setIndex(shape.index);
+    g.setIndex(this.index);
     this.fields = FIELDS.map((name) => {
       const field = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
       g.setAttribute(name, field);
@@ -266,5 +276,33 @@ export class Crowd {
     this.mesh.instanceMatrix.needsUpdate = true;
     for (const field of this.fields) field.needsUpdate = true;
     if (this.feet) { this.feet.visible = this.feet.count > 0; this.feet.instanceMatrix.needsUpdate = true; }
+  }
+}
+
+const [CLOTHED, REACH] = [38, 135]; // m within which a townsperson has everything on them and a shadow, and beyond which they are not drawn
+
+/** The people of a town: each keeps the same looks, walks as fast as they move and keeps an eye on the student's car. See walkers.js. */
+export class Townsfolk {
+  constructor(scene, most, options) {
+    this.crowd = new Crowd(scene, most, options);
+    this.afar = new Crowd(scene, most, { ...options, shadows: false, afar: true });
+    this.looks = new Map(); // id -> who they are
+  }
+
+  draw(peds, alpha, dt, eye) {
+    const { looks } = this;
+    this.crowd.begin(eye);
+    this.afar.begin(eye);
+    for (const p of peds) {
+      if (!looks.has(p.id)) looks.set(p.id, createHumanCharacter({ role: p.role ?? 'pedestrian', pose: p.cart ? 'push' : 'stand', seed: looks.size + 3 }));
+      const [x, z] = [p.prev.x + (p.x - p.prev.x) * alpha, p.prev.z + (p.z - p.prev.z) * alpha];
+      const away = Math.hypot(x - eye.x, z - eye.z);
+      if (away > REACH) continue;
+      const crowd = away < CLOTHED ? this.crowd : this.afar;
+      const to = p.watch ? Math.atan2(p.watch.z - z, p.watch.x - x) - p.heading : null; // they keep an eye on the student's car
+      crowd.add(looks.get(p.id), x, p.y, z, p.heading, dt, { speed: p.v, checks: !!p.checks, watch: to === null ? null : Math.atan2(Math.sin(to), Math.cos(to)) }, !!p.struck);
+    }
+    this.crowd.end();
+    this.afar.end();
   }
 }

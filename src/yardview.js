@@ -5,7 +5,7 @@ import { addMesh, ASPHALT, freeze, limitSign, rebuilt, signKit, WHITE, YELLOW } 
 import { buildSky } from './sky.js';
 import { lawn, random, roadway } from './surfaces.js';
 import { foliage, TREES } from './trees.js';
-import { instances } from './downtown.js';
+import { instances } from './streetkit.js';
 import { box } from './vehicles.js';
 import { wider } from './garage.js';
 import { CURB } from './lot.js';

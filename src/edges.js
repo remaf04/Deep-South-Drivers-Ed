@@ -37,7 +37,7 @@ export function plantBelt(net, shut) {
       for (let s = from + rnd() * gap; s < to; s += gap * (0.8 + rnd() * 0.4)) {
         const [stands, off, size, turn, tint] = [rnd() < share, rnd(), rnd(), rnd() * 6.3, 0.82 + rnd() * 0.34];
         if (!stands) continue;
-        const { x, z } = beside(net, road, s, side, near + off * (far - near) - 4.8 + (road.type === 'interstate' ? 4 : 0));
+        const { x, z } = beside(net, road, s, side, near + off * (far - near) - 4.8 + (road.type === 'interstate' || road.type === 'freeway' ? 4 : 0));
         if (net.clearance(x, z) < 11 || !free(net, x, z, 4) || shut(x, z)) continue;
         trees.push({ kind: tree, x, z, y: net.getTerrainHeight(x, z) - (tree === 'thicket' ? 0.3 : 0.1), scale: least + (most - least) * size, turn, tint });
       }
@@ -79,7 +79,7 @@ export function pastureRuns(net, solids = []) {
 /** Where roads stop short: [{ road, x, y, z, dx, dz: out of the world, half: of the pavement's width }], x and z at the barrier. */
 export function roadEnds(net) {
   return net.roads.flatMap((road) => (road.type === 'ramp' ? [] : [[0, -1], [1, 1]].flatMap(([end, dir]) => {
-    if (road.ends[end] || road.open) return [];
+    if (road.ends[end] || road.open || road.city) return [];
     const p = net.sample(road, end ? road.length - 3.2 : 3.2);
     return [{ road, x: p.x, y: p.h, z: p.z, dx: p.dx * dir, dz: p.dz * dir, half: road.paved }];
   })));

@@ -148,7 +148,7 @@ function gravelAt(x, z) {
 }
 
 /** Gravel edge, shoulder, ditch and slope along both sides of every road. */
-const buildRoadsides = (net) => net.roads.flatMap((road) => [-1, 1].map((side) => {
+const buildRoadsides = (net) => net.roads.filter((road) => !road.city).flatMap((road) => [-1, 1].map((side) => {
   const stops = net.stops.filter((o) => o.road === road && o.side === side); // where the shoulder widens into level ground
   const count = Math.ceil(road.length / ROW);
   const rows = Array.from({ length: count + 1 }, (_, i) => {
@@ -184,7 +184,7 @@ const buildDrives = (net) => net.land?.drives.map(({ road, s, side, long }) => {
 }) ?? [];
 
 /** The corners of each intersection and the ground round it, as far as no roadside covers it. */
-const buildCorners = (net) => net.nodes.map(({ half, h, x, z }) => {
+const buildCorners = (net) => net.nodes.filter((node) => !node.city).map(({ half, h, x, z }) => {
   const far = [0, 1, 4, 8, STRIP.end - 1, STRIP.end + 2].map((out) => half + out);
   const lines = [...far.map((v) => -v).reverse(), ...[-0.5, 0, 0.5].map((v) => v * half), ...far];
   return sew(lines.map((dz) => lines.map((dx) => {

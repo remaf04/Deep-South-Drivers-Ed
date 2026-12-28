@@ -6,7 +6,7 @@ import { random } from './surfaces.js';
 
 export const STRETCH = 40; // m of road whose plants are worked out together
 const CLUMP = 1.3; // m within which most plants have company
-const wild = (road) => road.type === 'rural' || road.type === 'interstate'; // elsewhere it is mown
+const wild = (road) => road.type === 'rural' || road.type === 'interstate' || road.type === 'freeway'; // elsewhere it is mown
 
 /** All stretches of wild roadside: [{ net, road, seed, from, to, x, z }]. */
 export const stretches = (net) => net.roads.flatMap((road, r) => (!wild(road) ? [] : Array.from({ length: Math.ceil(road.length / STRETCH) }, (_, i) => {

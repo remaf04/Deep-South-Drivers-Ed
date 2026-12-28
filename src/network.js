@@ -2,6 +2,7 @@
 // timing, hills and lookups. No rendering, so tests can run it in Node.
 // World axes: +x east, +z south, +y up; metres. Route tables below use (east, north).
 
+import { City, CITY, CITY_NODES, CITY_ROADS, layExit, laySprawl } from './cityplan.js';
 import { Land, levee } from './landmarks.js';
 import { layStops } from './stops.js';
 import { softness } from './mud.js';
@@ -24,6 +25,9 @@ const PROFILES = {
   ramp: { lanes: 1, med: -LANE / 2, shoulder: 1.1, oneWay: true },
   // City streets: the shoulder is a parking lane that ends at a curb
   street: { lanes: 1, med: 0, shoulder: 2.5, curb: true },
+  // Into Atlanta (see cityplan.js): a concrete barrier down the middle, and four lanes from curb to curb
+  freeway: { lanes: 3, med: 2.2, shoulder: 3 },
+  avenue: { lanes: 2, med: 0, shoulder: 0.5, curb: true },
   oneway: { lanes: 2, med: -LANE, shoulder: 2.5, curb: true, oneWay: true },
 };
 export const BAY = 85; // length of a left-turn bay
@@ -76,7 +80,7 @@ const RAIL = { road: 'delta-hwy', s: 640, setback: 7.5, west: -470, east: 590 };
 /** Sharp bends with a yellow advisory sign: [road, radius below which a bend needs one, mph]. */
 const CURVES = ['interstate', 200, 35];
 
-const COUNTRY = { nodes: NODES, half: HALF, route: ROUTE };
+const COUNTRY = { nodes: { ...NODES, ...CITY_NODES }, half: HALF, route: ROUTE, others: CITY_ROADS };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -147,8 +151,8 @@ export class RoadNetwork {
   /** map: { nodes, half, route, others, level }. A map with a level is flat (see city.js). */
   constructor(map = COUNTRY) {
     this.map = map;
-    this.nodes = Object.entries(map.nodes).map(([id, { at: [x, n], control, leftOnFlash = false }]) => ({
-      id, x, z: -n, control, leftOnFlash, half: map.half[control], h: map.level ?? naturalHeight(x, -n), arms: {},
+    this.nodes = Object.entries(map.nodes).map(([id, { at: [x, n], control, leftOnFlash = false, half = map.half[control], h = map.level ?? naturalHeight(x, -n), city = false }]) => ({
+      id, x, z: -n, control, leftOnFlash, half, h, city, arms: {},
     }));
     this.node = Object.fromEntries(this.nodes.map((n) => [n.id, n]));
     this.roads = [];
@@ -158,10 +162,15 @@ export class RoadNetwork {
     this.land = null; // rivers, ridges and landmarks, on the country map
     for (const def of [...map.route, ...(map.others ?? [])]) this.addRoad(def);
     this.route = map.route.map(({ id }) => this.road[id]);
-    if (map === COUNTRY) this.finishCountry();
+    if (map === COUNTRY) {
+      layExit(this);
+      this.finishCountry();
+      this.city = new City(this);
+    }
 
     this.gradeRoads();
     if (map === COUNTRY) {
+      this.sprawl = laySprawl(this);
       this.stops = layStops(this);
       this.land = new Land(this);
     }
@@ -176,6 +185,7 @@ export class RoadNetwork {
   finishCountry() {
     // Arms the route does not use become short side streets that end at a barricade.
     for (const node of this.nodes) {
+      if (node.city) continue; // its closed streets are in the plan
       const suburban = Object.values(node.arms).filter((a) => a.road.type === 'suburban').length > 0
         && node.id !== 'parkway';
       for (const [arm, [e, n]] of Object.entries(ARMS)) {
@@ -256,23 +266,27 @@ export class RoadNetwork {
   // ---------------------------------------------------------------- hills
 
   gradeRoads() {
-    const interstate = this.road.interstate;
-    const order = [interstate, ...this.roads.filter((r) => r !== interstate)];
+    const { interstate } = this.road;
+    const first = [interstate, this.road['atl-connector']];
+    const order = [...first, ...this.roads.filter((r) => !first.includes(r))].filter(Boolean);
     for (const road of order) {
       const { points, length } = road;
+      if (road.city) { for (const p of points) p.h = CITY.level; continue; }
+      const main = road.beside ?? interstate; // what a ramp belongs to
+      const calm = road.ends.map((end) => (end?.node.city ? [70, 230] : [12, 110])); // level before the city's curbs
       const raw = points.map((p) => naturalHeight(p.x, p.z));
-      const reach = Math.round((road.type === 'interstate' ? 90 : 40) / DS);
+      const reach = Math.round((road.type === 'interstate' || road.type === 'freeway' ? 90 : 40) / DS);
       points.forEach((p, i) => { // engineers flatten what nature left lumpy
         let sum = 0;
         let count = 0;
         for (let j = Math.max(0, i - reach); j <= Math.min(points.length - 1, i + reach); j++) { sum += raw[j]; count++; }
         p.h = sum / count;
-        if (road.ends[0]) p.h = lerp(road.ends[0].node.h, p.h, smoothstep(12, 110, p.s));
-        if (road.ends[1]) p.h = lerp(road.ends[1].node.h, p.h, smoothstep(12, 110, length - p.s));
+        if (road.ends[0]) p.h = lerp(road.ends[0].node.h, p.h, smoothstep(...calm[0], p.s));
+        if (road.ends[1]) p.h = lerp(road.ends[1].node.h, p.h, smoothstep(...calm[1], length - p.s));
         if (road.type === 'ramp') {
-          let best = interstate.points[0];
+          let best = main.points[0];
           let bestD = Infinity;
-          for (const q of interstate.points) {
+          for (const q of main.points) {
             const d = Math.hypot(q.x - p.x, q.z - p.z);
             if (d < bestD) { bestD = d; best = q; }
           }
@@ -365,6 +379,7 @@ export class RoadNetwork {
 
   /** Height of the ground at (x, z), on or off the road: what a tire would touch and anything stands on. */
   getTerrainHeight = (x, z) => {
+    if (this.city?.covers(x, z)) return this.city.height(x, z);
     const { minX, minZ, nx, nz, step, apart } = this.terrain;
     const n = Math.round((z - minZ) / step) * nx + Math.round((x - minX) / step);
     const hills = this.chunkHeight(x, z);
@@ -377,7 +392,7 @@ export class RoadNetwork {
   height = (x, z) => this.getTerrainHeight(x, z);
 
   /** How soft the ground is, 0..1: thick mud and brush far from any road. */
-  softness(x, z) { return softness(this, x, z); }
+  softness(x, z) { return this.city?.covers(x, z) ? 0 : softness(this, x, z); }
 
   // ---------------------------------------------------------------- lanes
 

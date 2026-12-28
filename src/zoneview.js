@@ -300,7 +300,7 @@ export function buildZones(scene, net, solids) {
   litAtNight(face, () => glowing(lambert('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.75 })));
   scene.add(face);
 
-  const sorts = [grove(scene, 'bush', shrubs, { close: 30, reach: 220 }), grove(scene, 'myrtle', trees, { close: 34, reach: 420 }), buildParked(scene, parked, 13)];
+  const sorts = [grove(scene, 'bush', shrubs, { close: 30, reach: 220 }), grove(scene, 'myrtle', trees, { close: 34, reach: 420 }), buildParked(scene, parked, { near: 13, far: 170, plot: 45 })];
   for (const [kind, list] of Object.entries(spots)) {
     if (!list.length) continue;
     const material = kind === 'globe' ? lambert('#f4efe0', { emissive: '#fff1cf', emissiveIntensity: 0.12 }) : wood;

@@ -1414,4 +1414,6 @@ gap in a corridor, 0.6 on Main Street) and street lights appear; sidewalks only 
 ### Cost
 
 Parking stops, light poles, dumpsters, shrubs, roof machines, benches, planters and street lamps are one `InstancedMesh` each for the
-whole country and only what is near is drawn. Parked cars share the traffic's instanced fleet.
+whole country and only what is near is drawn. Parked cars share the traffic's instanced fleet. Beyond 80 m they are one mesh for every 45 m
+of lot, and beyond 170 m they are not drawn. Measured in a software renderer against the version before the malls: Georgia's roads
+take 14 to 26 % more time a frame (at worst 612,000 triangles, 426,000 before), US-82 in the town 6 to 20 %. Not measured on a phone.

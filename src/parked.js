@@ -8,14 +8,14 @@ import { Fleet, wholeOf } from './vehicles.js';
 import { addMesh } from './world.js';
 
 const NEAR = 32; // m within which a parked car is drawn with all its curves
-const FAR = 260; // and beyond which it is not drawn
-const PLOT = 100; // m
+const FAR = 260; // m beyond which it is not drawn
+const PLOT = 100; // m across the blocks that are drawn or left out as one
 
 /**
- * Parked cars: { x, y, z, kind, yaw, color }. near: m within which all their curves are drawn. Returns sort(position), to call as the student moves. Those farther away
- * than SPARE_FROM never change, so they are one mesh for every PLOT, which folds away whoever is nearer.
+ * Parked cars: { x, y, z, kind, yaw, color }. near, far, plot: other distances than these. Returns sort(position), to call as the student moves. Those farther away
+ * than SPARE_FROM never change, so they are one mesh for every plot, which folds away whoever is nearer.
  */
-export function buildParked(scene, parked, near = NEAR) {
+export function buildParked(scene, parked, { near = NEAR, far = FAR, plot = PLOT } = {}) {
   if (!parked.length) return () => {};
   const fleet = new Fleet(scene, { most: parked.length, standing: true });
   const [turn, one] = [new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)];
@@ -38,13 +38,13 @@ export function buildParked(scene, parked, near = NEAR) {
       else tones.setW(i, FINISH.lens); // its lamps are off
     }
     g.setAttribute('spot', new THREE.BufferAttribute(Float32Array.from({ length: count * 2 }, (_, i) => (i % 2 ? c.z : c.x)), 2));
-    const key = `${Math.floor(c.x / PLOT)}|${Math.floor(c.z / PLOT)}`;
+    const key = `${Math.floor(c.x / plot)}|${Math.floor(c.z / plot)}`;
     plots.set(key, [...plots.get(key) ?? [], g]);
     return spot;
   });
   fleet.shades.computeBoundingSphere();
   fleet.shades.frustumCulled = true;
-  const folding = fleetwork({ eye, far: FAR });
+  const folding = fleetwork({ eye, far });
   const away = [...plots.values()].map((list) => {
     const mesh = addMesh(scene, mergeGeometries(list), folding);
     mesh.geometry.computeBoundingSphere();
@@ -66,7 +66,7 @@ export function buildParked(scene, parked, near = NEAR) {
     for (const mesh of away) {
       const { center, radius } = mesh.geometry.boundingSphere;
       const gap = Math.hypot(center.x - x, center.z - z);
-      mesh.visible = gap - radius < FAR && gap + radius > SPARE_FROM;
+      mesh.visible = gap - radius < far && gap + radius > SPARE_FROM;
     }
   };
 }

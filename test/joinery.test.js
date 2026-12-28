@@ -19,6 +19,12 @@ function reach(g, from, way, far = Infinity) {
   const ray = new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...way), 0, far);
   return ray.intersectObject(new THREE.Mesh(g, solid))[0]?.distance ?? Infinity;
 }
+/** How far shapes reach, of the points that counts(x, y, z) is true for. */
+function extent(shapes, counts) {
+  const all = new THREE.Box3(), at = new THREE.Vector3();
+  for (const { attributes: { position } } of shapes) for (let i = 0; i < position.count; i++) if (counts(...at.fromBufferAttribute(position, i))) all.expandByPoint(at);
+  return all;
+}
 /** Points of a polygon, well away from its edge. */
 function inner(polygon, n = 9) {
   const [xs, ys] = [0, 1].map((k) => polygon.map((p) => p[k])), found = [];
@@ -72,11 +78,16 @@ test('a sculpted body is the same on both sides, light enough for traffic, and l
     const sizes = LOOKS.map((look) => wholeOf(v.slug, look).attributes.position.count / 3);
     assert.ok(sizes[0] < 25_000 && sizes[1] < 2_500 && sizes[2] < 1_200, `${v.name}: ${sizes}`);
     for (const look of LOOKS) {
-      const { shell, left, right, hubs } = sculpted(v, look);
+      const { shell, fixed, left, right, hubs } = sculpted(v, look);
       for (const g of [shell, left, right]) g.computeBoundingBox();
       assert.ok(Math.abs(shell.boundingBox.min.z + shell.boundingBox.max.z) < 1e-4);
       assert.ok(left.boundingBox.max.z < 0 && right.boundingBox.min.z > 0, `${v.name} ${look}: turn signals`);
       assert.equal(hubs.length, 4);
+      // as long, wide and high as vehicles.config.js says, but for the mirrors; its wheels stand where they say too
+      const { min, max } = extent([shell, fixed], (x, y, z) => Math.abs(z) < 0.9 || y < 0.93);
+      const away = [max.x - v.front, min.x + v.front, max.z - v.half, min.z + v.half, ...(look === 'fine' ? [max.y - v.height] : [])].map(Math.abs);
+      assert.ok(Math.max(...away) < 0.006, `${v.name} ${look}: ${away} m off`);
+      assert.ok(Math.abs(min.y) < 0.012 && hubs.every((h) => Math.abs(Math.abs(h.x) - v.wheelbase / 2) < 1e-6 && h.r === v.wheelRadius), `${v.name} ${look}: wheels`);
       // every triangle faces the way its corners say
       const { position: p, normal: n } = wholeOf(v.slug, look).attributes, [a, b, c, out] = Array.from({ length: 4 }, () => new THREE.Vector3());
       let wrong = 0;

@@ -4,6 +4,7 @@
 
 import { Land, levee } from './landmarks.js';
 import { layStops } from './stops.js';
+import { softness } from './mud.js';
 import { layGrid, naturalHeight, roadside, smoothstep, stateAt, STRIP } from './terrain.js';
 
 export { rolling, smoothstep, stateAt, STATES, stateWeights } from './terrain.js';
@@ -374,6 +375,9 @@ export class RoadNetwork {
 
   /** By the name that the parking lot, the city and the test yard have it too. */
   height = (x, z) => this.getTerrainHeight(x, z);
+
+  /** How soft the ground is, 0..1: thick mud and brush far from any road. */
+  softness(x, z) { return softness(this, x, z); }
 
   // ---------------------------------------------------------------- lanes
 

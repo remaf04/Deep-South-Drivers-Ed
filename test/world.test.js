@@ -30,7 +30,7 @@ test('every kind of obstacle is solid', () => {
 
 test('nothing solid stands on the pavement', () => {
   for (const s of solids) {
-    if (s.what === 'a barricade') continue; // meant to be there
+    if (s.what === 'a barricade' || s.end) continue; // meant to be there
     if (s.what === 'construction equipment') { // stays behind the cones
       const { road, s: at, lat } = net.near(s.x, s.z)[0];
       const edge = road.work.divided ? road.med + LANE : 0;

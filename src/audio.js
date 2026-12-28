@@ -226,14 +226,15 @@ export class Sound {
   /** The horn of the student's vehicle. */
   horn() { this.vehicle?.horn(); }
 
-  crash() {
+  /** hard: 1 for a crash, less for a bump. */
+  crash(hard = 1) {
     if (!this.ctx) return;
     const { ctx } = this;
     const t = ctx.currentTime;
     for (const [frequency, level, length] of [[140, 1.4, 0.5], [2400, 0.5, 0.25]]) {
       const hit = new AudioBufferSourceNode(ctx, { buffer: this.noise });
       const gain = new GainNode(ctx, { gain: 0 });
-      gain.gain.setValueAtTime(level, t);
+      gain.gain.setValueAtTime(level * hard, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + length);
       hit.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency })).connect(gain).connect(this.master);
       hit.start(t, 0, length);

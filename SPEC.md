@@ -620,7 +620,7 @@ Same driving, rules, phone controls and Milestones 1–27; cars, shops, trees an
 ### Milestone 28 decisions
 - Free Cruise allows any of the 10 Milestone 26 vehicles, and the choice is remembered on the device. So is the time of day.
 - The whole four-state map is open, with no set route and no "wrong turn" messages. Downtown, the parking lot and the DMV course are separate maps and stay tests only.
-- A crash doesn't end the cruise. A message says what was hit, and after a moment the car is back in a lane (or in the stop's aisle) and the wreck is gone.
+- A crash doesn't end the cruise, and nobody moves the car. A message says what was hit, the car slides to rest, and a button offers the way back (see "World edges and crash recovery as numbers").
 - Deer, trains, storms, log trucks and work zones all stay, but nothing costs points. What happens once per test, such as a train, can happen again after the driver has been on another road.
 - Coaching tips follow the same checkbox as the tests. Without them the cruise is silent about mistakes.
 - **Eight stops:** a Welcome Center in each state (US-82 in Mississippi, before the town in Alabama, the interstate in Tennessee, the mall road in Georgia), gas stations on US-82, on County 12 and in Georgia, and a rest area on the westbound interstate. All businesses are made up.
@@ -1271,3 +1271,29 @@ These herds always run away from the road. The deer that jump in front of the ca
 | Windows | 3 x 3.5 m each; 40% lit at night in four tones, some floors all lit, some dark |
 | Seen from | 1,750 m; it fades into the haze |
 | The way in, interstate 2,186 to 2,408 m | concrete barrier 1.06 m high, lights of 11.5 m with two arms every 44 m, an overpass with 6.9 m to its surface, a sound wall, a message board |
+
+---
+
+## World edges and crash recovery as numbers
+
+### Edges (`src/edges.js`, `src/mud.js`, `src/edgesview.js`)
+
+| What | Where | Numbers |
+|---|---|---|
+| Pine belt | both sides of country roads, in blocks of 118 m | 18-35 m from the centerline, five staggered rows, 7-9.5 m between trees; instanced with all other trees |
+| Pasture fence | about a third of the blocks on two-lane roads, instead of the near rows | 9.8 m from the pavement, posts every 3 m, three rails, 300 m in view |
+| Guardrail | also wherever the land falls more than 1.7 m behind the ditch, for more than 24 m | the W-beam of the bridges |
+| Road ends | every road that stops short | concrete barriers over the whole width, four drums with flashing lights, `ROAD CLOSED` boards, three rows of trees |
+| Soft ground | from 45 m to 62 m from the centerline | drag of 0.95 to 2.3 per second of the speed. The car can always crawl back. Message: `Thick mud and brush. Turn back to the road` |
+
+- The belt leaves out fields, lots, houses, sights, power lines, the railroad, views and 46 m around intersections.
+
+### Crashes (`src/recovery.js`, `src/physics.js`)
+
+- cannon-es works out the whole crash. The body of the car rubs on the ground at its corners, so it slides on its side or roof and comes to rest. Nothing sets it upright by itself.
+- A car that is hit becomes a body of its own (1,650 kg, trucks 16,000 kg), is knocked away, and slides to rest at 6 m/s².
+- States: `isOffRoad`, `isFlipped` (roof points up less than 0.35), `postCrashStopped` (hit something at 3.2 m/s or more, then stood 0.5 s).
+- The gas does nothing for 0.9 s after a hard hit.
+- `Reset to Road (R)` fades in after a crash once the car stands, after 0.5 s flipped, or after 2.2 s off the road without getting anywhere. It never blocks driving, and goes away once the car drives again.
+- A reset puts the car at rest and upright in the right lane at the nearest point of the road, and clears the wreck. Other cars pass through it for 1.5 s.
+- Graded drives still end with a collision, but the scorecard waits until the car has come to rest (at most 4.6 s).

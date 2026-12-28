@@ -29,7 +29,7 @@ export function inSquares(g, size) {
 }
 
 /**
- * Many copies of one thing, of which only those within reach m are drawn, in one go. spots: [{ x, z, matrix }]. Returns
+ * Many copies of one thing, of which only those within reach m are drawn, in one go. spots: [{ x, z, matrix, color? }]. Returns
  * [mesh, refresh(position)]; it only does something every few metres.
  */
 export function within(g, material, spots, reach) {
@@ -39,11 +39,18 @@ export function within(g, material, spots, reach) {
   mesh.userData.moves = true;
   let [lastX, lastZ] = [Infinity, Infinity];
   const STEP = 8;
+  const painted = !!spots[0]?.color;
+  if (painted) mesh.setColorAt(0, spots[0].color);
   return [mesh, ({ x, z }) => {
     if (Math.hypot(x - lastX, z - lastZ) < STEP) return;
     [lastX, lastZ] = [x, z];
     mesh.count = 0;
-    for (const spot of spots) if (Math.hypot(spot.x - x, spot.z - z) < reach + STEP) mesh.setMatrixAt(mesh.count++, spot.matrix);
+    for (const spot of spots) {
+      if (Math.hypot(spot.x - x, spot.z - z) >= reach + STEP) continue;
+      if (painted) mesh.setColorAt(mesh.count, spot.color);
+      mesh.setMatrixAt(mesh.count++, spot.matrix);
+    }
+    if (painted) mesh.instanceColor.needsUpdate = true;
     mesh.boundingSphere.center.set(x, 0, z);
     mesh.boundingSphere.radius = reach + 60;
     mesh.visible = mesh.count > 0;

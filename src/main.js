@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { keepModel, setUpInstall } from './install.js';
 import { CAR, Vehicle, TurnSignals, Glance, HeadSpring, STEP } from './physics.js';
+import { Recovery, RECOVERY } from './recovery.js';
 import { DEFAULT, useVehicle, vehicleOf, VEHICLES } from './garage.js';
 import { RoadNetwork, STATE_NAMES, stateAt } from './network.js';
 import { CityNetwork, CityHazards } from './city.js';
@@ -86,13 +87,20 @@ let here = country;
 let { net, scene, world, traffic, trafficView, hazards, effects, glows, watch } = country;
 
 const car = new Vehicle(net.height);
-car.onCollision = ({ what, id }) => {
-  if (!running || crash !== null) return;
+const recovery = new Recovery();
+car.onCollision = ({ what, id }, impact = 9) => {
+  if (!running || crash !== null || car.grace > 0) return;
   if (what === 'a parked car' && hazards.parking && car.mph < TAP_SPEED) { exam.tap(); return; }
   const other = traffic.cars.find((c) => c.id === id);
   if (other) other.crashed = true;
   hazards.strike(id);
-  if (exam.free) wreck = { kind: 'stop', text: `You hit ${what}. Back on the road in a moment` };
+  if (exam.free && !trip.scenario.skill) { // the drive goes on from wherever the car ends up
+    if (!recovery.hit(impact)) { if (impact > 0.8) sound.crash(0.12 * impact); return; }
+    if (!wreck) sound.crash();
+    wreck = { kind: 'stop', text: `You hit ${what}`, left: 4 };
+    clean = 0;
+    return;
+  }
   crash = CRASH_TIME;
   sound.crash();
   if (trip.scenario.skill) { wreck = null; hazards.hit(what); }
@@ -106,6 +114,7 @@ function enter(level) {
   ({ net, scene, world, traffic, trafficView, hazards, effects, glows, watch } = level);
   scene.add(model.root, model.beam, model.beam.target, camera);
   car.height = net.height;
+  car.softness = net.softness ? (x, z) => net.softness(x, z) : null;
   if (level.fits !== CAR.slug) { // parking spaces go by the size of the car
     level.fits = CAR.slug;
     net.fit?.();
@@ -310,6 +319,8 @@ function testVoice() {
 
 function placeCar(pose) {
   car.reset(pose.x, pose.z, pose.dx, pose.dz);
+  car.grace = 0;
+  recovery.clear();
   signals.cancel();
   glance.reset();
   ui.touch.setGear('D');
@@ -610,7 +621,7 @@ function command(name) {
     chooseView();
     ui.say(`${VIEWS[camView]} view`);
   }
-  if (name === 'reset') placeCar(trip.resetPose(car.body.position.x, car.body.position.z, car.forward));
+  if (name === 'reset') resetToRoad();
   if (name === 'swap' && trip.parked) swapVehicle();
   if (name === 'daytime' && trip.parked) turnTime();
   if (name === 'menu') pauseDrive();
@@ -710,13 +721,13 @@ const fromEar = new THREE.Vector3();
 /** Where another car is from the camera, for the ear: right, up, back. */
 const toEar = ({ x, y, z }) => camera.worldToLocal(fromEar.set(x, y + 0.8, z));
 
-/** Free Cruise goes on after a crash: back in a lane, with the wreck gone. */
-function recover() {
-  crash = wreck = advice = null;
-  clean = 0;
-  hazards.clearWreck();
+/** Back in the right lane, upright and at rest, with the wreck gone; for a moment other cars pass through. Only when the driver asks. */
+function resetToRoad() {
   const { x, z } = car.body.position;
+  if (exam.free) hazards.clearWreck?.();
+  wreck = advice = null;
   placeCar(trip.resetPose(x, z, car.forward));
+  car.grace = RECOVERY.grace;
 }
 
 function simulate() {
@@ -737,7 +748,7 @@ function simulate() {
   const stuck = parkBrake && input.gas > 0 && !check;
   const { steer } = input;
   const wrecked = crash !== null;
-  car.step(wrecked ? { gas: 0, brake: 1, steer: 0 } : input);
+  car.step(wrecked ? { gas: 0, brake: 0.6, steer: 0 } : recovery.stun ? { ...input, gas: 0 } : input);
   const f = car.forward;
   const place = net.locate(car.body.position.x, car.body.position.z, f);
   limit = place?.limit ?? limit; // the last posted limit holds through intersections
@@ -752,13 +763,17 @@ function simulate() {
   car.syncTraffic([...traffic.cars, ...hazards.movers]);
   if (wrecked) {
     crash -= STEP;
-    if (crash <= 0) { if (exam.free && !trip.scenario.skill) recover(); else finish(); }
+    const { velocity } = car.body;
+    if (crash <= 0 && (Math.hypot(velocity.x, velocity.z) < 0.6 || crash < -3)) finish(); // the scorecard waits until all has come to rest
     return;
   }
   glance.behind(cockpit && car.reversing);
   trip.update(place, player, STEP);
   const pulledIn = !!trip.stop;
   if (pulledIn) limit = LOT_LIMIT;
+  const { velocity } = car.body;
+  if (!trip.scenario.level) recovery.update(STEP, { speed: Math.hypot(velocity.x, velocity.z), up: car.upright, offRoad: !place && !pulledIn });
+  if (wreck && (wreck.left -= STEP) <= 0) wreck = null;
   // Grade before the stalk can auto-cancel, so a completed turn still counts as signaled.
   exam.update(STEP, {
     mph: car.mph,
@@ -781,6 +796,7 @@ function simulate() {
   });
   advice = check ? null : hazards.advice(place, limit, car.mph);
   if (trip.lost) advice = { kind: 'work', text: 'No road near here. Go back to a lane (R)' };
+  else if (car.mud > 0.12 && advice?.kind !== 'stop') advice = { kind: 'work', text: 'Thick mud and brush. Turn back to the road' };
   if (stuck && advice?.kind !== 'stop') advice = { kind: 'work', text: 'Release the parking brake (P)' };
   if (trip.scenario.frenzy) {
     clean += Math.abs(car.speed) * STEP;
@@ -1075,7 +1091,7 @@ function frame(now) {
   if (hazards.clap) { sound.thunder(hazards.clap); hazards.clap = 0; }
   if (Math.abs(car.speed) > 1) ui.shutDrawer(now);
   const instruction = running ? instructionNow() : null;
-  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wipers, wiping: model.wiping, wipersNote: model.wiping && !(cockpit && car.reversing), highBeams, parkBrake, defrost, check: checking(), stop: running && crash === null && trip.parked ? trip.stop : null, advice: running ? wreck ?? advice : null, tip: running ? exam.coach.tip ?? hint : null, instruction });
+  ui.update({ mph: car.mph, limit, tolerance: hazards.tolerance ?? 5, signals, lightsOn, wipers, wiping: model.wiping, wipersNote: model.wiping && !(cockpit && car.reversing), highBeams, parkBrake, defrost, check: checking(), recover: running && crash === null ? recovery.offer : null, stop: running && crash === null && trip.parked ? trip.stop : null, advice: running ? wreck ?? advice : null, tip: running ? exam.coach.tip ?? hint : null, instruction });
   if (running && trip.scenario.frenzy) ui.tally(`${(clean / 1609.34).toFixed(1)} mi without a crash`);
   sights.show(!cockpit || !running || car.reversing && !hint ? [] : trip.scenario.skill ? skillOf(trip.scenario.skill).marks : hint?.marks);
 
@@ -1128,4 +1144,4 @@ liftScreen(); // not awaited: the car bodies are files of their own, which wait 
 setUpInstall({ isDriving: () => running });
 setUpSwipes();
 
-if (import.meta.env.DEV) window.sim = { get effects() { return effects; }, orbit, turnTo, chooseView, get view() { return camView; }, stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, puddles, post, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging
+if (import.meta.env.DEV) window.sim = { recovery, run(seconds) { for (let t = 0; t < seconds && running; t += STEP) simulate(); }, get effects() { return effects; }, orbit, turnTo, chooseView, get view() { return camView; }, stateAt, vehicleSpec: () => CAR, eye: () => EYE, rear, bigRear, story, model, camera, mirrors, puddles, post, get scene() { return scene; }, car, get exam() { return exam; }, get beams() { return [lightsOn, highBeams]; }, tuner, setDetail: lowerDetail, get practice() { return practice; }, recorder, narrator, speaker, settings, signals, renderer, sound, scenarios, glance, get net() { return net; }, get traffic() { return traffic; }, get hazards() { return hazards; }, get trip() { return trip; } }; // console debugging

@@ -64,6 +64,17 @@ export function railRuns(net) {
       if (side) { bend ??= { side, from: s }; bend.to = s; }
     }
     flush();
+    // And wherever the land falls away behind the ditch
+    for (const side of [1, -1]) {
+      let from = null;
+      const done = (s) => { if (from !== null && s - from > 24 && !runs.some((r) => r.road === road && r.side === side && r.from < s + 12 && r.to > from - 12)) add(road, side, Math.max(30, from - 14), Math.min(road.length - 30, s + 14)); from = null; };
+      for (let s = 34; s < road.length - 34; s += 6) {
+        const p = net.sample(road, s);
+        const lat = side * (road.paved + 15);
+        if (net.getTerrainHeight(p.x - p.dz * lat, p.z + p.dx * lat) < p.h - 1.7 && net.clearance(p.x - p.dz * lat, p.z + p.dx * lat) > 6) from ??= s; else done(s);
+      }
+      done(road.length - 34);
+    }
   }
   return runs;
 }

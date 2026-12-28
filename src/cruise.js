@@ -89,8 +89,7 @@ export class CruiseTrip {
     const across = ((x - p.x) * -p.dz + (z - p.z) * p.dx) * dir;
     // On a divided road the way is given by the half the car is on; it may point anywhere after a crash.
     if (road.med && !road.oneWay && across < -road.med) dir = -dir;
-    let lane = road.lanes - 1;
-    if (road.lanes > 1 && Math.abs(across) < road.med + 3.7) lane = 0;
+    let lane = road.lanes - 1; // the right one
     let s = Math.min(road.length - (road.ends[1] ? 32 : 60), Math.max(road.ends[0] ? 32 : 60, p.s));
     const end = closedEnd(road, dir);
     if (end !== null && Math.abs(end - s) < 90) dir = -dir; // no use facing the barricade

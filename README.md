@@ -77,6 +77,8 @@ It then runs full screen and without a connection. New versions download by them
 | `src/sights.js` | Draws what stands beside the roads: juke joint, diners, courthouse, barn, guitar, monuments |
 | `src/horizon.js` | The rocket, seen from far away |
 | `src/atlanta.js` | `createAtlantaSkyline()`: the skyline, and the overpass, barrier and lights on the way in |
+| `src/edges.js`, `src/edgesview.js`, `src/mud.js` | the edges of the world: pine belt, pasture fences, closed road ends, soft ground |
+| `src/recovery.js` | what state the car is in after a crash, and when `Reset to Road` is offered |
 | `src/kit.js` | Shapes, lettering and night glow shared by the landmarks |
 | `src/roadside.js` | Guardrails, overhead interstate signs, mile markers and billboards |
 | `src/atlas.js` | Packs many small pictures onto a few big ones, such as all road signs |

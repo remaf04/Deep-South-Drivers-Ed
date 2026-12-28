@@ -34,6 +34,8 @@ export const ICONS = {
 };
 /** The driver's window with the left arm out of it, for each signal. */
 const ARMS = { 'hand-left': ['M34 31H78', 'Arm straight out'], 'hand-right': ['M34 31H58V7', 'Arm bent up'], 'hand-stop': ['M34 31H58V55', 'Arm bent down'] };
+/** Why the way back to the road is offered: see recovery.js. */
+const RECOVER = { crash: 'That was a crash', flipped: 'The car has flipped', stuck: 'Stuck off the road?' };
 const CONTROLS = [
   ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['K', 'wipers only'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['T', 'radio'], ['M', 'sound: full, quiet, off'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
@@ -269,7 +271,7 @@ export class UI {
     this.story = story;
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coach-name', 'coaching', 'lights', 'wipe', 'wipers-how', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go', 'frenzy-go', 'skills',
-        'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'set-blur', 'set-bloom', 'set-tips', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'volume', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
+        'recover', 'recover-why', 'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'set-blur', 'set-bloom', 'set-tips', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'volume', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -312,6 +314,7 @@ export class UI {
     this.el['frenzy-go'].addEventListener('click', () => onFrenzy());
     this.skillsGot = skillsGot;
     this.buildSkills(skills, onSkill);
+    this.el.recover.addEventListener('click', () => { onCommand('reset'); this.el.recover.blur(); });
     this.el.wipe.addEventListener('click', () => { onCommand('wipers'); this.el.wipe.blur(); });
     this.drawer = this.el.touch.querySelector('#touch-drawer');
     this.frames = { count: 0, since: 0 };
@@ -749,10 +752,11 @@ export class UI {
     apply(value);
   }
 
-  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wipers = false, wiping = false, wipersNote = wiping, highBeams = false, parkBrake = false, defrost = false, check = null, stop = null }) {
+  update({ mph, limit, tolerance = 5, signals, instruction, advice, tip, lightsOn, wipers = false, wiping = false, wipersNote = wiping, highBeams = false, parkBrake = false, defrost = false, check = null, recover = null, stop = null }) {
     const { el } = this;
     this.drawCheck(check);
     this.drawStop(stop);
+    this.set('recover', recover, (v) => { el.recover.classList.toggle('shown', !!v); el.recover.tabIndex = v ? 0 : -1; el.recover.setAttribute('aria-hidden', !v); if (v) el['recover-why'].textContent = RECOVER[v]; });
     for (const [name, on] of [['park', parkBrake], ['defrost', defrost], ['wipers', wipers], ['hazards', signals.hazard]]) {
       this.set(`on-${name}`, on, (v) => this.drawer.querySelector(`[data-command="${name}"]`).setAttribute('aria-pressed', v));
     }

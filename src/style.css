@@ -94,6 +94,13 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; text-align: cent
 #advice.stop { background: var(--red); color: var(--white); box-shadow: inset 0 0 0 2px var(--red), inset 0 0 0 4px var(--white); }
 #advice.rain { background: #dfe9ef; box-shadow: inset 0 0 0 2px #dfe9ef, inset 0 0 0 4px #111; }
 
+/* A way back to the road after a crash; it fades in and never covers the controls */
+#recover { position: absolute; width: max-content; max-width: 90vw; left: 50%; bottom: 27%; translate: -50% 0; min-height: 0; margin: 0; padding: 11px 24px 12px; display: grid; justify-items: center; gap: 2px; border: 0; border-radius: 12px; background: #0b5d3be8; color: var(--white); box-shadow: inset 0 0 0 2px #0b5d3b, inset 0 0 0 4px #ffffffd0, 0 4px 16px #0006; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
+#recover.shown { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .6s; }
+#recover small { font-size: 14px; opacity: 0.85; }
+#recover b { font-size: 21px; }
+.touch #recover kbd { display: none; }
+
 #lights, #wipe { pointer-events: auto; width: 58px; min-height: 0; margin: 0; padding: 9px 8px 8px; display: grid; justify-items: center; gap: 5px; border-radius: 10px; background: #14181acc; color: var(--white); }
 #lights svg, #wipe svg { width: 40px; fill: none; stroke: #c4ccd0; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 #lights[aria-pressed="true"], #wipe[aria-pressed="true"] { background: #1c5fa8; }
@@ -362,6 +369,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   .touch #menu > div { padding: 20px; }
 }
 @media (orientation: portrait) and (max-width: 760px) { /* speed goes to the top, clear of the car and the thumbs */
+  .touch #recover { bottom: auto; top: 27%; }
   .touch.driving #cluster { top: max(10px, var(--safe-t)); right: max(10px, var(--safe-r)); bottom: auto; left: auto; transform: none; margin: 0; }
   .touch.driving #feedback { top: calc(max(10px, var(--safe-t)) + 82px + var(--mirror-room, 0px)); }
 }

@@ -2,7 +2,10 @@
 // (pedal ramping, speed-sensitive steering, turn signals).
 // Chassis axes: +x forward, +y up, +z right.
 import * as CANNON from 'cannon-es';
+import { EDGE } from './mud.js';
 import { CAR, HUB_HEIGHT } from './garage.js';
+
+const MUD = EDGE.mud;
 
 export { CAR };
 
@@ -22,6 +25,8 @@ const EASY = { gas: 0.5, brake: 0.6, hold: 1.8 }; // a held key's pedals in the 
 const PEDAL_RATE = 8; // per second: a lever is followed almost at once, and any release too
 const TOP_FADE = 1.5; // m/s over which the pull fades as the vehicle nears its top speed
 const STOPPED = 0.15; // m/s
+const SCRAPE = { stiff: 130, damp: 9, belly: 0.22, roof: 0.55 }; // of the body on the ground, per kg; friction under it and on its side or roof
+const WRECK = { slide: 6, spin: 3 }; // m/s² and rad/s²: how fast a car that was hit comes to rest
 const SOLID_CELL = 48; // m, lookup grid for scenery; wider than the largest building's reach
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -52,7 +57,10 @@ export class Vehicle {
     this.obstacles = new Map(); // traffic car id -> kinematic body
     this.solids = new Map(); // grid cell -> scenery; only what is close has a body
     this.solidBodies = new Map();
-    this.onCollision = () => {}; // ({ what, id }): id only for traffic cars
+    this.onCollision = () => {}; // ({ what, id }, m/s into it): id only for traffic cars
+    this.softness = null; // (x, z) => 0..1, where the ground is mud
+    this.mud = 0;
+    this.grace = 0; // s in which other cars pass through
 
     this.grip = 1; // share of dry grip; rain lowers it
     this.prevPosition = new CANNON.Vec3();
@@ -91,9 +99,14 @@ export class Vehicle {
       }
     }
     this.vehicle.addToWorld(this.world);
-    this.body.addEventListener('collide', ({ body }) => {
-      if (body.hit) this.onCollision(body.hit);
+    this.body.addEventListener('collide', ({ body, contact }) => {
+      if (!body.hit) return;
+      if (body.car && this.grace <= 0) this.loosen(body);
+      this.onCollision(body.hit, Math.abs(contact.getImpactVelocityAlongNormal()));
     });
+    const [front, half] = [CAR.front * 0.96, CAR.half * 0.92];
+    this.corners = [[-0.12, front, half, SCRAPE.belly], [0.5, front, half, SCRAPE.roof], [CAR.height - CAR.rideHeight - 0.05, front * 0.42, half * 0.8, SCRAPE.roof]]
+      .flatMap(([y, x, z, rub]) => [[x, z], [x, -z], [-x, z], [-x, -z]].map(([a, b]) => ({ at: new CANNON.Vec3(a, y, b), rub })));
     this.reset(0, 0, 1, 0);
   }
 
@@ -116,9 +129,12 @@ export class Vehicle {
         body = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC });
         body.addShape(new CANNON.Box(new CANNON.Vec3(car.length / 2, 0.6, car.width / 2)));
         body.hit = { what: car.what ?? 'another vehicle', id: car.id };
+        if (car.path) body.car = car;
         this.obstacles.set(car.id, body);
         this.world.addBody(body);
       }
+      body.collisionResponse = this.grace <= 0;
+      if (body.type === CANNON.Body.DYNAMIC) continue; // it goes where it was knocked
       body.position.set(car.x, car.y + 0.8, car.z);
       body.quaternion.setFromEuler(0, -car.heading, 0);
       body.velocity.set(Math.cos(car.heading) * car.v, 0, Math.sin(car.heading) * car.v);
@@ -130,6 +146,58 @@ export class Vehicle {
       this.obstacles.delete(id);
     }
   }
+
+  /** A car that is hit is knocked away like the student's own. */
+  loosen(body) {
+    const { car } = body;
+    if (body.type === CANNON.Body.DYNAMIC) return;
+    body.type = CANNON.Body.DYNAMIC;
+    body.mass = car.kind === 'truck' ? 16000 : 1650;
+    body.linearFactor.set(1, 0, 1); // it stays on its wheels
+    body.angularFactor.set(0, 1, 0);
+    body.linearDamping = body.angularDamping = 0;
+    body.updateMassProperties();
+    body.updateSolveMassProperties();
+    car.loose = true;
+  }
+
+  /** Cars that were hit slide to rest. */
+  coast() {
+    for (const body of this.obstacles.values()) {
+      if (body.type !== CANNON.Body.DYNAMIC) continue;
+      const { car, velocity, angularVelocity: spin } = body;
+      const speed = Math.hypot(velocity.x, velocity.z);
+      const keep = speed > 0 ? Math.max(0, 1 - (WRECK.slide * STEP) / speed) : 0;
+      velocity.set(velocity.x * keep, 0, velocity.z * keep);
+      spin.set(0, approach(spin.y, 0, WRECK.spin * STEP), 0);
+      const f = body.quaternion.vmult(new CANNON.Vec3(1, 0, 0));
+      car.prev = { x: car.x, y: car.y, z: car.z, heading: car.heading, pitch: car.pitch };
+      Object.assign(car, { x: body.position.x, z: body.position.z, y: this.height(body.position.x, body.position.z), v: speed * keep });
+      const turn = Math.atan2(f.z, f.x) - car.heading;
+      car.heading += Math.atan2(Math.sin(turn), Math.cos(turn));
+      body.position.y = car.y + 0.8;
+    }
+  }
+
+  /** The body itself on the ground: in a ditch, on its side or on its roof. */
+  scrape() {
+    const { body } = this;
+    const { mass } = body;
+    for (const { at, rub } of this.corners) {
+      const arm = body.quaternion.vmult(at);
+      const [x, y, z] = [body.position.x + arm.x, body.position.y + arm.y, body.position.z + arm.z];
+      const deep = this.height(x, z) - y;
+      if (deep <= 0) continue;
+      const v = body.angularVelocity.cross(arm).vadd(body.velocity);
+      const push = Math.max(0, mass * Math.min(deep, 0.35) * SCRAPE.stiff * 0.5 - mass * SCRAPE.damp * 0.5 * v.y);
+      const slide = Math.hypot(v.x, v.z);
+      const hold = slide > 0.01 ? Math.min((rub * push) / slide, (mass * 0.25) / STEP / 4) : 0;
+      body.applyForce(new CANNON.Vec3(-v.x * hold, push, -v.z * hold), arm);
+    }
+  }
+
+  /** 1 on its wheels, 0 on its side, -1 on its roof. */
+  get upright() { return this.body.quaternion.vmult(new CANNON.Vec3(0, 1, 0)).y; }
 
   /** Scenery the car can hit: [{ x, z, hx, hz, yaw, height, what }], hx and hz half-sizes. */
   setSolids(list) {
@@ -286,6 +354,14 @@ export class Vehicle {
     const drag = speed > 0.05 ? 0.42 * v * speed + 160 * Math.sign(v) : 0;
     this.body.applyForce(new CANNON.Vec3(-f.x * drag, 0, -f.z * drag));
 
+    // Mud and brush far from the road: it takes the speed away, but never holds the car
+    this.mud = this.softness?.(this.body.position.x, this.body.position.z) ?? 0;
+    if (this.mud > 0) {
+      const { x, z } = this.body.velocity;
+      const bog = CAR.mass * (MUD.drag * this.mud + (MUD.most - MUD.drag) * this.mud ** 3);
+      this.body.applyForce(new CANNON.Vec3(-x * bog, 0, -z * bog));
+    }
+
     // Steering eases in and self-centres faster; available lock shrinks with speed.
     const returning = input.steer === 0 || input.steer * this.steer < 0;
     this.steer = approach(this.steer, input.steer, STEP * (input.wheel ? 9 : returning ? 3.6 : 1.9 * this.keySteering * CAR.steeringRate));
@@ -293,20 +369,18 @@ export class Vehicle {
     this.vehicle.setSteeringValue(-this.steerAngle, 0);
     this.vehicle.setSteeringValue(-this.steerAngle, 1);
 
+    this.grace = Math.max(0, this.grace - STEP);
     this.syncSolids();
+    this.scrape();
     this.world.step(STEP);
+    this.coast();
     this.wheelSpin += (v * STEP) / CAR.wheelRadius;
 
     // Never let the chassis sink into a bank it hit too hard.
-    const floor = this.height(this.body.position.x, this.body.position.z) + 0.3;
+    const floor = this.height(this.body.position.x, this.body.position.z) + 0.1;
     if (this.body.position.y < floor) {
       this.body.position.y = floor;
       this.body.velocity.y = Math.max(0, this.body.velocity.y);
-    }
-
-    // Recover from a rollover rather than leaving the driver stranded.
-    if (this.body.quaternion.vmult(new CANNON.Vec3(0, 1, 0)).y < 0.3) {
-      this.reset(this.body.position.x, this.body.position.z, f.x, f.z);
     }
   }
 

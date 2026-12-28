@@ -335,6 +335,7 @@ export class Traffic {
     this.trackPlayerAtStops(player);
     this.judgePlayer(player);
     for (const car of [...this.cars]) {
+      if (car.loose) { car.braking = true; car.signal = null; car.idle += dt; continue; } // knocked off its path, see Vehicle.coast()
       car.prev = { x: car.x, y: car.y, z: car.z, heading: car.heading, pitch: car.pitch };
       const a = car.crashed ? -HARDEST : this.think(car, player);
       car.braking = a < -0.6 || (car.v < 0.1 && a <= 0);

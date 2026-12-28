@@ -78,7 +78,7 @@ export const beside = (net, road, s, side, out) => {
   return { x: p.x - p.dz * lat, z: p.z + p.dx * lat, dx: p.dx, dz: p.dz };
 };
 /** Is a place clear of buildings, sights, stops, water, fields and the railroad? r: m round it. */
-export const free = (net, x, z, r) => net.clearance(x, z) > 8 && !net.land.taken(x, z)
+export const free = (net, x, z, r, least = 8) => net.clearance(x, z) > least && !net.land.taken(x, z)
   && !net.land.yards.some((o) => o.deep === undefined && Math.hypot(x - o.x, z - o.z) < o.r + r)
   && !net.land.drives.some((d) => d.dots.some((o) => Math.hypot(x - o.x, z - o.z) < 2.6 + r)) && !net.stops.some((o) => o.distance(x, z) < 6 + r)
   && !(Math.abs(z - net.rail.z) < 9 + r && x > net.rail.west - 30 && x < net.rail.east + 30);

@@ -8,6 +8,8 @@ import { buildGround } from './groundview.js';
 import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
 import { BUILDINGS } from './landmarks.js';
+import { buildEdges } from './edgesview.js';
+import { plantBelt } from './edges.js';
 import { fenceLine, plantWalls, powerLines, underWires } from './countryside.js';
 import { buildCountryside } from './countryview.js';
 import { IMPOSTOR_FROM, Treeline } from './impostors.js';
@@ -1369,13 +1371,14 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
   yield ['Planting pines and oaks', 0.78];
   const wires = powerLines(net);
   const fenced = fenceLine(net);
-  const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || underWires(wires, x, z) || fenced(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, [...south?.trees ?? [], ...plantWalls(net, views)]);
+  const shadeFeet = buildTrees(scene, net, (x, z) => blocked(x, z) || net.land.taken(x, z), (x, z) => views(x, z) || underWires(wires, x, z) || fenced(x, z) || net.stops.some((o) => o.distance(x, z) < 7), solids, [...south?.trees ?? [], ...plantWalls(net, views), ...plantBelt(net, (x, z) => views(x, z) || blocked(x, z) || underWires(wires, x, z) || fenced(x, z))]);
   yield ['Setting out the cones', 0.93];
   const track = buildTrack(scene, net, solids);
   buildWorkSites(scene, net, solids);
   const strungAt = buildPoles(scene, net, solids);
   buildRails(scene, net, solids);
   buildCountryside(scene, net, solids);
+  const edges = buildEdges(scene, net, solids);
   const verge = buildVerge(scene, net, solids, (x, z) => underWires(wires, x, z) || fenced(x, z) || blocked(x, z) || views(x, z));
   const moveMountains = buildMountains(scene);
   let still = null; // filled at the first frame, once the hazards have added theirs
@@ -1384,7 +1387,7 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
 
   return {
     solids, stars,
-    glow(glows, eye) { signals.glow(glows, eye); stops?.glow(glows, eye); south?.glow(glows, eye); },
+    glow(glows, eye) { signals.glow(glows, eye); stops?.glow(glows, eye); south?.glow(glows, eye); edges.glow(glows, eye); },
     /** weather: { cloud, wet }, both 0..1. */
     update(position, weather) {
       updateSky(position, weather);
@@ -1394,6 +1397,7 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
       strungAt(position);
       verge(position);
       track(position);
+      edges.update(position);
       still ??= scene.children.filter((o) => o.userData.still);
       for (const o of still) {
         const { x, z, r, from = -Infinity, to = DETAIL_DISTANCE } = o.userData.still;

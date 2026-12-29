@@ -137,6 +137,10 @@ export class YardNetwork {
   raised = raised;
   height = (x, z) => (raised(x, -z) ? CURB : 0);
   locate() { return { type: 'lot', limit: this.skill?.limit ?? 15 }; }
+
+  /** The roads round a place, as in RoadNetwork: there are none. */
+  near() { return []; }
+
   solids() {
     const { x0, x1, n, height } = WALL;
     return [{ x: (x0 + x1) / 2, z: -(n - 0.3), hx: (x1 - x0) / 2, hz: 0.3, height, what: 'the wall' }];

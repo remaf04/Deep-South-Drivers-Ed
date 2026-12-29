@@ -8,6 +8,7 @@ import { CAR, MPH } from './physics.js';
 import { look } from './pictures.js';
 import { ICONS } from './ui.js';
 import { isNight } from './nightview.js';
+import { cabinLight } from './sky.js';
 import { glassPane, rounded, SCREEN } from './rearview.js';
 import { OFF } from './songs.js';
 import { LOOKS } from './screens.js';
@@ -548,7 +549,7 @@ export class Cabin {
   /** cloud: 0..1, how dark the storm makes it. */
   update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false, rear = false, page = 'route', station = OFF, arms = true }) {
     this.rear.visible = rear;
-    inside.color.setScalar(isNight() ? 0.11 : 1 - 0.45 * cloud);
+    cabinLight(inside.color, cloud);
     this.wheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
     this.people.material.color.copy(inside.color);
     this.arms.mesh.visible = arms;

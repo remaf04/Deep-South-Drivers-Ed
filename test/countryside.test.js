@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { RoadNetwork, LANE } from '../src/network.js';
 import { FENCES, fenceRuns, hayBales, onStrip, plantWalls, powerLines, STRIP, stripAt, underWires, WALLS } from '../src/countryside.js';
 import { rattle } from '../src/ambience.js';
+import { CityNetwork } from '../src/city.js';
+import { DmvNetwork } from '../src/dmv.js';
+import { LotNetwork } from '../src/lot.js';
+import { YardNetwork } from '../src/yard.js';
 
 const net = new RoadNetwork();
 const never = () => false;
@@ -67,4 +71,11 @@ test('a strip hums under the tires at the white line, never in the lane, in town
   const [slow, fast] = [rattle(1, 8), rattle(1, 26)];
   assert.ok(fast.hz > slow.hz * 3 && fast.level > slow.level);
   assert.equal(rattle(0, 26).level, 0);
+});
+
+test('wherever one can drive, the game may ask for the strips under the tires: lots, the yard and the city have none', () => {
+  for (const Net of [LotNetwork, DmvNetwork, YardNetwork, CityNetwork]) {
+    const place = new Net();
+    for (const [x, z] of [[0, 0], [-73, 40], [12.5, 7]]) assert.equal(onStrip(place, x, z), 0, Net.name);
+  }
 });

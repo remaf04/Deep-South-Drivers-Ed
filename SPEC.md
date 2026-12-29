@@ -1365,6 +1365,10 @@ What the student sees of themselves at the wheel. `src/arms.js` works it out (pu
 - **Seat:** in a sedan the student leans back 0.17 rad, in a pickup 0.07. The eyes stay where they were in every car, with the shoulders 0.2 m below them.
 - **Settings:** `Show driver arms`, on at first.
 
+### The light in the cabin
+
+The student's car has a soft, even light of its own, which costs nothing to work out. Since December 29, 2026 it goes with the time of day (`cabin` in `src/daylight.js`, `cabinLight()` in `src/sky.js`): 1 at noon, two thirds and golden in the morning, less than half and amber in the evening, a tenth and bluish at night. Clouds take it towards the same gray at every hour of the day, half as bright as noon. Dials and screens keep their own light.
+
 ## Drivable Atlanta as numbers
 
 Atlanta is part of the same seamless country map, not a level of its own: `src/cityplan.js` holds the plan (pure data and

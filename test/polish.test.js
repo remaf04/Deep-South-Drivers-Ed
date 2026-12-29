@@ -7,6 +7,7 @@ import { ADDED, glowing, glowingGlass, lampMark, markLamps } from '../src/nightv
 import { blurAt, Post } from '../src/post.js';
 import { DEFAULTS, Settings } from '../src/settings.js';
 import { fleetwork, paintwork } from '../src/surfaces.js';
+import { cabinLight, setTime } from '../src/sky.js';
 
 test('motion blur starts at 30 mph and grows gently up to 70', () => {
   for (const mph of [0, 15, 30, -20]) assert.equal(blurAt(mph), 0);
@@ -98,4 +99,18 @@ test('each shop window knows its size and picture, and doors keep theirs', () =>
   assert.deepEqual([...pane.array.slice(0, 16)], [4, 2, 0, 0, 4, 2, 4, 0, 4, 2, 4, 2, 4, 2, 0, 2]);
   assert.ok(pane.array.slice(16).every((v) => v === 0));
   assert.deepEqual([...rect.array.slice(20, 24)].map((v) => +v.toFixed(3)), [0.2, 0, 0.23, 0.2]);
+});
+
+test('the cabin is lit by the time of day: full at noon, golden in the morning, dimmer in the evening, dark at night', () => {
+  const color = new THREE.Color();
+  const at = (time, cloud) => { setTime(time); const { r, g, b } = cabinLight(color, cloud); return { r, g, b, sum: r + g + b }; };
+  const [morning, noon, evening, night] = ['morning', 'noon', 'evening', 'night'].map((time) => at(time, 0));
+  assert.deepEqual([noon.r, noon.g, noon.b], [1, 1, 1]);
+  assert.ok(noon.sum > morning.sum * 1.3 && morning.sum > evening.sum * 1.3 && evening.sum > night.sum * 3);
+  for (const low of [morning, evening]) assert.ok(low.r > low.g && low.g > low.b, 'warm while the sun is low');
+  assert.ok(night.b > night.r);
+  const storms = ['morning', 'noon', 'evening'].map((time) => at(time, 1).sum);
+  assert.ok(storms.every((s) => s === storms[0] && s < noon.sum * 0.6), 'under a storm all days are alike');
+  assert.ok(at('night', 1).sum <= night.sum);
+  setTime('noon');
 });

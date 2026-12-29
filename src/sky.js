@@ -22,8 +22,8 @@ if (!toning.includes('greener')) THREE.ShaderChunk.tonemapping_pars_fragment = t
 
 // Fair weather, by the time of day; and what a storm makes of it
 const FAIR = Object.fromEntries(Object.entries(TIMES).map(([id, t]) => [id, { ...t, id, fog: new THREE.Color(t.fog), way: t.way ? new THREE.Vector3(...t.way) : null }]));
-const STORM = { fog: new THREE.Color('#6d777d'), near: 40, far: 430, sun: 0.35, sky: 1.3, exposure: 1.1, shine: 1 };
-const DARK_STORM = { fog: new THREE.Color('#0a0f17'), near: 30, far: 400, sun: 0.05, sky: 0.5, exposure: 1.6, shine: 0.8 };
+const STORM = { fog: new THREE.Color('#6d777d'), near: 40, far: 430, sun: 0.35, sky: 1.3, exposure: 1.1, shine: 1, cabin: [0.5, 0.53, 0.56] };
+const DARK_STORM = { fog: new THREE.Color('#0a0f17'), near: 30, far: 400, sun: 0.05, sky: 0.5, exposure: 1.6, shine: 0.8, cabin: [0.09, 0.1, 0.12] };
 
 const CLEAR = { tint: [1, 1, 1], near: 1, far: 1 };
 const tint = new THREE.Color();
@@ -42,6 +42,11 @@ export function setTime(id) {
 }
 /** Dark enough for others to have their lights on: at night, and with the sun low. */
 export const isDim = () => clock.night || clock.low;
+/** The light inside the student's car, into a color. cloud: 0..1. */
+export function cabinLight(color, cloud = 0) {
+  const [fair, foul] = [clock.cabin, (clock.night ? DARK_STORM : STORM).cabin];
+  return color.setRGB(...fair.map((v, i) => v + (foul[i] - v) * cloud));
+}
 
 const NOISE = `
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

@@ -119,6 +119,9 @@ export class LotNetwork {
 
   locate() { return { type: 'lot', limit: LOT_LIMIT }; }
 
+  /** The roads round a place, as in RoadNetwork: there are none. */
+  near() { return []; }
+
   /** What a car can hit; signs add their own posts. */
   solids() {
     return [

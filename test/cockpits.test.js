@@ -11,6 +11,28 @@ const { Cabin, EYE } = await import('../src/cabin.js');
 const { backrow } = await import('../src/backrow.js');
 const { Mirrors } = await import('../src/mirrors.js');
 
+test('on a phone each mirror is drawn as often at 60 frames a second as at 35, never two in one frame', () => {
+  const { oldest } = Mirrors.prototype;
+  const drive = (fps) => {
+    const list = ['center', 'left', 'right'].map((name) => ({ name, drawn: -Infinity, times: 0 }));
+    let idle = 0;
+    for (let i = 0; i < fps * 10; i++) {
+      const due = oldest(list, (i * 1000) / fps, 45);
+      assert.ok(due.length <= 1);
+      if (due.length) due[0].times++;
+      else idle++;
+    }
+    return { rates: list.map((m) => m.times / 10), idle: idle / (fps * 10) };
+  };
+  const [slow, fast] = [drive(35), drive(60)];
+  for (const { rates } of [slow, fast]) assert.ok(Math.max(...rates) - Math.min(...rates) < 0.2 && rates[0] > 11, `${rates}`);
+  assert.ok(fast.rates[0] >= slow.rates[0]);
+  assert.deepEqual(oldest([], 0, 45), []);
+  const two = [{ drawn: 0 }, { drawn: 20 }];
+  assert.deepEqual(oldest(two, 30, 45), []);
+  assert.equal(oldest(two, 50, 45)[0], two[0]);
+});
+
 /** plain: with the interior of its class; bare: with its own, but the plain roof and pillars. */
 function build(slug, plain = false, bare = false) {
   useVehicle(slug);

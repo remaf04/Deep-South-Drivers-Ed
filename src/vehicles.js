@@ -1,5 +1,7 @@
 // Everyone else's vehicles, and the AI traffic on the road. Their bodies come from sculpted.js; until one is there, from coachwork.js.
 import * as THREE from 'three';
+import { sharing } from './corners.js';
+import { castsHere } from './shadows.js';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bar, beveled, box, DARK, GLASS, level, onWheels, paint, rolling } from './bodies.js';
 import { buildBody, lampBoxes, lampShape, lampSpots } from './coachwork.js';
@@ -79,7 +81,11 @@ const wholes = new Map();
 /** Shapes for fleetwork(), shared by everyone who draws one. slug: of a vehicle, or 'truck'. */
 export function wholeOf(slug, look) {
   const key = `${slug}|${look}`;
-  if (!wholes.has(key)) wholes.set(key, slug === 'truck' ? whole(truckOf(look)) : look === 'spare' ? spareOf(vehicleOf(slug)) : whole(buildModel(vehicleOf(slug), look === 'fine')));
+  if (!wholes.has(key)) {
+    const g = sharing(slug === 'truck' ? whole(truckOf(look)) : look === 'spare' ? spareOf(vehicleOf(slug)) : whole(buildModel(vehicleOf(slug), look === 'fine')));
+    if (g.userData.cover) g.userData.cover = sharing(g.userData.cover);
+    wholes.set(key, g);
+  }
   return wholes.get(key);
 }
 const trucks = new Map();
@@ -208,6 +214,7 @@ export class Fleet {
     if (old) for (const mesh of [old.mesh, old.cover]) { mesh?.removeFromParent(); mesh?.dispose(); }
     const g = new THREE.BufferGeometry();
     for (const [name, attribute] of Object.entries(shape.attributes)) g.setAttribute(name, attribute);
+    g.setIndex(shape.index);
     const lamps = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('lamps', lamps);
     const rolls = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -229,28 +236,39 @@ export class Fleet {
       cover.userData.moves = true;
       this.scene.add(cover);
     }
-    const row = { mesh, cover, lamps, rolls, room, shape };
+    const row = { mesh, cover, lamps, rolls, room, shape, casts: 0 };
+    let all = 0; // the first casts of them throw their shadows into sight
+    mesh.onBeforeShadow = () => { all = mesh.count; mesh.count = row.casts; };
+    mesh.onAfterShadow = () => { mesh.count = all; };
     if (old) { // what was already added in this round
       mesh.instanceMatrix.array.set(old.mesh.instanceMatrix.array);
       mesh.instanceColor.array.set(old.mesh.instanceColor.array);
       lamps.array.set(old.lamps.array);
       rolls.array.set(old.rolls.array);
       mesh.count = old.mesh.count;
+      row.casts = old.casts;
     }
     this.rows.set(key, row);
     return row;
   }
 
   begin() {
-    for (const { mesh } of this.rows.values()) mesh.count = 0;
+    for (const row of this.rows.values()) row.mesh.count = row.casts = 0;
     this.shades.count = 0;
   }
 
   /** matrix: where it stands; color: THREE.Color; the rest: see fleetwork(). */
   add(slug, look, matrix, color, head = 0, brake = 0, left = 0, right = 0, turned = 0, blur = 0, driver = 0, steer = 0) {
     let row = this.row(slug, look);
-    const i = row.mesh.count;
+    let i = row.mesh.count;
     if (i === row.room) row = this.row(slug, look, row.room * 2);
+    const { elements: at } = matrix;
+    // To the front, where the first that does not makes room. Parked ones all do: they are not sorted again for every frame.
+    if (row.mesh.castShadow && (this.standing || castsHere(at[12], at[13], at[14], 15))) {
+      const k = row.casts++;
+      if (k < i) for (const { array, itemSize: n } of [row.mesh.instanceMatrix, row.mesh.instanceColor, row.lamps, row.rolls]) array.copyWithin(i * n, k * n, k * n + n);
+      i = k;
+    }
     row.mesh.setMatrixAt(i, matrix);
     row.mesh.setColorAt(i, color);
     row.lamps.setXYZW(i, head, brake, left, right);

@@ -2,6 +2,7 @@
 // Model axes match the physics chassis: +x forward, +y up, +z right.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { shareAll } from './corners.js';
 import { sidesOf } from './batching.js';
 import { REACH } from './night.js';
 import { ADDED, glowing, glowingGlass, isNight, lightBeams, night } from './nightview.js';
@@ -286,6 +287,7 @@ export class CarModel {
     this.view = new Windshield(GLASS.foot, up.map((v) => v / length), DRIVER_WIPERS, { half: 0.74, drops: 420, tall: length - 0.04, wide: this.inside.wide });
     this.inside.room.add(this.view.root);
     body.add(this.interior);
+    shareAll(this.root);
     this.setCockpit(this.cockpit);
   }
 

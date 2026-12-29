@@ -43,6 +43,7 @@ import { Effects } from './effects.js';
 import { TrafficView, useBody, useSculpted } from './vehicles.js';
 import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
+import { isSlow, Sharpness } from './load.js';
 import { CENTER_SHAPE, Mirrors } from './mirrors.js';
 import { blurAt, Post } from './post.js';
 import { Puddles } from './puddles.js';
@@ -1015,19 +1016,23 @@ function updateCamera(dt) {
 
 // ---------------------------------------------------------------- frame loop
 
-// A phone that cannot keep up draws fewer pixels rather than fewer frames.
+// A phone that cannot keep up does without some of the finest things, and draws fewer pixels if that helps.
 const load = { time: 0, frames: 0 };
+const sharpness = new Sharpness(renderer.getPixelRatio(), Math.min(1, devicePixelRatio));
 function easeLoad(dt) {
   if (!phone || !running || dt > 0.25) return; // a pause is not a slow frame
   load.time += dt;
   load.frames++;
   if (load.time < 3) return;
-  const ratio = renderer.getPixelRatio();
-  const slow = load.frames / load.time < 52;
+  const fps = load.frames / load.time;
+  const slow = isSlow(fps);
   if (slow && hazards.weather.wet > 0 && puddles.stop()); // what shows in puddles is the first to go
   else if (slow && cockpit && car.reversing && rear.soften()); // the camera's picture first
   else if (slow && isNight() && spare < 3) { puddles.stop(); lowerDetail(++spare); }
-  else if (slow && ratio > 1) { puddles.stop(); renderer.setPixelRatio(Math.max(1, ratio - 0.25)); }
+  else {
+    const ratio = sharpness.look(fps);
+    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+  }
   Object.assign(load, { time: 0, frames: 0 });
 }
 

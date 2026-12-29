@@ -5,7 +5,7 @@ import { STREET, ZONES } from './zones.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { atlas } from './atlas.js';
-import { sidesOf, within } from './batching.js';
+import { sidesOf, Standing, within } from './batching.js';
 import { buildGround } from './groundview.js';
 import { DEER_ZONES } from './hazards.js';
 import { flaggerSpot } from './effects.js';
@@ -20,6 +20,7 @@ import { LANE, BAY, TrafficLights, rolling, smoothstep } from './network.js';
 import { airAt, BIOME_CONFIG, blend, pickState, STATES, stateWeights } from './biomes.js';
 import { CROSSOVER } from './stops.js';
 import { buildTrack } from './railroad.js';
+import { shareAll } from './corners.js';
 import { handOver } from './pictures.js';
 import { glowing, litAtNight, reflective, whenNight } from './nightview.js';
 import { buildRails, buildRoadside } from './roadside.js';
@@ -1317,9 +1318,11 @@ function buildMountains(scene) {
   };
 }
 
-/** Scenery never moves, so skip recomputing thousands of matrices per frame. */
+/** Scenery never moves, and neither does the scene as a whole, or it would take everything in it along: skip all that arithmetic. */
 export function freeze(scene) {
+  shareAll(scene);
   scene.updateMatrixWorld(true);
+  scene.matrixAutoUpdate = false;
   for (const child of scene.children) {
     if (!child.isLight && !child.isGroup && child.type !== 'Object3D' && !child.userData.moves) child.matrixAutoUpdate = false;
   }
@@ -1422,12 +1425,8 @@ export function* worldInParts(scene, net, drawStops = () => null, drawScenery = 
       verge(position);
       track(position);
       edges.update(position);
-      still ??= scene.children.filter((o) => o.userData.still);
-      for (const o of still) {
-        const { x, z, r, from = -Infinity, to = DETAIL_DISTANCE } = o.userData.still;
-        const away = Math.hypot(x - position.x, z - position.z) - r;
-        o.visible = away >= from && away < to;
-      }
+      still ??= new Standing(scene, DETAIL_DISTANCE);
+      still.sort(position);
       moveMountains(position, weather.cloud);
       south?.update(position, scene.fog.color, weather.cloud);
     },

@@ -1,5 +1,6 @@
 // Ways to draw much standing scenery in few goes.
 import * as THREE from 'three';
+import { sharing } from './corners.js';
 
 /**
  * Cuts one big shape into squares of size m, by where the middle of each triangle lies, so that those out of view are
@@ -33,7 +34,7 @@ export function inSquares(g, size) {
  * [mesh, refresh(position)]; it only does something every few metres.
  */
 export function within(g, material, spots, reach) {
-  const mesh = new THREE.InstancedMesh(g, material, Math.max(1, spots.length));
+  const mesh = new THREE.InstancedMesh(sharing(g), material, Math.max(1, spots.length));
   mesh.count = 0;
   mesh.boundingSphere = new THREE.Sphere();
   mesh.userData.moves = true;
@@ -64,4 +65,41 @@ export function sidesOf(box, sides) {
   g.clearGroups();
   g.setIndex(sides.flatMap((s) => Array.from(box.index.array.slice(s * 6, s * 6 + 6))));
   return g.toNonIndexed();
+}
+
+/**
+ * All that never moves and is only drawn from nearby: whatever in the scene has userData.still = { x, z, r, from, to }, its
+ * middle, size and the distances between which it shows, m. The renderer goes through every child of a scene several times
+ * a frame, shown or not, so the thousands that are out of reach are not children of anything.
+ */
+export class Standing extends THREE.Group {
+  constructor(scene, reach) {
+    super();
+    this.all = scene.children.filter((o) => o.userData.still);
+    this.matrixAutoUpdate = false;
+    this.last = null;
+    this.spans = new Float64Array(this.all.length * 4); // x, z and the squares of from and to, as measured from its middle
+    this.all.forEach((o, i) => {
+      const { x, z, r, from = -Infinity, to = reach } = o.userData.still;
+      this.spans.set([x, z, from + r > 0 ? (from + r) ** 2 : -1, (to + r) ** 2], i * 4);
+      o.updateMatrixWorld(true);
+      o.parent = this;
+      o.matrixAutoUpdate = false;
+      o.visible = true;
+    });
+    scene.children = scene.children.filter((o) => !o.userData.still);
+    scene.add(this);
+  }
+
+  /** Bring in what is in reach. It only does something every few metres. */
+  sort({ x, z }) {
+    if (this.last && (x - this.last.x) ** 2 + (z - this.last.z) ** 2 < 9) return;
+    this.last = { x, z };
+    const { all, spans } = this;
+    this.children.length = 0;
+    for (let i = 0, k = 0; i < all.length; i++, k += 4) {
+      const away = (spans[k] - x) ** 2 + (spans[k + 1] - z) ** 2;
+      if (away >= spans[k + 2] && away < spans[k + 3]) this.children.push(all[i]);
+    }
+  }
 }

@@ -13,6 +13,9 @@ import { FINISH, fleetwork, lampwork, lenswork, paintwork, trimwork } from '../s
 import { buildModel, LOOKS, useSculpted, wholeOf } from '../src/vehicles.js';
 import { spokesOf, wheel } from '../src/wheels.js';
 
+/** With three corners for every triangle again. */
+const open = (g) => (g.index ? g.toNonIndexed() : g);
+
 const solid = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 /** How far along from a point the first thing in g is, or Infinity. */
 function reach(g, from, way, far = Infinity) {
@@ -81,7 +84,7 @@ for (const kind of ['drawn', 'sculpted']) {
   test(`${kind}: no picture lies on any part of a vehicle`, () => { // there is no canvas here either, so drawing one would fail
     for (const m of [paintwork('#ffffff'), trimwork(), fleetwork(null, true), fleetwork(null, false), lampwork('head', '#ffffff'), lenswork()]) assert.equal(m.map, null);
     for (const { slug, name } of VEHICLES) for (const look of LOOKS) {
-      const { uv, color, position, normal } = wholeOf(slug, look).attributes;
+      const { uv, color, position, normal } = open(wholeOf(slug, look)).attributes;
       let windows = 0;
       for (let i = 0; i < position.count; i++) {
         const [u, v] = [uv.getX(i), uv.getY(i)];
@@ -151,7 +154,7 @@ for (const kind of ['drawn', 'sculpted']) {
 
 test('a sculpted body is the same on both sides, light enough for traffic, and lighter the farther off it is', () => {
   for (const v of VEHICLES) {
-    const sizes = LOOKS.map((look) => wholeOf(v.slug, look).attributes.position.count / 3);
+    const sizes = LOOKS.map((look) => open(wholeOf(v.slug, look)).attributes.position.count / 3);
     assert.ok(sizes[0] < 25_000 && sizes[1] < 2_500 && sizes[2] < 1_200, `${v.name}: ${sizes}`);
     for (const look of LOOKS) {
       const { shell, fixed, left, right, hubs } = sculpted(v, look);
@@ -165,7 +168,7 @@ test('a sculpted body is the same on both sides, light enough for traffic, and l
       assert.ok(Math.max(...away) < (look === 'spare' ? 0.035 : 0.006), `${v.name} ${look}: ${away} m off`);
       assert.ok(Math.abs(min.y) < 0.012 && hubs.every((h) => Math.abs(Math.abs(h.x) - v.wheelbase / 2) < 1e-6 && h.r === v.wheelRadius), `${v.name} ${look}: wheels`);
       // every triangle faces the way its corners say
-      const { position: p, normal: n } = wholeOf(v.slug, look).attributes, [a, b, c, out, turn] = Array.from({ length: 5 }, () => new THREE.Vector3());
+      const { position: p, normal: n } = open(wholeOf(v.slug, look)).attributes, [a, b, c, out, turn] = Array.from({ length: 5 }, () => new THREE.Vector3());
       let wrong = 0, whole = 0; // m2
       for (let i = 0; i < p.count; i += 3) {
         [a, b, c].forEach((q, k) => q.fromBufferAttribute(p, i + k));
@@ -183,7 +186,7 @@ test('a sculpted body is the same on both sides, light enough for traffic, and l
 test("the student's sculpted car is the same car, with lamps, wheels and wipers that can move by themselves", () => {
   for (const v of VEHICLES) {
     const { shell, fixed, windows, wheel, caliper, lamps } = sculptedOwn(v);
-    const count = (...shapes) => shapes.reduce((n, g) => n + g.attributes.position.count / 3, 0);
+    const count = (...shapes) => shapes.reduce((n, g) => n + open(g).attributes.position.count / 3, 0);
     const { head, brake, high, reverse, left, right } = lamps;
     const lit = [...head, ...brake, high, ...reverse, ...left, ...right].map((at) => at.geometry);
     const round = [-1, 1].flatMap((side) => [wheel(side), caliper(side)]);

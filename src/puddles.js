@@ -28,7 +28,9 @@ function rises({ min, max }, normal, spot) {
 function landOf(scene) {
   scene.updateMatrixWorld();
   const list = [];
-  scene.traverse((mesh) => { if (mesh.isMesh && mesh.material.userData?.ground) list.push({ mesh, box: new THREE.Box3().setFromObject(mesh) }); });
+  const add = (mesh) => { if (mesh.isMesh && mesh.material.userData?.ground) list.push({ mesh, box: new THREE.Box3().setFromObject(mesh) }); };
+  scene.traverse((o) => { if (!o.parent?.all) add(o); });
+  for (const group of scene.children) group.all?.forEach(add); // also what is too far off to be in the scene now
   return list;
 }
 

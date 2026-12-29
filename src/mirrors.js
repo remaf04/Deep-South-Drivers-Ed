@@ -13,6 +13,7 @@ const FAR = 500; // m
 // The center mirror: eye is where its picture is taken, at the glass. Both from the ground up in a sedan; fit() moves them
 // with the driver. The pictures are flipped, so what is on the car's left is on the left of each mirror.
 const CENTER = { eye: [-0.8, 1.3, 0], x: 0.285, across: 58 };
+const AGE = 45; // ms: on a phone each picture is drawn again after this long, whatever the number of frames
 const PIXELS = { center: [256, 128], left: [160, 128], right: [160, 128] };
 export const CENTER_SHAPE = 0.24 / 0.07; // of the large copy for a phone held upright
 const [PLASTIC, PAINT, CHROME] = ['#1b1e21', '#c3c8c9', '#a9b0b5']; // PAINT: the hood's, as seen from the seat
@@ -169,7 +170,7 @@ export class Mirrors {
       const shell = new THREE.Mesh(new THREE.BufferGeometry(), plastic);
       mount.add(shell, glass, over);
       this.root.add(mount);
-      return [name, { name, target, camera: new THREE.PerspectiveCamera(30, 1, 0.5, FAR), mount, glass, over, shell, eye: new THREE.Vector3(), aim: new THREE.Vector3() }];
+      return [name, { name, drawn: -Infinity, target, camera: new THREE.PerspectiveCamera(30, 1, 0.5, FAR), mount, glass, over, shell, eye: new THREE.Vector3(), aim: new THREE.Vector3() }];
     }));
     this.all.center.frame = this.all.center.over.material.map = rearWindow();
     this.stand = new THREE.Mesh(new THREE.BufferGeometry(), plastic); // what holds all three to the car
@@ -262,16 +263,25 @@ export class Mirrors {
     return Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2 && Math.abs(p.z) < 1;
   }
 
+  /** The one whose picture is the oldest, if it is older than age ms: [mirror] or []. */
+  oldest(list, now, age) {
+    const mirror = list.reduce((a, b) => (a && a.drawn <= b.drawn ? a : b), null);
+    if (!mirror || now - mirror.drawn < age) return [];
+    mirror.drawn = now;
+    return [mirror];
+  }
+
   /** Redraw the mirrors that are due. pinned: the center one is also shown on the screen itself. */
   update(renderer, scene, view, car, far, hide, pinned) {
     // Less often on a slow phone at night, and while the reverse camera is drawn too
-    if (((this.rest && isNight()) || this.backing) && ++this.waited % 3) return;
+    const spare = (this.rest && isNight()) || this.backing;
+    if (!this.few && spare && ++this.waited % 3) return;
     this.turn++;
     const { center, left, right } = this.all;
     const sides = [left, right].filter((m) => this.seen(m, view));
     const side = this.turn % 2 ? sides[(this.turn >> 1) % sides.length] : null; // side mirrors: every second frame
-    const middle = (pinned || this.seen(center, view)) && !(this.few && this.turn % 2) ? center : null;
-    const due = [middle, side].filter(Boolean);
+    const middle = pinned || this.seen(center, view) ? center : null;
+    const due = this.few ? this.oldest([middle, ...sides].filter(Boolean), performance.now(), spare ? AGE * 3 : AGE) : [middle, side].filter(Boolean);
     if (!due.length) return;
     const shown = hide.map((o) => o.visible);
     for (const o of hide) o.visible = false;

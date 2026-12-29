@@ -36,6 +36,15 @@ export function restShadows(renderer, night) {
   renderer.shadowMap.needsUpdate = !night;
 }
 
+let square = null; // the one of the sun that moved last: its middle, and which way its sides run
+/** Can what stands at (x, y, z), m, and reaches this far round it, throw a shadow into the square? */
+export function castsHere(x, y, z, round) {
+  if (!square) return true;
+  const { middle: m, across: a, up: u } = square;
+  const [dx, dy, dz] = [x - m.x, y - m.y, z - m.z];
+  return Math.abs(dx * a.x + dz * a.z) < REACH + round && Math.abs(dx * u.x + dy * u.y + dz * u.z) < REACH + round;
+}
+
 /** Makes the sun throw shadows. Returns follow(way, position): way leads to the sun, position is where the student is. */
 export function castShadows(sun) {
   const { shadow } = sun;
@@ -55,5 +64,6 @@ export function castShadows(sun) {
     middle.copy(position).addScaledVector(across, off(across)).addScaledVector(up, off(up));
     sun.position.copy(middle).add(way);
     sun.target.position.copy(middle);
+    square = { middle, across, up };
   };
 }

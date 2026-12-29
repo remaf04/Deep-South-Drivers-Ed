@@ -1,5 +1,6 @@
 // Trees and bushes: crowns built up from many tufts of leaves, dark underneath and ragged at the edges, on dark bark.
 import * as THREE from 'three';
+import { sharing } from './corners.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { sunlight } from './nightview.js';
 import { leafMap, random } from './surfaces.js';
@@ -193,7 +194,7 @@ const KINDS = {
 function grow({ wood, tufts, from, to }, fine, loose) {
   const light = (p) => { const t = Math.max(0, Math.min(1, (p.y - from) / (to - from))); return 0.66 + 0.46 * t; };
   const rnd = random(77);
-  return mergeGeometries([...wood(), ...tufts.map((t) => tuft(t, t[5], rnd() * 20, fine, light)), ...(loose ? tufts.map((t) => sprays(t, t[5], rnd, loose, light)) : [])]);
+  return sharing(mergeGeometries([...wood(), ...tufts.map((t) => tuft(t, t[5], rnd() * 20, fine, light)), ...(loose ? tufts.map((t) => sprays(t, t[5], rnd, loose, light)) : [])]));
 }
 
 const LOOSE = { scrub: 6, bush: 6, vines: 6, sapling: 5, thicket: 6 }; // sprays on each tuft

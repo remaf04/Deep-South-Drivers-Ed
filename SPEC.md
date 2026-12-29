@@ -750,6 +750,22 @@ Same look, physics, controls and Milestones 1–30; less work for the phone's gr
 - Rain was already one fixed set of drops. Spray and dust used to make small objects while driving, and no longer do.
 - The road lookups of the physics still use a little short-lived memory. They were left alone so that driving stays exactly the same.
 
+### Second pass, December 29, 2026
+A recording from an iPhone 13 Pro showed 31 to 45 frames a second in the cockpit view, no more of them when the picture got softer: what kept it waiting was work that does not depend on the number of pixels. Same picture, less of that work:
+- **Only what is near is in the scene.** 15,200 of its 15,800 objects were out of reach and hidden, but the renderer still went through all of them, up to three times a frame, and worked out anew where each one stands. `Standing` in `src/batching.js` takes them out of the scene and brings them back every 3 m of driving. The scene itself no longer counts as something that moves.
+- **Triangles share their corners** (`src/corners.js`). Trees, vehicles, buildings and the cockpit listed three corners of their own for each triangle. Corners that are alike in everything are now kept once.
+- **Shadows:** of the traffic, only vehicles that can throw one into the square of shadows round the student are drawn for it.
+- **Mirrors** on a phone are drawn again after 45 ms, one a frame, however many frames there are. At 60 frames a second that is 20 times a second for each. With two of them in view, a third of the frames draw none.
+- **Sharpness** (`src/load.js`): each softer step is a trial of 3 seconds. Where it does not bring at least 8 % more frames, the picture is sharp again. After a smooth stretch it gets sharper again too.
+
+| Cockpit view, phone mode | JavaScript to draw a frame, before | after | Corners a frame, before | after |
+|---|---|---|---|---|
+| Mall Boulevard, 290 m | 27 ms | 12 ms | 2,180,000 | 990,000 |
+| Road to Atlanta, 700 m | 25 ms | 8 ms | 1,180,000 | 620,000 |
+| US-82, 70 m | 27 ms | 10 ms | 1,530,000 | 810,000 |
+
+Measured on a computer without a graphics chip, not on a phone. Traffic differs a little from run to run. Five views, one of them at night, were drawn by both versions without traffic: at most 0.04 % of the pixels differ by more than 8 of 255.
+
 ## Tighter corners (after the mobile performance pass)
 How far the front wheels turn at full lock depends on the speed, so that the car never slides or tips. That limit was cautious, and corners at 15 to 30 mph ran wide.
 - **Up to 30 mph:** full lock asks the tires for 7.0 to 7.4 m/s² sideways (`cornerLateral` in `src/vehicles.config.js`), close to what a real car holds. A pickup turns 90° within 82 ft at 30 mph, where it needed 121 ft.

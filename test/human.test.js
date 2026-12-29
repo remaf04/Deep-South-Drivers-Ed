@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CityHazards, CityNetwork } from '../src/city.js';
-import { BODY, createHumanCharacter, EXTRAS, footOf, reach } from '../src/human.js';
+import { BODY, createHumanCharacter, EXTRAS, footOf } from '../src/human.js';
 import { humanGeometry } from '../src/humanview.js';
 import { Traffic } from '../src/traffic.js';
 
@@ -52,17 +52,6 @@ test('standing people breathe, shift their weight and look around; before crossi
   const looks = [];
   for (let i = 0; i < 120; i++) { person.update(1 / 60, { checks: true }); looks.push(person.a.yaw); }
   assert.ok(Math.min(...looks) < -0.7 && Math.max(...looks) > 0.7);
-});
-
-test('a driver holds the wheel at ten and two, and the hands follow it', () => {
-  const arm = reach([0.3, -0.1, 0.05]);
-  const [up, low] = [BODY.shoulder - BODY.elbow, BODY.elbow - BODY.wrist + 0.07];
-  const x = up * Math.sin(arm.shoulder) + low * Math.sin(arm.shoulder + arm.elbow);
-  assert.ok(Math.abs(x - 0.3) < 0.01, `reaches ${x}`);
-  const driver = createHumanCharacter({ role: 'driver', pose: 'drive', seed: 2 });
-  assert.ok(Math.abs(driver.a.shoulderL - driver.a.shoulderR) < 1e-6);
-  driver.update(0.1, { steer: 0.6 });
-  assert.ok(driver.a.shoulderL > driver.a.shoulderR + 0.05, 'to the right: the left hand goes up');
 });
 
 test('one body for everybody, with about 800 triangles and what they wear', () => {

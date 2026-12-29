@@ -1125,7 +1125,7 @@ function draw(now, dt) {
   if (running && !backing) tuner.update(dt);
   handOver();
   if (cockpit) {
-    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams, rear: backing, page: tuner.page, station: settings.values.radio });
+    model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams, rear: backing, page: tuner.page, station: settings.values.radio, arms: settings.values.arms });
     camera.updateMatrixWorld();
     const far = weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds
     if (!without.has('mirrors')) mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror, bigRear], mirror.visible);

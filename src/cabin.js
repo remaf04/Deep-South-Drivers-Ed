@@ -21,9 +21,10 @@ import { around, climate, console as middle, dashboard, selector, spokes, uphols
 import { smooth } from './vehicles.js';
 import { LAYER } from './layers.js';
 import { rig, rigged } from './rig.js';
+import { RIM, seated } from './arms.js';
+import { ArmsView } from './armsview.js';
 
 export const SEAT = -0.38;
-const SITS = [-0.13, 0.5]; // the student's hips
 const EYE_HEIGHT = 1.18;
 /** How much wider the cab is than the one that the sizes below are for. */
 export const wide = () => CAR.width / 1.8;
@@ -203,8 +204,11 @@ export class Cabin {
     this.buildShifter();
     rig(this.room, [lined, this.wheel, this.column, this.bezel, this.stand, this.shifter], inside);
     rig(this.room, [dark, this.corners], crevice);
-    // The student: arms, and hands at ten and two
-    this.student = createHumanCharacter({ role: 'driver', pose: 'drive', seed: 7, look: { height: 1, build: 1, figure: 3, skin: '#c69069', top: '#7e93ab', extras: ['sleeves', 'trousers', 'headless'] } });
+    // The student: trunk and legs, and the arms that hold the wheel
+    const look = { height: 1, build: 1, figure: 3, skin: '#c69069', top: '#7e93ab', extras: ['trousers'] };
+    this.seat = seated(CAR);
+    this.arms = new ArmsView(this.room, this.seat, look, SEAT * this.wide);
+    this.student = createHumanCharacter({ role: 'driver', pose: 'drive', seed: 7, look });
     this.people = new Crowd(this.room, 1, { inside: true });
   }
 
@@ -490,10 +494,10 @@ export class Cabin {
   }
 
   buildWheel() {
-    const mount = facing(0.32, 0.793, SEAT * this.wide, 0.4);
+    const mount = facing(RIM.x, RIM.y, SEAT * this.wide, RIM.lean);
     this.wheel = merged([
-      [new THREE.TorusGeometry(0.186, 0.0155, 14, 64), '#1e2023'],
-      ...[0.35, Math.PI - 0.95].map((a) => [new THREE.TorusGeometry(0.186, 0.0172, 14, 10, 0.6).rotateZ(a), '#26292c']), // grips
+      [new THREE.TorusGeometry(RIM.r, RIM.tube, 14, 64), '#1e2023'],
+      ...[0.35, Math.PI - 0.95].map((a) => [new THREE.TorusGeometry(RIM.r, 0.0172, 14, 10, 0.6).rotateZ(a), '#26292c']), // grips
       ...Array.from({ length: 72 }, (_, i) => [ // the seam of its leather, stitch by stitch
         new THREE.BoxGeometry(0.0016, 0.0068, 0.0016).rotateZ(i % 2 ? 0.5 : -0.5).translate(0.1722, 0, 0.0073).rotateZ((i / 72) * Math.PI * 2), '#a8a49b']),
       ...(this.layout ? spokes(this.layout) : [
@@ -542,13 +546,15 @@ export class Cabin {
   }
 
   /** cloud: 0..1, how dark the storm makes it. */
-  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false, rear = false, page = 'route', station = OFF }) {
+  update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud, high = false, rear = false, page = 'route', station = OFF, arms = true }) {
     this.rear.visible = rear;
     inside.color.setScalar(isNight() ? 0.11 : 1 - 0.45 * cloud);
     this.wheel.rotation.z = -car.steerAngle * 6 - car.steer * 0.35;
     this.people.material.color.copy(inside.color);
+    this.arms.mesh.visible = arms;
+    if (arms) this.arms.update(-this.wheel.rotation.z, inside.color);
     this.people.begin(this.people.eye);
-    this.people.add(this.student, SITS[0], SITS[1] - BODY.hip, SEAT * this.wide, 0, dt, { steer: -this.wheel.rotation.z });
+    this.people.add(this.student, this.seat.hips[0], this.seat.hips[1] - BODY.hip, SEAT * this.wide, 0, dt, { lean: -this.seat.lean });
     this.people.end();
     const ease = 1 - Math.exp(-10 * dt);
     const { rpm, gear } = gearbox(car);

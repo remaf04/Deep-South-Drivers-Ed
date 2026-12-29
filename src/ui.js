@@ -271,7 +271,7 @@ export class UI {
     this.story = story;
     this.el = Object.fromEntries(
       ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coach-name', 'coaching', 'lights', 'wipe', 'wipers-how', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go', 'frenzy-go', 'skills',
-        'recover', 'recover-why', 'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'set-blur', 'set-bloom', 'set-tips', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'volume', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
+        'recover', 'recover-why', 'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'set-blur', 'set-bloom', 'set-arms', 'set-tips', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'volume', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
     this.shown = {};
@@ -384,7 +384,7 @@ export class UI {
     on('test-voice', 'click', onTestVoice);
     on('reset-settings', 'click', () => settings.reset());
     on('set-voice', 'change', () => settings.set('voice', el['set-voice'].checked));
-    for (const name of ['fps', 'blur', 'bloom', 'tips']) on(`set-${name}`, 'change', () => settings.set(name, el[`set-${name}`].checked));
+    for (const name of ['fps', 'blur', 'bloom', 'arms', 'tips']) on(`set-${name}`, 'change', () => settings.set(name, el[`set-${name}`].checked));
     for (const name of ['sounds', 'speech']) {
       on(`set-${name}`, 'input', () => settings.set(name, el[`set-${name}`].value / 100));
     }
@@ -481,7 +481,7 @@ export class UI {
     }
     el.scenarios.classList.toggle('night', values.night);
     this.pages.update();
-    for (const name of ['fps', 'blur', 'bloom', 'tips']) el[`set-${name}`].checked = values[name];
+    for (const name of ['fps', 'blur', 'bloom', 'arms', 'tips']) el[`set-${name}`].checked = values[name];
     el.fps.hidden = !values.fps;
     if (document.body.classList.toggle('large', values.text === 'large') !== this.large) {
       this.large = values.text === 'large';

@@ -1349,9 +1349,21 @@ These herds always run away from the road. The deer that jump in front of the ca
 | `pedestrian` | jeans, khakis or shorts, t-shirt or button-down, sneakers or boots; some with a cap, backpack, briefcase or phone in hand |
 | `country` | the same without bags, more caps |
 | `worker` | orange or yellow vest with reflecting bands, white hard hat; flaggers hold the paddle, a crew of three works behind the cones |
-| `driver` | sits with hands at ten and two, which follow the wheel up to 0.75 rad |
+| `driver` | sits; whose arms hold the wheel, see [the driver's arms](#the-drivers-arms-as-numbers) |
 
-- **Drivers:** from the student's own seat, the arms and hands are the same rig. In every other car the driver is worked out behind the glass by the window shader (head, hair, shoulders, both arms), so they cost no triangles. Parked cars are empty.
+- **Drivers:** from the student's own seat, trunk and legs are this body, and the arms are their own (below). Seen from outside, in the student's car as in every other, the driver is worked out behind the glass by the window shader (head, hair, shoulders, and both arms bent at the elbow, hands at a quarter to three), so they cost no triangles. Parked cars are empty.
+
+## The driver's arms as numbers
+
+What the student sees of themselves at the wheel. `src/arms.js` works it out (pure maths), `src/armsview.js` draws it.
+
+- **Grip:** each hand has a point on the rim, 75° to its side from the top (a quarter to three), and turns by exactly the angle of the drawn wheel. No hand goes nearer to the top than 61°, so no number on the dials is ever covered.
+- **Bones:** shoulder to elbow 0.29 m, elbow to wrist 0.25 m, wrist to grip 0.09 m, solved with the law of cosines for every frame. No bone changes its length, and every grip is within reach of a shoulder that stays on the seat. The elbow is bent towards a pole that points down and out, and further out while the hand is before the belly.
+- **Hands on the rim:** a hand turns about the rim to where its forearm comes from, and may hold it askew by 10°. The wrist bends by 39° at most. The forearm turns between elbow and wrist, as a real one does.
+- **Large angles:** as learners are taught to steer, hand to hand. The pulling hand holds on for 93°, then goes back up along the rim for the next pull, while the other one holds. At every angle one hand holds the rim. A hand that slides opens its fingers, so that the spokes pass. The arms never cross. The wheel is drawn turning up to 241° each way.
+- **Shape:** palm, four fingers in five parts that close round the rim, a thumb along it with its nail, a tapered forearm, a rolled-up sleeve with a cuff in two folds, and a plain wristwatch on the left. Smooth normals, 1,696 triangles in one draw. For that, the student's body is drawn with 456 triangles instead of 1,580: its head, hair, bags and old arms were never seen.
+- **Seat:** in a sedan the student leans back 0.17 rad, in a pickup 0.07. The eyes stay where they were in every car, with the shoulders 0.2 m below them.
+- **Settings:** `Show driver arms`, on at first.
 
 ## Drivable Atlanta as numbers
 

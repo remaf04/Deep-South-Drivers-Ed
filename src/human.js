@@ -7,10 +7,10 @@ export const BODY = {
   height: 1.72, head: 0.23, hip: 0.9, knee: 0.48, ankle: 0.09, legs: 0.092, // half the distance between the legs
   waist: 1, neck: 1.47, shoulder: 1.385, elbow: 1.115, wrist: 0.865, shoulders: 0.2, heel: -0.08, toe: 0.175,
 };
-const [THIGH, SHIN, UPPER, LOWER] = [BODY.hip - BODY.knee, BODY.knee - BODY.ankle, BODY.shoulder - BODY.elbow, BODY.elbow - BODY.wrist + 0.07];
+const [THIGH, SHIN] = [BODY.hip - BODY.knee, BODY.knee - BODY.ankle];
 
 /** Parts that not everyone has, by bit: see humanview.js. */
-export const EXTRAS = ['short', 'long', 'curly', 'bun', 'cap', 'hardhat', 'backpack', 'briefcase', 'phone', 'vest', 'collar', 'sleeves', 'trousers', 'headless'];
+export const EXTRAS = ['short', 'long', 'curly', 'bun', 'cap', 'hardhat', 'backpack', 'briefcase', 'phone', 'vest', 'collar', 'sleeves', 'trousers'];
 export const bitsOf = (list) => list.reduce((sum, name) => sum + 2 ** EXTRAS.indexOf(name), 0);
 
 const SKIN = ['#f3cdb0', '#e2b28d', '#cf9a70', '#b57f52', '#966341', '#7a4d31', '#653f2a'];
@@ -50,15 +50,6 @@ export function footSpeed(phase, long) {
   let [leg, end] = [0, 0];
   for (const i of [0, 1]) for (const j of [0, 1]) if (now[i][j][1] < now[leg][end][1]) [leg, end] = [i, j];
   return (now[leg][end][0] - legAt(phase + leg * Math.PI + 0.05, long)[end][0]) / 0.05;
-}
-
-/** Flex of shoulder and elbow, and how far the arm turns in, that bring a hand to [x, y, z] from the shoulder (z: out from the body). */
-export function reach([x, y, z]) {
-  const down = Math.hypot(y, z);
-  const far = Math.min(Math.hypot(x, down), (UPPER + LOWER) * 0.995);
-  const bend = Math.PI - Math.acos((UPPER * UPPER + LOWER * LOWER - far * far) / (2 * UPPER * LOWER));
-  const lift = Math.acos((UPPER * UPPER + far * far - LOWER * LOWER) / (2 * UPPER * far));
-  return { shoulder: Math.atan2(x, down) - lift, elbow: bend, out: Math.atan2(z, -y) };
 }
 
 let count = 0;
@@ -113,12 +104,12 @@ export class HumanCharacter {
 
   /**
    * speed: m/s over the ground; watch: rad to the right to turn the head to, or null to look around; checks: looks left
-   * and right before it crosses. steer: rad the wheel is turned, for a driver.
+   * and right before it crosses. lean: rad that a driver sits forward, or back.
    */
-  update(dt, { wheel, speed = 0, watch = null, checks = false, steer = 0 } = {}) {
+  update(dt, { speed = 0, watch = null, checks = false, lean = -0.12 } = {}) {
     const { a, clock } = this;
     this.clock += dt;
-    if (this.pose === 'drive') { this.sit(steer, wheel); return this; }
+    if (this.pose === 'drive') { this.sit(lean); return this; }
     this.walk += (Math.min(1, speed / 0.5) - this.walk) * Math.min(1, dt * 7);
     if (speed < 0.02 && this.walk < 0.02) this.walk = 0;
     const size = this.look.height;
@@ -171,21 +162,9 @@ export class HumanCharacter {
     } else if (extras.includes('phone')) { Object.assign(a, { shoulderR: 0.5, elbowR: 1.62, outR: -0.18 }); if (Math.abs(this.turned) < 0.5) a.nod = 0.38; } else if (extras.includes('briefcase')) { a.shoulderR *= 0.45; a.elbowR = 0.06; }
   }
 
-  /** At the wheel, hands at ten and two; they go along as it turns, as far as arms do. wheel: its middle from the hips, up its lean. */
-  sit(steer = 0, wheel = { x: 0.45, y: 0.293, r: 0.18, lean: 0.4 }) {
-    const { a } = this;
-    const turn = Math.max(-0.75, Math.min(0.75, steer));
-    Object.assign(a, { hipL: 1.33, hipR: 1.33, kneeL: 0.78, kneeR: 0.78, ankleL: 0.05, ankleR: 0.05, lean: -0.12, nod: -0.08, sway: 0, breath: Math.sin(this.clock * 1.6) * 0.5, yaw: this.turned });
-    const shoulder = [(BODY.shoulder - BODY.waist) * Math.sin(a.lean), BODY.shoulder - BODY.hip - (1 - Math.cos(a.lean)) * 0.38];
-    for (const [side, way] of [['L', -1], ['R', 1]]) {
-      const at = (Math.PI / 3.2) * way + turn; // from the top of the wheel, clockwise
-      const [up, across] = [Math.cos(at) * wheel.r, Math.sin(at) * wheel.r];
-      const [x, y] = [wheel.x - up * -Math.sin(wheel.lean), wheel.y + up * Math.cos(wheel.lean)];
-      const [dx, dy] = [x - shoulder[0], y - shoulder[1]];
-      const [sin, cos] = [Math.sin(a.lean), Math.cos(a.lean)];
-      const arm = reach([dx * cos - dy * sin, dx * sin + dy * cos, across * way - BODY.shoulders]);
-      Object.assign(a, { [`shoulder${side}`]: arm.shoulder, [`elbow${side}`]: arm.elbow, [`out${side}`]: arm.out });
-    }
+  /** At the wheel. Whose arms hold it: see arms.js. */
+  sit(lean) {
+    Object.assign(this.a, { hipL: 1.33, hipR: 1.33, kneeL: 0.78, kneeR: 0.78, ankleL: 0.05, ankleR: 0.05, lean, sway: 0, breath: Math.sin(this.clock * 1.6) * 0.5, yaw: 0 });
     this.drop = 0;
   }
 }

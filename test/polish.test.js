@@ -31,6 +31,16 @@ test('both are off until the player switches them on, and are kept', () => {
   assert.ok(!new Settings(storage).values.blur);
 });
 
+test('the arms of the driver show unless the player turns them off', () => {
+  assert.equal(DEFAULTS.arms, true);
+  const kept = {};
+  const storage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } };
+  new Settings(storage).set('arms', false);
+  assert.equal(new Settings(storage).values.arms, false);
+  kept.settings = JSON.stringify({ blur: true }); // saved before there was a choice
+  assert.equal(new Settings(storage).values.arms, true);
+});
+
 test('while they are off, or the car is slow, the frame is not touched', () => {
   const asked = [];
   const renderer = new Proxy({}, { get: (_, key) => { asked.push(key); return () => {}; } });

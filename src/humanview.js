@@ -127,8 +127,7 @@ const POSED = `
   }
   void posed(inout vec3 p, inout vec3 q) {
     int own = int(kit.z + 0.5), only = int(part.y + 0.5), chain = int(bone.x + 0.5);
-    bool headless = ((own >> ${EXTRAS.indexOf('headless')}) & 1) == 1 && chain == 0 && bone.z > 0.2;
-    if (headless || (only > 0 && ((own >> (only - 1)) & 1) == 0)) { p = vec3(0.0, 1.0, 0.0); return; }
+    if (only > 0 && ((own >> (only - 1)) & 1) == 0) { p = vec3(0.0, 1.0, 0.0); return; }
     float figure = float(own >> 16) / 3.0 - 1.0; // broad shoulders .. broad hips
     float up = p.y;
     if (chain == 0) {
@@ -195,19 +194,26 @@ const FIELDS = ['legs', 'arms', 'trunk', 'turns', 'paint', 'kit'];
 
 /** Any number of characters in two draws: between begin() and end(), add() all of them. */
 const SEEN_AFAR = ['short', 'long', 'curly', 'cap', 'sleeves', 'trousers'];
-/** The faces of everybody's body, and of what still shows from across a square. */
-function withoutKit({ index, attributes: { part } }) {
-  const keep = new Set([0, ...SEEN_AFAR.map(bit)]);
+/** The faces whose corners fit. */
+function facesOf({ index }, fits) {
   const faces = [];
-  for (let i = 0; i < index.count; i += 3) if (keep.has(part.getY(index.getX(i)))) faces.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+  for (let i = 0; i < index.count; i += 3) if (fits(index.getX(i))) faces.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
   return faces;
 }
+const AFAR = new Set([0, ...SEEN_AFAR.map(bit)]);
+const FACES = {
+  all: (g) => g.index,
+  /** Everybody's body, and what still shows from across a square. */
+  afar: (g) => facesOf(g, (i) => AFAR.has(g.attributes.part.getY(i))),
+  /** What someone sees of themselves when they sit: trunk and legs. */
+  own: (g) => facesOf(g, (i) => { const { bone, part } = g.attributes; const chain = bone.getX(i); return part.getY(i) === 0 && (chain > 2 || (chain === 0 && bone.getZ(i) === 0)); }),
+};
 
 export class Crowd {
-  /** inside: in the student's cabin, where nothing is lit by the scene and no shadow falls. afar: bodies and hats only, no bags and the like. */
-  constructor(scene, most = 24, { inside = false, shadows = !inside, afar = false } = {}) {
+  /** inside: the student in the cabin, where nothing is lit by the scene and no shadow falls. faces: how much of everybody is drawn, see FACES. */
+  constructor(scene, most = 24, { inside = false, shadows = !inside, faces = inside ? 'own' : 'all' } = {}) {
     shape ??= humanGeometry();
-    this.index = afar ? withoutKit(shape) : shape.index;
+    this.index = FACES[faces](shape);
     this.scene = scene;
     this.shadows = shadows;
     this.material = inside ? bodied(new THREE.MeshBasicMaterial({ fog: false }), 'inside') : bodied(reflective(new THREE.MeshLambertMaterial({ color: '#ffffff' }), 0.25));
@@ -285,7 +291,7 @@ const [CLOTHED, REACH] = [38, 135]; // m within which a townsperson has everythi
 export class Townsfolk {
   constructor(scene, most, options) {
     this.crowd = new Crowd(scene, most, options);
-    this.afar = new Crowd(scene, most, { ...options, shadows: false, afar: true });
+    this.afar = new Crowd(scene, most, { ...options, shadows: false, faces: 'afar' });
     this.looks = new Map(); // id -> who they are
   }
 

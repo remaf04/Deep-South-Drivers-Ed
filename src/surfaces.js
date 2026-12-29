@@ -522,29 +522,31 @@ const TRIM_FRAGMENT = {
         t = into;
         seen = vec3(0.03, 0.031, 0.033) * (0.8 + 0.3 * o.y + (head ? 0.25 : 0.0));
       }
-      if (vDriver.x > 0.5) { // head, hair, shoulders, and both arms up to the wheel
+      if (vDriver.x > 0.5) { // head, hair, shoulders, and both arms, bent at the elbow, up to the wheel
         vec3 any = fract(vDriver.x * vec3(0.618, 0.371, 0.837));
         vec3 skin = mix(vec3(0.045, 0.026, 0.017), vec3(0.2, 0.125, 0.09), any.x), shirt = 0.02 + 0.13 * any * any.zxy, hair = mix(vec3(0.012), vec3(0.09, 0.06, 0.03), any.z * any.y);
         float crown = min(roof - 0.16, belt + 0.42);
         vec3 head = vec3(door + 0.2, crown - 0.1, -0.37);
-        for (int i = 0; i < 5; i++) {
-          float side = i == 3 ? -1.0 : 1.0;
+        for (int i = 0; i < 7; i++) {
+          float side = (i & 1) == 1 ? -1.0 : 1.0;
           vec3 at = i == 0 ? head : i == 1 ? head + vec3(-0.022, 0.022, 0.0) : vec3(head.x + 0.03, head.y - 0.42, -0.37), way = vec3(0.0), size = i == 0 ? vec3(0.095, 0.125, 0.075) : i == 1 ? vec3(0.1, 0.12, 0.084) : vec3(0.12, 0.27, 0.22);
           float span = 0.0;
           if (i > 2) {
-            float turn = clamp(vDriver.y, -0.8, 0.8) + side * 0.6;
-            vec3 from = vec3(head.x + 0.05, head.y - 0.22, -0.37 + side * 0.17), to = vec3(door + 0.6, belt + 0.02 + 0.17 * cos(turn), -0.37 + 0.17 * sin(turn));
+            float turn = clamp(vDriver.y, -0.35, 0.35) + side * 1.25;
+            vec3 from = vec3(head.x + 0.05, head.y - 0.2, -0.37 + side * 0.18), to = vec3(door + 0.59, belt + 0.02 + 0.18 * cos(turn), -0.37 + 0.18 * sin(turn));
+            vec3 elbow = mix(from, to, 0.45) + vec3(0.0, -0.13, side * 0.06);
+            if (i < 5) to = elbow; else from = elbow;
             at = mix(from, to, 0.5);
             way = normalize(to - from);
             span = distance(from, to) * 0.56;
-            size = vec3(0.045);
+            size = vec3(i < 5 ? 0.047 : 0.036);
           }
           float hit = orb(p, d, at, size, way, span);
           if (hit < 0.0 || hit > t) continue;
           vec3 q = p + d * hit;
           if (i == 1 && q.x > head.x + 0.03 && q.y < head.y + 0.07) continue; // the face
           t = hit;
-          seen = (i == 0 || (i > 2 && dot(q - at, way) > (any.y > 0.5 ? -0.1 : 0.15) * span * 4.0) ? skin : i == 1 ? hair : shirt) * (0.7 + 0.5 * smoothstep(-1.0, 1.0, (q.y - at.y) / (i > 2 ? 0.05 : size.y)));
+          seen = (i == 0 || (i > 4 && dot(q - at, way) > (any.y > 0.5 ? -0.3 : 0.6) * span) ? skin : i == 1 ? hair : shirt) * (0.7 + 0.5 * smoothstep(-1.0, 1.0, (q.y - at.y) / (i > 2 ? 0.05 : size.y)));
         }
       }
       float ring = (door + 0.62 - p.x) / (abs(d.x) + 1e-4) * sign(d.x);

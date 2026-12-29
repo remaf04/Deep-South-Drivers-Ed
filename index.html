@@ -347,6 +347,8 @@ addEventListener('error', function (e) {
       <label class="tick"><input type="checkbox" id="set-bloom"> Light Bloom</label>
       <small>Both take more of the device's power. Turn them off if the drive stutters.</small>
       <label class="tick"><input type="checkbox" id="set-fps"> Show frame rate</label>
+      <button type="button" id="check-speed">Performance Check</button>
+      <small>About 20 seconds. Shows what takes the most of this device's power.</small>
     </section>
     <section>
       <h2>Controls</h2>
@@ -358,6 +360,17 @@ addEventListener('error', function (e) {
     <footer>
       <button type="button" id="close-settings">Done</button>
     </footer>
+  </div>
+</main>
+
+<main class="overlay" id="checkup" aria-label="Performance check" hidden>
+  <div>
+    <h1 id="checkup-title">Performance check</h1>
+    <p id="checkup-text" role="status"></p>
+    <div id="checkup-bar"><i></i></div>
+    <ul id="checkup-rows"></ul>
+    <small id="checkup-note"></small>
+    <button type="button" id="checkup-end">Stop</button>
   </div>
 </main>
 

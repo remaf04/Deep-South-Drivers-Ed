@@ -37,7 +37,7 @@ export function within(g, material, spots, reach) {
   const mesh = new THREE.InstancedMesh(sharing(g), material, Math.max(1, spots.length));
   mesh.count = 0;
   mesh.boundingSphere = new THREE.Sphere();
-  mesh.userData.moves = true;
+  mesh.userData.moves = mesh.userData.stays = true; // it is filled anew now and then, but nothing in it moves
   let [lastX, lastZ] = [Infinity, Infinity];
   const STEP = 8;
   const painted = !!spots[0]?.color;
@@ -76,6 +76,7 @@ export class Standing extends THREE.Group {
   constructor(scene, reach) {
     super();
     this.all = scene.children.filter((o) => o.userData.still);
+    this.isStanding = true;
     this.matrixAutoUpdate = false;
     this.last = null;
     this.spans = new Float64Array(this.all.length * 4); // x, z and the squares of from and to, as measured from its middle

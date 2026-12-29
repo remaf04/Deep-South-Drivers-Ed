@@ -60,7 +60,7 @@ const known = new WeakMap();
 /** All shapes in it, but for those that move by changing their corners. The same shape stays the same one. */
 export function shareAll(root) {
   root.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || !o.geometry.attributes.position) return; // the pieces of a rig have no shape
     if (!known.has(o.geometry)) known.set(o.geometry, sharing(o.geometry));
     o.geometry = known.get(o.geometry);
   });

@@ -21,6 +21,7 @@ import { airAt, BIOME_CONFIG, blend, pickState, STATES, stateWeights } from './b
 import { CROSSOVER } from './stops.js';
 import { buildTrack } from './railroad.js';
 import { shareAll } from './corners.js';
+import { LAYER, onlyClose } from './layers.js';
 import { handOver } from './pictures.js';
 import { glowing, litAtNight, reflective, whenNight } from './nightview.js';
 import { buildRails, buildRoadside } from './roadside.js';
@@ -924,7 +925,7 @@ function buildFootShade(scene, net, chunks) {
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), footShade(), MOST_SHADED);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
-  scene.add(mesh);
+  scene.add(onlyClose(mesh));
   const patches = [...chunks].map(([key, spots]) => { const [kind, i, j] = key.split('|'); return { reach: UNDER[kind] ?? 1.5, x: (+i + 0.5) * CHUNK, z: (+j + 0.5) * CHUNK, spots }; });
   const [matrix, turn, slope, at, size] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   let last = null;
@@ -1023,7 +1024,7 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
     const kind = key.split('|')[0];
     const pictured = PICTURED[kind] ?? IMPOSTOR_FROM;
     far.userData.still = { ...still, from: CLOSE, to: pictured };
-    scene.add(near, far, shadowOf(far, near.userData.still));
+    scene.add(onlyClose(near), far, shadowOf(far, near.userData.still));
     squares.push({ ...still, pictured, spots: spots.map((s) => ({ ...s, kind })) });
   }
   const line = new Treeline(scene, squares.map((o) => o.spots), DETAIL_DISTANCE);
@@ -1035,13 +1036,12 @@ function buildTrees(scene, net, blocked, hides, solids, planted = []) {
   };
 }
 
-/** Casts the shadows of a square of trees from their simple shapes: every loose leaf cost as much there as in the picture itself. */
+/** The simple shapes of a square of trees, for its shadows and the mirrors: there every loose leaf cost as much as in the picture itself. */
 function shadowOf(far, still) {
-  const { count } = far;
   const caster = new THREE.InstancedMesh(far.geometry, far.material, 0);
-  Object.assign(caster, { count, instanceMatrix: far.instanceMatrix, boundingSphere: far.boundingSphere, castShadow: true });
-  caster.onBeforeRender = () => { caster.count = 0; }; // not to be seen itself
-  caster.onAfterRender = () => { caster.count = count; };
+  Object.assign(caster, { count: far.count, instanceMatrix: far.instanceMatrix, instanceColor: far.instanceColor, boundingSphere: far.boundingSphere, castShadow: true });
+  caster.layers.set(LAYER.casts);
+  caster.layers.enable(LAYER.mirrored);
   caster.userData.still = still;
   return caster;
 }
@@ -1298,7 +1298,7 @@ function buildMountains(scene) {
       position.push(Math.cos(a) * radius, -40, Math.sin(a) * radius, Math.cos(a) * radius, height * ridge, Math.sin(a) * radius);
       if (i) index.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2, i * 2 + 1, i * 2 - 1);
     }
-    const material = new THREE.MeshBasicMaterial({ color, fog: false, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const material = new THREE.MeshBasicMaterial({ color, fog: false, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     const mesh = new THREE.Mesh(geometry(position, index), material);
     mesh.frustumCulled = false;
     mesh.renderOrder = -1;

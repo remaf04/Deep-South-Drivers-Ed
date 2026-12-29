@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { shareAll } from './corners.js';
 import { sidesOf } from './batching.js';
+import { paint } from './bodies.js';
 import { REACH } from './night.js';
 import { ADDED, glowing, glowingGlass, isNight, lightBeams, night } from './nightview.js';
 import { Cabin, GLASS } from './cabin.js';
@@ -16,6 +17,8 @@ import { modelLamps, skinLamps } from './modellamps.js';
 import { isSculpted, sculptedOwn } from './sculpted.js';
 import { bodyOf, caliper, smooth, wheel } from './vehicles.js';
 import { DRIVER_WIPERS, OUTSIDE_WIPERS, PIVOT_Y, swingLimit } from './wipers.js';
+import { LAYER } from './layers.js';
+import { rig, rigged } from './rig.js';
 
 const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
 
@@ -51,21 +54,25 @@ class Windshield {
     this.root.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
       new THREE.Vector3(0, 0, 1), new THREE.Vector3(lean[0], lean[1], 0), new THREE.Vector3(-lean[1], lean[0], 0)));
     this.reach = reach;
+    const rubber = rigged(mat('#ffffff', { vertexColors: true }));
+    const pieces = [];
     this.arms = pivots.map((x) => {
       const arm = new THREE.Group();
       arm.position.set(x * wide, PIVOT_Y, 0.015 * face);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.72, 0.022, 0.012).translate(reach * 0.64, 0, 0), mat('#0d0f10'));
-      const rod = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.62, 0.012, 0.012).translate(reach * 0.31, 0, 0.012 * face), mat('#17191b'));
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.72, 0.022, 0.012).translate(reach * 0.64, 0, 0), rubber);
+      const rod = new THREE.Mesh(new THREE.BoxGeometry(reach * 0.62, 0.012, 0.012).translate(reach * 0.31, 0, 0.012 * face), rubber);
+      for (const [mesh, color] of [[blade, '#0d0f10'], [rod, '#17191b']]) { mesh.geometry = paint(mesh.geometry, color); pieces.push(mesh); }
       arm.add(blade, rod);
       this.root.add(arm);
       return arm;
     });
+    rig(this.root, pieces, rubber);
     this.phase = 0;
     this.angle = 0;
     this.drops = Array.from({ length: drops }, () => ({ x: (Math.random() * 2 - 1) * half * wide, y: 0.04 + Math.random() * (tall - 0.04), size: 0, full: 0.002 + Math.random() * 0.0045 }));
     if (drops) {
       this.mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 7), new THREE.MeshBasicMaterial({
-        color: '#dfe8ee', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: false,
+        color: '#dfe8ee', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, fog: false, forceSinglePass: true,
       }), drops);
       this.mesh.frustumCulled = this.mesh.visible = false;
       this.root.add(this.mesh);
@@ -328,6 +335,7 @@ export class CarModel {
     this.cabin.visible = !on;
     this.nose.visible = !on;
     this.interior.visible = on;
+    for (const { steer } of this.wheels) steer.traverse((o) => o.layers.set(on ? LAYER.shade : 0)); // under the hood and behind the doors
   }
 
   /** alpha blends between the last two physics steps. weather: { rain, cloud }. */

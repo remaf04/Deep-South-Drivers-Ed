@@ -6,6 +6,7 @@ import { CAR } from './physics.js';
 import { canvasTexture as picture } from './pictures.js';
 import { EYE, wide } from './cabin.js';
 import { mirrorsOf, sideMirror, sizeOf } from './mirrorshapes.js';
+import { seesAll } from './layers.js';
 
 const DEG = Math.PI / 180;
 const FAR = 500; // m
@@ -167,18 +168,18 @@ export class Mirrors {
       const glass = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: target.texture, fog: false }));
       const over = new THREE.Mesh(glass.geometry, new THREE.MeshBasicMaterial({ transparent: true, fog: false }));
       over.position.z = 0.0012;
-      const shell = new THREE.Mesh(new THREE.BufferGeometry(), plastic);
-      mount.add(shell, glass, over);
+      mount.add(glass, over);
       this.root.add(mount);
-      return [name, { name, drawn: -Infinity, target, camera: new THREE.PerspectiveCamera(30, 1, 0.5, FAR), mount, glass, over, shell, eye: new THREE.Vector3(), aim: new THREE.Vector3() }];
+      return [name, { name, drawn: -Infinity, target, camera: seesAll(new THREE.PerspectiveCamera(30, 1, 0.5, FAR), true), mount, glass, over, eye: new THREE.Vector3(), aim: new THREE.Vector3() }];
     }));
     this.all.center.frame = this.all.center.over.material.map = rearWindow();
-    this.stand = new THREE.Mesh(new THREE.BufferGeometry(), plastic); // what holds all three to the car
+    this.stand = new THREE.Mesh(new THREE.BufferGeometry(), plastic); // their housings and what holds them to the car, all of one plastic
     this.root.add(this.stand);
     this.point = new THREE.Vector3();
     this.rest = false; // draw them a third as often
     this.waited = 0;
     this.backing = false;
+    this.age = null; // ms in place of AGE
     this.fit();
   }
 
@@ -189,12 +190,13 @@ export class Mirrors {
     const side = sideMirror();
     const stand = [];
     for (const mirror of Object.values(this.all)) {
-      const { name, camera, mount, glass, over, shell, eye, aim } = mirror;
+      const { name, camera, mount, glass, over, eye, aim } = mirror;
       const right = name === 'right';
       const spec = name === 'center' ? shapes.center : shapes.side;
       const flip = (points) => (right ? points.map(([x, y]) => [-x, y]).reverse() : points);
       const size = sizeOf(spec.glass);
-      for (const mesh of [glass, shell]) mesh.geometry.dispose();
+      glass.geometry.dispose();
+      let shell;
       const line = outline(flip(spec.glass), spec.round);
       glass.geometry = pane(line, size, true);
       over.geometry.dispose();
@@ -207,7 +209,7 @@ export class Mirrors {
         aim.set(-1, 0, 0);
         const grow = (f) => spec.glass.map(([x, y]) => [x * (1 + (2 * f) / size[0]), y * (1 + (2 * f) / size[1])]);
         const rim = spec.frame || 0.0012;
-        shell.geometry = housing(outline(grow(rim), spec.round + rim), [[spec.frame ? 0.001 : 0.0015, 1], [0.006, 1.012], [0.016, 0.97], [0.027, 0.84], [0.031, 0.6]], () => PLASTIC);
+        shell = housing(outline(grow(rim), spec.round + rim), [[spec.frame ? 0.001 : 0.0015, 1], [0.006, 1.012], [0.016, 0.97], [0.027, 0.84], [0.031, 0.6]], () => PLASTIC);
         stand.push(...this.hang(spec, size, ahead, seatHeight));
       } else {
         const z = side.z * (right ? 1 : -1);
@@ -215,7 +217,7 @@ export class Mirrors {
         eye.set(side.x - 0.05, side.y - rideHeight, z);
         camera.fov = side.tall;
         aim.set(-Math.cos(out * DEG), 0, Math.sin(out * DEG));
-        shell.geometry = housing(outline(flip(spec.shell), spec.round * 1.4), [[0.002, 1], [0.008, 1.015], [0.03, 1.01], [0.06, 0.93], [0.085, 0.76], [0.1, 0.5]], (y, depth) => (depth > -(spec.dark ? 0.05 : 0.012) || (spec.lower && y < -0.012) ? PLASTIC : PAINT));
+        shell = housing(outline(flip(spec.shell), spec.round * 1.4), [[0.002, 1], [0.008, 1.015], [0.03, 1.01], [0.06, 0.93], [0.085, 0.76], [0.1, 0.5]], (y, depth) => (depth > -(spec.dark ? 0.05 : 0.012) || (spec.lower && y < -0.012) ? PLASTIC : PAINT));
         over.material.map?.dispose();
         over.material.map = flank(right, size, 0.5 - Math.tan(side.down * DEG) / Math.tan((side.tall / 2) * DEG) / 2, spec.spot);
         over.material.needsUpdate = true;
@@ -227,6 +229,9 @@ export class Mirrors {
       const driver = new THREE.Vector3(EYE.x, EYE.y + rideHeight, EYE.z).sub(mount.position).normalize();
       const normal = driver.add(aim).setY(0).normalize();
       mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(normal, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+      mount.updateMatrix();
+      mirror.housing = shell.applyMatrix4(mount.matrix); // where it is on the car
+      stand.push(shell);
       aim.y = name === 'center' ? 0 : -Math.tan(side.down * DEG);
     }
     this.stand.geometry.dispose();
@@ -281,7 +286,7 @@ export class Mirrors {
     const sides = [left, right].filter((m) => this.seen(m, view));
     const side = this.turn % 2 ? sides[(this.turn >> 1) % sides.length] : null; // side mirrors: every second frame
     const middle = pinned || this.seen(center, view) ? center : null;
-    const due = this.few ? this.oldest([middle, ...sides].filter(Boolean), performance.now(), spare ? AGE * 3 : AGE) : [middle, side].filter(Boolean);
+    const due = this.few ? this.oldest([middle, ...sides].filter(Boolean), performance.now(), this.age ?? (spare ? AGE * 3 : AGE)) : [middle, side].filter(Boolean);
     if (!due.length) return;
     const shown = hide.map((o) => o.visible);
     for (const o of hide) o.visible = false;

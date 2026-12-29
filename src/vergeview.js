@@ -6,6 +6,7 @@ import { within } from './batching.js';
 import { canvasTexture, lambert, random } from './surfaces.js';
 import { paint } from './vehicles.js';
 import { plantsOf, scatterProps, STRETCH, stretches } from './verge.js';
+import { onlyClose } from './layers.js';
 
 const REACH = 75; // m within which plants are drawn; they have shrunk to nothing there
 const MOST = 2800; // plants at once
@@ -81,7 +82,7 @@ function buildPlants(scene, net) {
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), REACH + 40);
   mesh.userData.moves = true;
   for (const a of [cells, mesh.instanceMatrix, mesh.instanceColor]) a.setUsage(THREE.DynamicDrawUsage);
-  scene.add(mesh);
+  scene.add(onlyClose(mesh));
 
   const parts = stretches(net);
   const [matrix, turn, at, size, color, up] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Color(), new THREE.Vector3(0, 1, 0)];

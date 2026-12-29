@@ -274,7 +274,7 @@ export function grove(scene, kind, spots, { close = 34, reach = 1200 } = {}) {
     const mesh = new THREE.InstancedMesh(shapes[kind](), leaves, spots.length);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.boundingSphere = new THREE.Sphere();
-    mesh.userData.moves = true;
+    mesh.userData.moves = mesh.userData.stays = true;
     mesh.count = 0; // until it is sorted
     scene.add(mesh);
     return mesh;

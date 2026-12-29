@@ -19,6 +19,8 @@ import { backrow, headrest } from './backrow.js';
 import { lining } from './lining.js';
 import { around, climate, console as middle, dashboard, selector, spokes, upholstery } from './dashboards.js';
 import { smooth } from './vehicles.js';
+import { LAYER } from './layers.js';
+import { rig, rigged } from './rig.js';
 
 export const SEAT = -0.38;
 const SITS = [-0.13, 0.5]; // the student's hips
@@ -84,7 +86,7 @@ inside.onBeforeCompile = (shader) => {
     .replace('#include <begin_vertex>', `#include <begin_vertex>
       vPlace = position;
       vFacing = normal;
-      vToward = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;`);
+      vToward = cameraPosition - (modelMatrix * vec4(transformed, 1.0)).xyz;`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform sampler2D grainMap;\nvarying vec3 vPlace, vFacing, vToward;')
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -101,6 +103,7 @@ inside.onBeforeCompile = (shader) => {
         diffuseColor.rgb += 0.075 * skim * skim * skim * max(0.0, n.y + 0.3) * (0.3 + 1.4 * grain); // daylight along the tops, rough where the grain is deep
       }`);
 };
+rigged(inside);
 
 /** deep: darker towards the floor, for parts drawn where they stand in the room. */
 function merged(parts, { material = inside, deep = false } = {}) {
@@ -132,8 +135,9 @@ function panel(w, h, px, draw, round = 0) {
 }
 
 /** A group whose +z faces back along the car, leaning back by lean; a negative yaw turns it to the driver's side. */
-const crevice = new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+const crevice = new THREE.MeshBasicMaterial({ color: '#000000', vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, forceSinglePass: true });
 crevice.userData.shared = true;
+rigged(crevice);
 /** Where little light gets in: soft bands, each from a dark edge to a clear one: [[from, to, from, to] as points, how dark]. */
 function crevices(bands) {
   const position = [];
@@ -181,19 +185,24 @@ export class Cabin {
     for (const [g] of parts) g.scale(1, 1, this.wide);
     const coat = () => ({ material: paintwork('#ffffff', { vertexColors: true }) });
     const shell = ([, color]) => color === SHELL;
-    this.room.add(merged(parts.filter((part) => !shell(part)), { deep: true }), merged(parts.filter(shell), coat()));
+    const lined = merged(parts.filter((part) => !shell(part)), { deep: true });
+    this.room.add(lined, merged(parts.filter(shell), coat()));
     const outside = merged(this.outside(), coat());
     outside.geometry = smooth([outside.geometry]);
     this.root.add(outside);
     // One plain block throws the car's shadow.
     const shadow = new THREE.Mesh(block(CAR.length * 0.67, 1.05, CAR.width - 0.1, CAR.ahead - 0.3, 0.8 + CAR.seatHeight, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     shadow.castShadow = true;
+    shadow.layers.set(LAYER.shade);
     this.root.add(shadow);
-    this.room.add(crevices(front.bands.map(([points, dark]) => [points.map(([x, y, z]) => [x, y, z * this.wide]), dark])));
+    const dark = crevices(front.bands.map(([points, dark]) => [points.map(([x, y, z]) => [x, y, z * this.wide]), dark]));
+    this.room.add(dark);
     this.buildGauges();
     this.buildScreen();
     this.buildWheel();
     this.buildShifter();
+    rig(this.room, [lined, this.wheel, this.column, this.bezel, this.stand, this.shifter], inside);
+    rig(this.room, [dark, this.corners], crevice);
     // The student: arms, and hands at ten and two
     this.student = createHumanCharacter({ role: 'driver', pose: 'drive', seed: 7, look: { height: 1, build: 1, figure: 3, skin: '#c69069', top: '#7e93ab', extras: ['sleeves', 'trousers', 'headless'] } });
     this.people = new Crowd(this.room, 1, { inside: true });
@@ -325,7 +334,8 @@ export class Cabin {
     const [w, h] = [0.35, 0.112];
     const [W, H] = [1280, 410]; // px
     const face = facing(0.51, 0.834, SEAT * this.wide, 0.4);
-    face.add(merged([[w + 0.008, 0.004, 0, h / 2], [w + 0.008, 0.004, 0, -h / 2], [0.004, h, -w / 2, 0], [0.004, h, w / 2, 0]].map(([across, up, x, y]) => [block(across, up, 0.009, x, y, 0.002), METAL]))); // bezel
+    this.bezel = merged([[w + 0.008, 0.004, 0, h / 2], [w + 0.008, 0.004, 0, -h / 2], [0.004, h, -w / 2, 0], [0.004, h, w / 2, 0]].map(([across, up, x, y]) => [block(across, up, 0.009, x, y, 0.002), METAL]));
+    face.add(this.bezel);
     const at = (px, py, z = 0.003) => new THREE.Vector3((px / W - 0.5) * w, (0.5 - py / H) * h, z);
     const dials = [[262, 208], [W - 262, 208]];
     const R = 188;
@@ -383,15 +393,16 @@ export class Cabin {
       ctx.fill();
     });
     face.add(mesh);
-    const glow = (color) => new THREE.MeshBasicMaterial({ color, toneMapped: false });
+    const shining = rigged(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+    const glows = [];
+    const glow = (geometry, color) => { const mesh = new THREE.Mesh(paint(geometry, color), shining); face.add(mesh); glows.push(mesh); return mesh; };
     // Red needles on dark caps
     const pointer = new THREE.Shape([[-0.0019, -0.003], [0.0019, -0.003], [0.0009, 0.041], [-0.0009, 0.041]].map(([x, y]) => new THREE.Vector2(x, y)));
     this.needles = dials.map(([x, y]) => {
-      const needle = new THREE.Mesh(new THREE.ShapeGeometry(pointer), glow('#ff2a1c'));
+      const needle = glow(new THREE.ShapeGeometry(pointer), '#ff2a1c');
       needle.position.copy(at(x, y));
-      const cap = new THREE.Mesh(new THREE.CircleGeometry(0.0068, 20), glow('#1a1d20'));
+      const cap = glow(new THREE.CircleGeometry(0.0068, 20), '#1a1d20');
       cap.position.copy(at(x, y, 0.004));
-      face.add(needle, cap);
       return needle;
     });
     // The display between them: speed, unit and gear
@@ -400,7 +411,7 @@ export class Cabin {
     this.displayed = null;
     face.add(this.display.mesh);
     const arrow = (dir) => new THREE.ShapeGeometry(new THREE.Shape([[1, 0], [0, 1], [0, 0.4], [-1, 0.4], [-1, -0.4], [0, -0.4], [0, -1]].map(([x, y]) => new THREE.Vector2(x * 0.008, y * 0.0068)))).rotateZ(dir < 0 ? Math.PI : 0);
-    const lamp = (geometry, color, px, py) => { const m = new THREE.Mesh(geometry, glow(color)); m.position.copy(at(px, py)); face.add(m); return m; };
+    const lamp = (geometry, color, px, py) => { const m = glow(geometry, color); m.position.copy(at(px, py)); return m; };
     const mid = W / 2;
     this.lamps = {
       left: lamp(arrow(-1), '#3dfc7a', mid - 124, 46),
@@ -414,6 +425,7 @@ export class Cabin {
       park: lamp(new THREE.CircleGeometry(0.0055, 14), '#ff3b30', mid, 362),
       defrost: lamp(new THREE.CircleGeometry(0.0055, 14), '#ffb020', mid + 124, 362),
     };
+    rig(face, glows, shining);
     this.dials = [0, 0]; // shown so far, 0..1
     this.room.add(face);
   }
@@ -457,8 +469,9 @@ export class Cabin {
     const stand = facing(0.487, 0.842, 0.02, 0.18);
     const plate = (grow, depth, z) => new THREE.ExtrudeGeometry(rounded(w + grow, h + grow, 0.012 + grow / 3), { depth, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, z - depth);
     // A thin dark frame, in a housing that runs back into the dashboard
-    stand.add(merged(this.layout ? around(this.layout) : [[plate(0.014, 0.016, -0.001), '#08090a'], [plate(0.018, 0.012, -0.004), METAL], [plate(0.026, 0.07, -0.012), this.trim.dash]]));
-    stand.add(crevices([...framed(w + 0.014, h + 0.014, -0.0008, this.layout ? 0.001 : 0.006, 0.8), ...(this.layout ? [] : framed(w + 0.026, h + 0.026, -0.0115, -0.012, 0.75))]));
+    this.stand = merged(this.layout ? around(this.layout) : [[plate(0.014, 0.016, -0.001), '#08090a'], [plate(0.018, 0.012, -0.004), METAL], [plate(0.026, 0.07, -0.012), this.trim.dash]]);
+    this.corners = crevices([...framed(w + 0.014, h + 0.014, -0.0008, this.layout ? 0.001 : 0.006, 0.8), ...(this.layout ? [] : framed(w + 0.026, h + 0.026, -0.0115, -0.012, 0.75))]);
+    stand.add(this.stand, this.corners);
     this.screen = panel(w, h, 520, () => {}, 0.008);
     this.shown = null;
     this.rear = new THREE.Group(); // the reverse camera's picture, over whichever page is on
@@ -497,13 +510,13 @@ export class Cabin {
         [new THREE.TorusGeometry(0.0095, 0.0018, 8, 20).translate(0, 0.004, 0.0185), METAL],
       ]),
     ]);
-    const column = merged([
+    this.column = merged([
       [new THREE.CylinderGeometry(0.034, 0.05, 0.26, 14).rotateX(Math.PI / 2).translate(0, 0, -0.15), this.trim.dash],
       [new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8).rotateZ(Math.PI / 2 - 0.2).translate(-0.1, 0.02, -0.055), DARK], // blinker stalk
       // Wiper stalk. Where the gears are on the column, one stalk does it all.
       ...(this.layout?.gear === 'column' ? [] : [[new THREE.CylinderGeometry(0.006, 0.006, 0.15, 8).rotateZ(Math.PI / 2 + 0.2).translate(0.1, 0.02, -0.055), DARK]]),
     ]);
-    mount.add(this.wheel, column);
+    mount.add(this.wheel, this.column);
     this.room.add(mount);
   }
 

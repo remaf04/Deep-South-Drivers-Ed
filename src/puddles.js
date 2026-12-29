@@ -2,6 +2,7 @@
 // and looked up by the road's own shader (see roadway() in surfaces.js). Without it puddles show a plain picture of the sky.
 import * as THREE from 'three';
 import { puddle } from './surfaces.js';
+import { seesAll } from './layers.js';
 
 export const POOLS_FROM = 0.35; // how wet a road is when the first puddles stand on it
 const SHARE = { fine: 0.5, phone: 0.4 }; // of the screen's height and width
@@ -38,7 +39,7 @@ export class Puddles {
   constructor(renderer, phone) {
     Object.assign(this, { renderer, phone, share: phone ? SHARE.phone : SHARE.fine, off: false, turn: 0, grounds: new WeakMap() });
     this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-    this.camera = new THREE.PerspectiveCamera();
+    this.camera = seesAll(new THREE.PerspectiveCamera());
     this.camera.matrixAutoUpdate = true;
     Object.assign(this, { size: new THREE.Vector2(), ahead: new THREE.Vector3(), normal: new THREE.Vector3(), spot: new THREE.Vector3(), eye: new THREE.Vector3(), aim: new THREE.Vector3(), up: new THREE.Vector3() });
     Object.assign(this, { plane: new THREE.Plane(), clip: new THREE.Vector4(), corner: new THREE.Vector4() });

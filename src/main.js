@@ -14,7 +14,10 @@ import { skillOf, SkillLog, SKILLS, skillScenario, YardHazards, YardNetwork, Yar
 import { buildYard, YardEffects } from './yardview.js';
 import { SightMarks } from './sightview.js';
 import { Guide } from './tips.js';
-import { inParts, loaded, loading } from './boot.js';
+import { readyBodies } from './bodyshop.js';
+import { Checkup, resultOf } from './checkup.js';
+import { CheckupCard } from './checkupview.js';
+import { breathe, inParts, loaded, loading } from './boot.js';
 import { checkScenario, DmvHazards, DmvNetwork, DmvTraffic, dmvScenario } from './dmv.js';
 import { buildDmv } from './dmvview.js';
 import { buildScenarios, cityScenario, Trip } from './route.js';
@@ -23,7 +26,7 @@ import { buildScenery } from './scenery.js';
 import { buildStops } from './stopsview.js';
 import { STALL } from './stops.js';
 import { CruiseTrip, cruiseScenario, LOT_LIMIT } from './cruise.js';
-import { QuickDrive, Sky } from './quickdrive.js';
+import { DOWNTOWN, QuickDrive, Sky } from './quickdrive.js';
 import { nextHour, TIMES } from './daylight.js';
 import { BEHIND, FOV, mount, nextView, Orbit, rush, viewFor, VIEWS } from './views.js';
 import { handOver, setUpPictures } from './pictures.js';
@@ -40,7 +43,8 @@ import { Narrator, Speaker } from './voice.js';
 import { Traffic } from './traffic.js';
 import { Hazards } from './hazards.js';
 import { Effects } from './effects.js';
-import { TrafficView, useBody, useSculpted } from './vehicles.js';
+import { inUse, TrafficView, useBody, useSculpted } from './vehicles.js';
+import { warmUp } from './warm.js';
 import { CarModel } from './car.js';
 import { EYE } from './cabin.js';
 import { isSlow, Sharpness } from './load.js';
@@ -48,6 +52,7 @@ import { CENTER_SHAPE, Mirrors } from './mirrors.js';
 import { blurAt, Post } from './post.js';
 import { Puddles } from './puddles.js';
 import { measure, picture } from './screen.js';
+import { seesAll } from './layers.js';
 import { restShadows, setUpShadows } from './shadows.js';
 import { setUpSwipes } from './swipe.js';
 import { glassPane, RearCamera, SCREEN } from './rearview.js';
@@ -72,12 +77,14 @@ function buildLevel(net, build, HazardsType, EffectsType, TrafficType = Traffic,
   const hazards = new HazardsType(net, traffic);
   return { net, scene, world, traffic, hazards, trafficView: new TrafficView(scene), effects: new EffectsType(scene, net, hazards, world.beacons, world.solids), glows: world.glow ? new Glows(scene) : null, watch: new NightWatch(net), fits: CAR.slug };
 }
+const bodiesFirst = readyBodies(CAR.slug); // on their way while the map is drawn
 // This one while the loading screen shows; the others when they are first picked
 await loading('Drawing the map', 0.08);
 const [roads, ground] = [new RoadNetwork(), new THREE.Scene()];
 const scenery = await inParts(worldInParts(ground, roads, buildStops, buildScenery), 0.12, 0.78);
 const country = buildLevel(roads, () => scenery, Hazards, Effects, Traffic, ground);
 await loading('Washing the car', 0.8);
+await bodiesFirst((share) => loading('Washing the car', 0.8 + 0.06 * share));
 const cityNet = new CityNetwork();
 let downtown = null; // built the first time it is picked
 let lot = null;
@@ -108,7 +115,7 @@ car.onCollision = ({ what, id }, impact = 9) => {
   exam.collision(what);
 };
 const model = new CarModel();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.15, VIEW_DISTANCE);
+const camera = seesAll(new THREE.PerspectiveCamera(60, 1, 0.15, VIEW_DISTANCE));
 
 function enter(level) {
   here = level;
@@ -248,12 +255,13 @@ function menuTime() {
 
 // ---------------------------------------------------------------- the student's vehicle
 
-/** The sculpted bodies one after the other, the student's own first. The drawn ones stand in for them until then. */
+/** The sculpted bodies that were not there in time, one after the other, the student's own first; the drawn ones stand in for them. And everybody's portrait. */
 async function fetchBodies() {
   for (const slug of [CAR.slug, ...VEHICLES.map((v) => v.slug).filter((other) => other !== CAR.slug)]) {
     try {
+      const late = !inUse(slug);
       await useSculpted(slug);
-      if (slug === CAR.slug && !models.some((m) => m.slug === slug)) redraw();
+      if (late && slug === CAR.slug && !models.some((m) => m.slug === slug)) redraw();
     } catch (error) {
       console.warn(`the drawn ${slug} stays`, error); // offline, perhaps
     }
@@ -586,7 +594,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (checking() && CHECK_KEYS[e.code]) { command(CHECK_KEYS[e.code]); return; }
   if (e.code === 'Escape' && !running) {
-    if (ui.inSettings) ui.closeSettings(); else if (ui.inGarage) ui.closeGarage(); else if (paused === 'drive') keepDriving();
+    if (checkupCard.isOpen) checkupCard.end(); else if (ui.inSettings) ui.closeSettings(); else if (ui.inGarage) ui.closeGarage(); else if (paused === 'drive') keepDriving();
     return;
   }
   if (LOOK_KEYS[e.code]) glance.press(LOOK_KEYS[e.code]);
@@ -815,6 +823,7 @@ function simulate() {
 
 let camView = 'chase';
 let cockpit = false;
+let rehearsing = false; // the view from the seat, behind the loading screen
 const orbit = new Orbit();
 let chaseYaw = null;
 let parkView = 0;
@@ -871,7 +880,7 @@ const roll = new HeadSpring();
 
 /** The camera that was chosen, or the one to stand in for it: behind the menu there is only the chase view. */
 function chooseView() {
-  camView = ui.inMenu ? 'chase' : viewFor(settings.values.view, !!trip?.scenario.free);
+  camView = rehearsing ? 'cockpit' : ui.inMenu ? 'chase' : viewFor(settings.values.view, !!trip?.scenario.free);
   cockpit = camView === 'cockpit';
   model.setCockpit(cockpit);
   document.body.classList.toggle('cockpit', cockpit);
@@ -968,7 +977,7 @@ function updateCamera(dt) {
   if (Math.abs(wanted - rushing) > 0.02) { rushing += (wanted - rushing) * (1 - Math.exp(-1.5 * dt)); widen(); }
   const { position, quaternion } = model.root;
   forward.set(1, 0, 0).applyQuaternion(quaternion);
-  if (ui.garageWidth) { showroom(dt, paused === 'garage' && trip.stop); return; }
+  if (ui.garageWidth && !rehearsing) { showroom(dt, paused === 'garage' && trip.stop); return; }
   if (turntable !== null) { turntable = null; camera.clearViewOffset(); }
   if (cockpit || camView === 'hood' || camView === 'bumper') {
     // Turns are followed at once; pitch and roll on a spring, so bumps do not shake the horizon.
@@ -1069,6 +1078,7 @@ const velocity = new THREE.Vector3();
 
 function frame(now) {
   ui.countFrame(now);
+  if (checkup) { last = now; checkSpeed(); return; }
   easeLoad((now - last) / 1000);
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); // a stalled tab does not fast-forward
   last = now;
@@ -1082,12 +1092,16 @@ function frame(now) {
   } else {
     accumulator = 0;
   }
+  draw(now, dt);
+}
 
+/** One picture, dt s after the last one. */
+function draw(now, dt) {
   const alpha = running ? accumulator / STEP : 1;
   const moved = running ? dt : 0;
   const { weather } = hazards;
   model.update(car, signals, alpha, moved, lightsOn, weather, lightsOn && highBeams, !!checking(), wipers);
-  trafficView.update(traffic.cars, alpha, moved, weather.cloud > 0.5 || isDim(), model.root.position);
+  trafficView.update(without.has('cars') ? [] : traffic.cars, alpha, moved, weather.cloud > 0.5 || isDim(), model.root.position);
   updateCamera(dt);
   world.update(model.root.position, weather);
   effects.update(alpha, moved, velocity.copy(car.body.velocity), model.root, camera.position);
@@ -1114,23 +1128,106 @@ function frame(now) {
     model.inside.update(dt, { car, signals, lightsOn, parkBrake, defrost, instruction, cloud: weather.cloud, high: highBeams, rear: backing, page: tuner.page, station: settings.values.radio });
     camera.updateMatrixWorld();
     const far = weather.cloud ? VIEW_DISTANCE : 500; // reach the storm clouds
-    mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror, bigRear], mirror.visible);
+    if (!without.has('mirrors')) mirrors.update(renderer, scene, camera, model.root, far, [model.root, mirror, bigRear], mirror.visible);
     if (backing && (bigRear.visible || mirrors.seen({ mount: model.inside.rear }, camera))) rear.update(renderer, scene, { car: model.root, steer: car.steerAngle, rain: weather.rain, far, hide: [model.root, mirror, bigRear], beam: model.beam });
   }
   if (ui.pages.showsCars) portraits.update(scene.environment);
   puddles.update(scene, camera, { wet: weather.wet, rain: weather.rain, dt: moved, height: (x, z) => net.height(x, z), hide: [mirror, bigRear, effects.rain?.lines, cockpit ? model.root : null].filter(Boolean) });
   const { blur, bloom } = settings.values;
-  post.before({ blur: blur && running ? blurAt(car.mph) * Math.max(0, Math.cos(glance.angle)) : 0, bloom, inside: cockpit ? [model.root, mirror, bigRear] : null });
+  const shine = bloom && !without.has('bloom');
+  post.before({ blur: blur && running ? blurAt(car.mph) * Math.max(0, Math.cos(glance.angle)) : 0, bloom: shine, inside: cockpit ? [model.root, mirror, bigRear] : null });
   renderer.render(scene, camera);
   post.after();
   puddles.rest();
 }
 
+// ---------------------------------------------------------------- the performance check
+
+const without = new Set(); // what it leaves out just now
+let checkup = null;
+let wrapUp = null; // puts everything back
+const checkupCard = new CheckupCard({ onStart: startCheckup, onEnd: () => { if (checkup) endCheckup(); } });
+
+/** From the seat, wherever the drive has been paused; from the menu, on a street in Atlanta, where there is the most to do. */
+function startCheckup() {
+  if (checkup || running) return;
+  const ratio = renderer.getPixelRatio();
+  const { x, z } = car.body.position;
+  const { x: dx, z: dz } = car.forward;
+  const level = here;
+  const visiting = !paused;
+  if (visiting) {
+    enter(country);
+    const street = net.lanePose(net.road[DOWNTOWN.road], 60, 1);
+    traffic.populate(street);
+    car.reset(street.x, street.z, street.dx, street.dz);
+  }
+  rehearsing = true;
+  chooseView();
+  mirrors.age = 0; // one in every picture, as in a drive that needs all the power there is
+  const sun = scene.getObjectsByProperty('isDirectionalLight', true).find((light) => light.castShadow);
+  const { shadowMap } = renderer;
+  const leave = (id, name) => ({ id, name, off: () => without.add(id), on: () => without.delete(id) });
+  const parts = [
+    leave('mirrors', 'Mirrors'),
+    ...(isNight() || !sun ? [] : [{ id: 'shadows', name: 'Shadows', off: () => { sun.shadow.intensity = 0; shadowMap.autoUpdate = false; }, on: () => { sun.shadow.intensity = 1; shadowMap.autoUpdate = true; } }]),
+    { id: 'sharp', name: 'Sharpness (half the pixels)', off: () => renderer.setPixelRatio(ratio * Math.SQRT1_2), on: () => renderer.setPixelRatio(ratio) },
+    leave('cars', 'Other cars'),
+    ...(settings.values.bloom ? [leave('bloom', 'Light Bloom')] : []),
+  ];
+  const gl = renderer.getContext();
+  const pixel = new Uint8Array(4);
+  checkup = new Checkup(parts, { draw: () => draw(last, 0), sync: () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel) });
+  wrapUp = () => {
+    mirrors.age = null;
+    rehearsing = false;
+    if (visiting) {
+      enter(level);
+      if (level === country) traffic.populate({ x, z, dx, dz });
+      car.reset(x, z, dx, dz);
+    }
+    chooseView();
+  };
+  checkupCard.open(visiting ? 'in Atlanta' : 'where you paused');
+}
+
+/** In place of a frame. */
+function checkSpeed() {
+  checkup.step();
+  if (!checkup.done) { checkupCard.show(checkup.progress, checkup.part); return; }
+  const { width, height } = renderer.domElement;
+  const { results } = checkup;
+  endCheckup();
+  checkupCard.tell(resultOf(results), `Drawn at ${width} by ${height} pixels.`);
+}
+
+function endCheckup() {
+  checkup.stop();
+  checkup = null;
+  wrapUp();
+}
+
+// ---------------------------------------------------------------- the first pictures
+
+/**
+ * A few pictures from the seat that nobody sees. A graphics chip gets each kind of surface ready the first time it draws it, and
+ * would do so for the whole cockpit and what is in the mirrors at the moment the first drive starts.
+ */
+async function rehearse() {
+  rehearsing = true;
+  chooseView();
+  for (let i = 0; i < 4; i++) await breathe(); // the view ahead, and a mirror in each
+  rehearsing = false;
+  chooseView();
+}
+
 /** Show the menu when the first picture is there, and its cars too if they do not take long. */
 async function liftScreen() {
+  await rehearse();
   await loading('Turning the key', 0.96);
   for (const since = performance.now(); portraits.taken < 6 && performance.now() - since < 2000;) await loading('Turning the key', 0.96 + (0.04 * portraits.taken) / 6);
   loaded();
+  warmUp(renderer, scene, camera, [null, mirrors.all.center.target], () => running); // what else there is along the roads
 }
 
 await loading('Checking the mirrors', 0.88);

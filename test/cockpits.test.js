@@ -47,9 +47,19 @@ function build(slug, plain = false, bare = false) {
 }
 const meshes = (cabin, without = []) => {
   const list = [];
-  cabin.room.traverse((o) => { if (o.isMesh && !without.includes(o)) list.push(o); });
-  return list;
+  cabin.room.traverse((o) => { if (o.isMesh && o.layers.mask) list.push(...(o.userData.rig ? pieces(o) : [o])); });
+  return list.filter((o) => !without.includes(o.userData.of ?? o));
 };
+/** What a rig draws at once, as the meshes that it was made from. */
+const pieces = (whole) => whole.userData.rig.map((mesh, i) => {
+  const { position, piece } = whole.geometry.attributes;
+  const from = piece.array.indexOf(i);
+  const to = piece.array.lastIndexOf(i) + 1;
+  const one = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(position.array.slice(from * 3, to * 3), 3)), whole.material);
+  one.matrixWorld.copy(mesh.matrixWorld);
+  one.userData.of = mesh;
+  return one;
+});
 const eye = () => new THREE.Vector3(EYE.x, EYE.y, EYE.z).setY(EYE.y + CAR.rideHeight);
 
 /** How high the dashboard reaches in the driver's view, by degrees to the right. */
@@ -163,11 +173,13 @@ test('every side mirror is held by the car: its mount goes from the door to its 
     const mirrors = new Mirrors(false);
     mirrors.root.updateMatrixWorld(true);
     for (const [name, side] of [['left', -1], ['right', 1]]) {
-      const mount = cornersOf(mirrors.stand).filter((p) => p.z * side > 0.5);
+      const { housing } = mirrors.all[name];
+      const shell = cornersOf(new THREE.Mesh(housing)).map((p) => p.z * side);
+      const own = new Set(cornersOf(new THREE.Mesh(housing)).map((p) => p.toArray().map((v) => v.toFixed(5)).join()));
+      const mount = cornersOf(mirrors.stand).filter((p) => p.z * side > 0.5 && !own.has(p.toArray().map((v) => v.toFixed(5)).join()));
       const [inner, outer] = [Math.min, Math.max].map((pick) => pick(...mount.map((p) => p.z * side)));
       const root = mount.filter((p) => p.z * side < inner + 0.005);
       assert.ok(Math.min(...root.map((p) => gap(p, meshes(cabin)))) < 0.02, `${slug}, ${name}: on the door`);
-      const shell = cornersOf(mirrors.all[name].shell).map((p) => p.z * side);
       assert.ok(outer > Math.min(...shell), `${slug}, ${name}: into the shell`);
     }
   }

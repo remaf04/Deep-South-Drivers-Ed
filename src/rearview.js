@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CAR } from './garage.js';
 import { isNight, night } from './nightview.js';
+import { seesAll } from './layers.js';
 
 const DEG = Math.PI / 180;
 export const FOOT = 0.3048;
@@ -56,7 +57,7 @@ export class RearCamera {
     this.turn = 0;
     this.size = few ? [384, 222] : [520, 300];
     this.target = new THREE.WebGLRenderTarget(...this.size, { samples: 4, type: THREE.HalfFloatType });
-    this.camera = new THREE.PerspectiveCamera((2 * Math.atan(TAN[1])) / DEG, SHAPE, 0.1, 500);
+    this.camera = seesAll(new THREE.PerspectiveCamera((2 * Math.atan(TAN[1])) / DEG, SHAPE, 0.1, 500));
     const canvas = document.createElement('canvas');
     canvas.width = 780;
     canvas.height = 450;

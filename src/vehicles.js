@@ -1,7 +1,7 @@
 // Everyone else's vehicles, and the AI traffic on the road. Their bodies come from sculpted.js; until one is there, from coachwork.js.
 import * as THREE from 'three';
 import { sharing } from './corners.js';
-import { castsHere } from './shadows.js';
+import { castsHere, stands } from './shadows.js';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bar, beveled, box, DARK, GLASS, level, onWheels, paint, rolling } from './bodies.js';
 import { buildBody, lampBoxes, lampShape, lampSpots } from './coachwork.js';
@@ -34,9 +34,13 @@ export function useBody(slug, body) {
   for (const look of ['fine', 'plain']) wholes.set(`${slug}|${look}`, shape); // from afar it stays the drawn one
 }
 
+const ready = new Set(); // whose sculpted bodies are in use
+export const inUse = (slug) => ready.has(slug);
 /** Fetches the sculpted body of a vehicle. From then on it is what is drawn, also of those that are on the road already. */
 export async function useSculpted(slug) {
   await fetchSculpted(slug);
+  if (ready.has(slug)) return;
+  ready.add(slug);
   for (const fine of [true, false]) models.delete(`${slug}${fine}`);
   for (const look of LOOKS) {
     if (look === 'spare' || !loaded.has(slug) || !vehicleOf(slug).isTraffic) wholes.delete(`${slug}|${look}`);
@@ -229,6 +233,8 @@ export class Fleet {
     mesh.count = 0;
     mesh.visible = false;
     this.scene.add(mesh);
+    mesh.userData.stays = this.standing;
+    if (this.standing && mesh.castShadow) stands(mesh, this.scene);
     let cover = null;
     if (shape.userData.cover) { // moves along with it
       cover = new THREE.InstancedMesh(shape.userData.cover, lenswork(), room);

@@ -81,6 +81,9 @@ It then runs full screen and without a connection. New versions download by them
 | `src/recovery.js` | what state the car is in after a crash, and when `Reset to Road` is offered |
 | `src/cityplan.js`, `src/cityview.js` | Drivable Atlanta: the plan of the freeway, the exit and the 4 by 4 blocks, and how they are drawn |
 | `src/corners.js`, `src/load.js` | Shapes whose triangles share corners, and how sharp the picture is on a phone that cannot keep up |
+| `src/layers.js`, `src/rig.js` | Which camera sees what, and moving parts of one material drawn at once |
+| `src/bodyshop.js`, `src/warm.js` | What is made ready before the first drive: the vehicles, and the graphics chip's programs |
+| `src/checkup.js`, `src/checkupview.js` | The performance check in the settings: what it leaves out when, its result, and its card |
 | `src/zones.js`, `src/zoneview.js` | Land use along the roads: the `ZoneManager`, the parcels of the strip malls and of the three Main Streets, and how they are drawn |
 | `src/pads.js` | Graded ground beside a road, shared by pull-offs and parcels |
 | `src/streetkit.js` | Sidewalk slabs, brick buildings with shops and WALK signs, for Atlanta, Main Street and the downtown test |
@@ -116,7 +119,7 @@ It then runs full screen and without a connection. New versions download by them
 | `src/dmvview.js` | Draws the DMV's streets |
 | `src/ui.js` | HUD, examiner feedback, story and tests on the menu, scorecard, touch controls |
 | `src/swipe.js` | Lets menus and cards scroll wherever a finger starts |
-| `src/shadows.js` | The sun's shadows: where they are drawn, how finely, and when not |
+| `src/shadows.js` | The sun's shadows: where they are drawn, how finely, and when not; those of what stands are kept |
 | `src/puddles.js` | What shows in the puddles of a wet road |
 | `src/interiors.js` | The rooms behind the windows downtown |
 | `src/post.js` | Motion blur and light bloom, if switched on |

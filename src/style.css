@@ -583,6 +583,23 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card.brief.three footer { grid-template-columns: 1.3fr 1fr 1fr; }
 @media (max-width: 480px) { #card.brief.three footer { grid-template-columns: 1fr 1fr; } }
 
+/* The performance check: low on the screen while it draws, then its result */
+#settings-body #check-speed { margin: 6px 0; }
+#checkup { z-index: 4; background: none; box-shadow: none; }
+#checkup.running { place-items: end center; }
+#checkup > div { width: min(480px, 100%); padding: 20px 24px; background: var(--white); color: var(--ink); box-shadow: 0 20px 60px #0008; }
+#checkup h1 { font-size: 26px; }
+#checkup-bar { height: 10px; margin-top: 12px; border-radius: 5px; background: #dfe5e2; overflow: hidden; }
+#checkup-bar i { display: block; height: 100%; background: var(--green); transform-origin: left; }
+#checkup-rows { list-style: none; margin: 12px 0 8px; padding: 0; }
+#checkup-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 0; font-size: 16px; }
+#checkup-rows b { font-variant-numeric: tabular-nums; }
+#checkup-rows i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: linear-gradient(var(--green) 0 0) no-repeat 0 0 / var(--share) 100% #dfe5e2; }
+#checkup small { display: block; font-size: 14px; }
+#checkup button { margin-top: 14px; background: var(--green); color: var(--white); }
+body.checkup :is(#menu, #card, #settings, #hud) { visibility: hidden; }
+body.checkup :is(#menu, #card, #settings, #hud) * { visibility: hidden !important; }
+
 /* Large text. The cards grow as a whole; over the road only the words do, where there is room */
 .large { --zoom: 1.18; }
 .large .overlay > div { zoom: var(--zoom); }

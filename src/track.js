@@ -201,7 +201,7 @@ export function createRailroadTrack(scene, curve, { groundAt, crossings = [], ba
     mesh.castShadow = casting;
     mesh.receiveShadow = true;
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), reach + 12);
-    mesh.userData.moves = true;
+    mesh.userData.moves = mesh.userData.stays = true;
     scene.add(mesh);
     refreshers.push((from) => {
       mesh.count = 0;

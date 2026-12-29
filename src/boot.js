@@ -4,7 +4,7 @@ const el = (id) => document.getElementById(id);
 /** Let the browser draw what is on the page. A page out of sight draws nothing, and goes on all the same. */
 export const breathe = () => new Promise((go) => {
   const late = setTimeout(go, 60);
-  requestAnimationFrame(() => setTimeout(() => { clearTimeout(late); go(); }));
+  globalThis.requestAnimationFrame?.(() => setTimeout(() => { clearTimeout(late); go(); }));
 });
 
 /** What is being made now, and how much is done: 0..1. */

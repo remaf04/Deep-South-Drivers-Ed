@@ -171,7 +171,10 @@ test('shadows are drawn finer on a computer than on a phone, close round the car
     const way = new THREE.Vector3(-88, 25, 38);
     const phases = [0, 0.13, 7.77, 31.4].map((moved) => {
       follow(way, new THREE.Vector3(1690 + moved, 3.2, -423 - moved * 0.3));
-      assert.ok(sun.target.position.distanceTo(new THREE.Vector3(1690 + moved, 3.2, -423 - moved * 0.3)) <= pixel);
+      const off = sun.target.position.clone().sub(new THREE.Vector3(1690 + moved, 3.2, -423 - moved * 0.3));
+      const ray = way.clone().normalize();
+      assert.ok(Math.abs(off.dot(ray)) <= 8, 'a little nearer to the sun or farther from it changes nothing');
+      assert.ok(off.addScaledVector(ray, -off.dot(ray)).length() <= pixel);
       camera.position.copy(sun.position);
       camera.lookAt(sun.target.position);
       camera.updateMatrixWorld();

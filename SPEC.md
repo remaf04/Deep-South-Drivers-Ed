@@ -766,6 +766,22 @@ A recording from an iPhone 13 Pro showed 31 to 45 frames a second in the cockpit
 
 Measured on a computer without a graphics chip, not on a phone. Traffic differs a little from run to run. Five views, one of them at night, were drawn by both versions without traffic: at most 0.04 % of the pixels differ by more than 8 of 255.
 
+### Third pass, December 29, 2026
+After the second pass the same phone showed 47 to 55 frames a second on open roads, and 41 to 51 in Atlanta. Again the same picture with less work, and a way to see what takes the time on a real phone:
+- **Lighter mirrors.** Mirrors of 256 pixels leave out grass tufts and cracks in the road, and draw nearby trees in the simple shapes that were already there for those farther off. `src/layers.js` lists which camera sees what. This is the one change that alters pixels on purpose, in the mirrors only.
+- **Shadows that stay.** What stands throws the same shadow in every frame. It is now drawn into a larger map of its own, which lasts until the student has driven about 10 m, the sun has moved or something near has changed. Each frame starts with the piece of it that is in sight, moved by whole pixels, and only the car, traffic and people are drawn on top. What only gets finer as the student comes nearer waits up to 0.4 s.
+- **The cockpit in fewer pieces.** `src/rig.js` draws parts of one material at once, though the wheel, the needles, the lamps and the gear lever still move and vanish by themselves. The student's car takes 18 draws in the cockpit view, not 42. Its road wheels, which nobody sees from the seat, only throw their shadow.
+- **Bigger pieces of land:** about half as many draws for the ground.
+- **Ready before the first drive.** The sculpted bodies are fetched while the map is drawn and put together behind the loading screen (`src/bodyshop.js`). Before, a simpler body was made first and thrown away again, up to half a second for each vehicle. A few pictures from the seat are drawn behind the loading screen too, and `src/warm.js` has the graphics chip's programs made while the menu is open. Of 33 programs that used to be made at the moment a drive began, 3 are left. With a slow connection it waits at most 4 seconds, then the old way takes over.
+- **Performance Check**, a button in Settings under `Picture`. For about 20 seconds it draws the same view as fast as it can and leaves out the mirrors, the shadows, half the pixels and the other cars, one after the other (and Light Bloom, if it is on). Then it shows how many milliseconds a picture takes, and how many of them each costs. From the menu it looks at a street in Atlanta, from a paused drive at the spot where the car stands. Afterwards everything is as it was.
+
+| Cockpit view, phone mode, with traffic | Draws a frame, before | after | Corners a frame, before | after |
+|---|---|---|---|---|
+| Peachtree Street, 30 m | 262 | 201 | 944,000 | 740,000 |
+| Road to Atlanta, 700 m | 295 | 206 | 617,000 | 535,000 |
+
+Measured on a computer without a graphics chip, not on a phone. Eight views by day, in the evening and at night were drawn by both versions without traffic: outside the mirrors at most 0.4 % of the pixels differ by more than 8 of 255.
+
 ## Tighter corners (after the mobile performance pass)
 How far the front wheels turn at full lock depends on the speed, so that the car never slides or tips. That limit was cautious, and corners at 15 to 30 mph ran wide.
 - **Up to 30 mph:** full lock asks the tires for 7.0 to 7.4 m/s² sideways (`cornerLateral` in `src/vehicles.config.js`), close to what a real car holds. A pickup turns 90° within 82 ft at 30 mph, where it needed 121 ft.

@@ -438,7 +438,7 @@ export function buildAtlanta(scene, net, solids) {
   const showWalk = walkSigns(town, net, city.nodes, solids);
   town.updateMatrixWorld(true);
   town.traverse((o) => { if (!o.userData.moves) o.matrixAutoUpdate = false; });
-  town.userData.moves = true;
+  town.userData.moves = town.userData.town = true;
   scene.add(town);
   let shown = '';
   return {

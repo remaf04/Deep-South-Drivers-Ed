@@ -6,7 +6,7 @@ import { inSquares } from './batching.js';
 import { BIOME_CONFIG, STATES, stateWeights } from './biomes.js';
 import { ditchAt, roadside, rolling, smoothstep, STRIP, swells } from './terrain.js';
 
-const CHUNK = 32; // squares of the grid along each side of a chunk
+const CHUNK = 64; // squares of the grid along each side of a chunk
 const ROW = 4; // m between the rows of the strip
 
 /** The colors of each state's ground, as the light adds up. */

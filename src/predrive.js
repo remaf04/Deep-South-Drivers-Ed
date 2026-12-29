@@ -75,6 +75,15 @@ export class PreDrive {
     return step.name;
   }
 
+  /** In kept, a copy of a check: the skipped step that a message names has been shown after all. That earns no bonus. */
+  mend(kept, message) {
+    const step = CHECKS.find((s) => kept.skipped.has(s.id) && message.endsWith(s.name.toLowerCase()));
+    if (!step) return;
+    kept.skipped.delete(step.id);
+    for (const item of step.items) kept.shown.add(item.id);
+    kept.mistakes++;
+  }
+
   advance() { this.index++; this.pause = 0; this.wrong = null; }
 
   /** True in the moment a step ends. */

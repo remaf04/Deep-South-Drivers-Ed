@@ -376,6 +376,17 @@ export class DmvHazards extends LotHazards {
     for (const c of this.cones) c.y = CURB;
   }
 
+  keep() { return { ...super.keep(), check: { ...this.check } }; }
+
+  mend(kept, entry) {
+    if (entry.kind === 'check') this.check.mend(kept.check, entry.message); else super.mend(kept, entry);
+  }
+
+  restore({ check, ...course }) {
+    Object.assign(this.check, check);
+    return super.restore(course);
+  }
+
   retry() {
     const pose = super.retry();
     for (const c of this.cones) c.y = CURB;

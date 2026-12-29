@@ -127,6 +127,10 @@ export class CityHazards extends Walkers {
     this.traffic.peds = this.peds;
   }
 
+  /** For Story Mode, as in Hazards: only the tries at parking are remembered. */
+  keep() { const { tries, result, reported } = this.park; return { tries, result, reported }; }
+  restore(kept) { Object.assign(this.park, kept); return null; }
+
   get movers() { return this.peds; }
   strike(id) { const ped = this.peds.find((p) => p.id === id); if (ped) ped.struck = true; }
   get done() { return this.park.result !== null; }

@@ -23,8 +23,9 @@ function kindOf({ kind, message }) {
  * How to practice a deduction, or null if the same situation cannot be brought back:
  * { check } the safety check, { step } a step of a drill, or
  * { start: { leg, s }, end: { leg, s } | null, leg, red, people, fourWay, truck, car } on the route.
+ * always: for a mistake whose situation cannot be brought back, the same stretch of road without it (plain).
  */
-export function practicePlan(entry) {
+export function practicePlan(entry, always = false) {
   if (entry.kind === 'check') return { check: true };
   const { shot } = entry;
   if (!shot) return null;
@@ -66,7 +67,7 @@ export function practicePlan(entry) {
   if (kind === 'yield') {
     // People cross the street that a turning driver enters; going straight there is nobody to wait for.
     const next = roadOf(leg + 1);
-    if (!signal || turnDirection(heading(net, road, road.length), heading(net, next, 0)) === 'straight') return null;
+    if (!signal || turnDirection(heading(net, road, road.length), heading(net, next, 0)) === 'straight') return always ? { ...plan, plain: true } : null;
     plan.people = { node: road.ends[1].node, arms: [next.ends[0].arm, road.ends[1].arm] };
   }
   if (kind === 'turn') plan.fourWay = road.ends[1];
@@ -77,9 +78,10 @@ export function practicePlan(entry) {
     plan.leg = start.leg;
   }
   if (kind === 'tailgate' || kind === 'pass') {
-    if (road.lanes > 1 || road.oneWay) return null;
+    const without = always ? { ...plan, plain: true } : null;
+    if (road.lanes > 1 || road.oneWay) return without;
     plan.truck = start.leg === leg ? { road: road.id, s: start.s + 75, speed: 8 } : { road: road.id, s: 45, speed: 3 };
-    if (plan.truck.s > road.length - 60) return null;
+    if (plan.truck.s > road.length - 60) return without;
   }
   return plan;
 }
@@ -139,9 +141,9 @@ export class Practice {
     const graded = (TESTED[kind] ?? []).reduce((sum, item) => sum + exam.tally[item].done, 0);
     if (plan.leg !== undefined && (trip.leg < plan.leg || (trip.leg === plan.leg && trip.s < CLEAR))) this.before = graded;
     const tested = graded > this.before;
-    this.tried = this.wrong || (TESTED[kind] ? tested : ['tailgate', 'pass', 'weather'].includes(kind) || /deer/.test(this.entry.message) ? this.met : true);
+    this.tried = this.wrong || plan.plain || (TESTED[kind] ? tested : ['tailgate', 'pass', 'weather'].includes(kind) || /deer/.test(this.entry.message) ? this.met : true);
     // On the route a skill is over as soon as it was graded; a drill goes on to its end.
-    if (this.wrong || (plan.end && tested) || this.past(trip, hazards)) this.ending = ENDING;
+    if (this.wrong || (plan.end && tested && !plan.plain) || this.past(trip, hazards)) this.ending = ENDING;
     return false;
   }
 

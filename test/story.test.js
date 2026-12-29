@@ -14,7 +14,7 @@ test('six chapters without a break earn the badge and the average', () => {
   story.start();
   play(story, [100, 90, 80, 95, 85, 91]);
   assert.ok(story.finished && story.graduation.sitting);
-  assert.deepEqual(summary(story.graduation), { average: 90.2, letter: 'A', sitting: true, violations: 6, mode: 'Exam Mode' });
+  assert.deepEqual(summary(story.graduation), { average: 90.2, letter: 'A', sitting: true, violations: 6, fixed: 0, mode: 'Exam Mode' });
   assert.deepEqual(new Story(store).license, story.license, 'saved');
 });
 

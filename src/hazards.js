@@ -69,6 +69,15 @@ export class Hazards {
   }
 
   /** Clear skies, cones upright, nobody crossing. Call before an exam; start is { road, s } or null. */
+  /** What has already happened on this drive, to come back to it after going back to a mistake. */
+  keep() {
+    const { met, deerDone, trainDone, lastRoad, progress, weather } = this;
+    return { met: new Set(met), deerDone: new Set(deerDone), trainDone, lastRoad, progress, weather: { ...weather } };
+  }
+
+  /** After reset(). Returns where the car goes, if not on the route. */
+  restore(kept) { Object.assign(this, kept); return null; }
+
   reset(start = null) {
     this.weather = { cloud: 0, rain: 0, wet: 0, raining: false, flash: 0 };
     this.sky?.settle(this.weather);

@@ -54,9 +54,11 @@ const TIP_SHORT = 2;
 const TIP_NEAR = { slow: 50, move: 45 }; // m, or TIP_LONG seconds away at higher speeds
 // The parking lot
 const LOT_TOLERANCE = 5; // mph over its limit
-const LOT_REPEAT = 3; // s until speeding, a jerk or the curb costs again
-const FLOORED = 0.85; // of the gas pedal
-const SLAMMED = 0.8; // of the brake pedal
+const LOT_REPEAT = 3; // s until speeding or the curb costs again
+// Jerky pedals: how far down, for how long, at which speeds in m/s, and s until one costs again
+const FLOORED = { pedal: 0.92, time: 0.6, below: 3 };
+const SLAMMED = { pedal: 0.9, time: 0.35, above: 2.2 };
+const JERK_REPEAT = 6;
 export const READY_BONUS = 5; // for a clean safety check: it soaks up the first points lost
 const REVERSE_REST = 5; // s at rest before backing up again needs another look
 const DEPARTURE_CLEAR = 1; // s back in place before a new departure can start
@@ -69,19 +71,23 @@ export function cumulative(scores) {
   return { average, letter: GRADES.find(([from]) => average >= from)[1] };
 }
 
-/** The violations in an exam's log: a long stretch of speeding is one, not one per second. */
+/** The violations in an exam's log: a long stretch of speeding is one, not one per second. parts: its entries in the log. */
 export function violations(log) {
   const entries = [];
   for (const e of log) {
     const last = entries.at(-1);
-    if (last && PER_SECOND.includes(e.kind) && last.kind === e.kind && e.time - last.until < 2) {
+    if (last && PER_SECOND.includes(e.kind) && last.kind === e.kind && !last.fixed === !e.fixed && e.time - last.until < 2) {
+      last.parts.push(e);
       last.points += e.points;
       last.until = e.time;
       last.message = e.message;
-    } else entries.push({ ...e, until: e.time });
+    } else entries.push({ ...e, until: e.time, parts: [e] });
   }
   return entries;
 }
+
+/** Those that still cost points: not driven again and done right since. */
+export const unfixed = (log) => violations(log).filter((e) => !e.fixed);
 
 export class Exam {
   /** onDeduct({ kind, points, message, score, failed }) fires for every deduction. */
@@ -206,12 +212,28 @@ export class Exam {
   deduct(kind, points, message, fatal = false) {
     if (this.failed || this.free) return;
     const soaked = Math.min(this.bonus, points);
+    const before = this.score;
     this.bonus -= soaked;
-    this.score = Math.max(0, this.score - (points - soaked));
+    this.score = Math.max(0, before - (points - soaked));
     this.failed = fatal || this.score < PASS_SCORE;
-    const event = { kind, points, message, soaked, score: this.score, failed: this.failed, time: this.time, where: this.where, ...(this.drill !== null && { drill: this.drill }) };
+    const event = { kind, points, message, soaked, lost: before - this.score, score: this.score, failed: this.failed, time: this.time, where: this.where, ...(this.drill !== null && { drill: this.drill }) };
     this.log.push(event);
     this.onDeduct(event);
+  }
+
+  /**
+   * Story Mode: one of violations() was driven again and done right, so its points come back.
+   * Returns how many went to the score; the rest had been covered by the bonus and goes back there.
+   */
+  makeRight({ parts }) {
+    const open = parts.filter((e) => !e.fixed);
+    const sum = (key) => open.reduce((total, e) => total + e[key], 0);
+    const back = sum('lost');
+    this.score = Math.min(START_SCORE, this.score + back);
+    this.bonus = Math.min(this.earned, this.bonus + sum('soaked'));
+    for (const e of open) e.fixed = true;
+    this.failed = this.score < PASS_SCORE || this.log.some((e) => e.kind === 'collision' && !e.fixed);
+    return back;
   }
 
   /** The safety check went without a mistake. The score stays capped at 100; the bonus covers what comes. */
@@ -328,10 +350,10 @@ export class Exam {
   /** Flooring it from a stop, or slamming on the brakes with nobody in the way. */
   checkPedals(dt, { gas, brake, speed, firm }) {
     const j = this.jerk;
-    j.gas = gas > FLOORED && speed < 3.5 ? j.gas + dt : 0;
-    j.brake = brake > SLAMMED && speed > 1.3 && !firm ? j.brake + dt : 0;
-    const kind = j.gas > 0.3 ? 'gas' : j.brake > 0.15 ? 'brake' : null;
-    if (kind && this.time - j.last > LOT_REPEAT) {
+    j.gas = gas > FLOORED.pedal && speed < FLOORED.below ? j.gas + dt : 0;
+    j.brake = brake > SLAMMED.pedal && speed > SLAMMED.above && !firm ? j.brake + dt : 0;
+    const kind = j.gas > FLOORED.time ? 'gas' : j.brake > SLAMMED.time ? 'brake' : null;
+    if (kind && this.time - j.last > JERK_REPEAT) {
       const tip = { text: kind === 'gas' ? 'Squeeze the gas gently' : 'Brake earlier and more softly', keys: [], tone: 'slow', seconds: TIP_LONG };
       j.last = this.time;
       if (this.coach.need(`pedal:${kind}`, tip)) Object.assign(j, { until: this.time + TIP_SHORT, tip: { id: `pedal:${kind}`, tip } });

@@ -110,7 +110,7 @@ function graded(coaching = false) {
 test('pedals: flooring it or slamming the brakes costs 2, unless someone is in the way', () => {
   const jerky = '2 Jerky pedal control';
   const launch = graded();
-  launch.go(0.6, { gas: 1, speed: 1 });
+  launch.go(0.8, { gas: 1, speed: 1 });
   assert.deepEqual(launch.lost(), [jerky]);
   const brake = (firm) => { const s = graded(); s.go(0.4, { brake: 1, speed: 3 }, { firm }); return s.lost(); };
   assert.deepEqual([brake(false), brake(true)], [[jerky], []]);
@@ -118,11 +118,17 @@ test('pedals: flooring it or slamming the brakes costs 2, unless someone is in t
   gentle.go(3, { gas: 0.6, speed: 2 });
   gentle.go(1, { brake: 0.6, speed: 2 });
   assert.deepEqual(gentle.lost(), []);
+  // A firm foot that lets up in time is not a jerk, nor is a firm stop from walking pace
+  gentle.go(0.5, { gas: 1, speed: 1 });
+  gentle.go(1, { gas: 0.9, speed: 2 });
+  gentle.go(0.3, { brake: 1, speed: 5 });
+  gentle.go(1, { brake: 1, speed: 2 });
+  assert.deepEqual(gentle.lost(), []);
   const coached = graded(true);
-  coached.go(0.6, { gas: 1, speed: 1 });
-  coached.go(4, { speed: 2 });
+  coached.go(0.8, { gas: 1, speed: 1 });
+  coached.go(6, { speed: 2 });
   assert.deepEqual([coached.lost(), coached.exam.coach.followed], [[], 1], 'the first is a warning');
-  coached.go(0.6, { gas: 1, speed: 1 });
+  coached.go(0.8, { gas: 1, speed: 1 });
   assert.deepEqual(coached.lost(), [jerky]);
 });
 

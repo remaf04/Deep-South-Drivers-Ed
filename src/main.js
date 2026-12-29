@@ -31,7 +31,7 @@ import { nextHour, TIMES } from './daylight.js';
 import { BEHIND, FOV, mount, nextView, Orbit, rush, viewFor, VIEWS } from './views.js';
 import { handOver, setUpPictures } from './pictures.js';
 import { isDim, readySky, setTime, setUpSky, VIEW_DISTANCE } from './sky.js';
-import { Exam, violations } from './rules.js';
+import { Exam, PASS_SCORE, unfixed, violations } from './rules.js';
 import { CHAPTERS, Story } from './story.js';
 import { Recorder } from './replay.js';
 import { Practice, practicePlan } from './practice.js';
@@ -140,6 +140,7 @@ const recorder = new Recorder();
 const newExam = () => new Exam((event) => {
   if (!practice) event.shot = { ...recorder.shoot({ net, traffic, hazards, trip }, playerNow()), scenario: trip.scenario, vehicle: CAR.slug }; // for the scorecard
   ui.deduction(event);
+  countMistakes();
   sound.chime();
   if (event.failed) {
     if (crash === null) finish(); // a crash plays out for a moment first
@@ -171,7 +172,7 @@ const tuner = new Tuner(); // which page the dashboard screen shows
 const speaker = new Speaker(undefined, () => applySettings());
 const narrator = new Narrator(speaker, (on) => sound.duck(on));
 const quick = new QuickDrive(country.net);
-const ui = new UI({ net, scenarios, quick, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onCruise: () => startExam(cruiseScenario(quick.start(settings.values))), onFrenzy: () => startExam({ ...cruiseScenario(quick.start(settings.values)), name: 'Traffic Frenzy', frenzy: true }), skills: SKILLS, skillsGot: skillLog.got, onSkill: startSkill, onTab: applySettings, onGarageClosed: () => { if (paused === 'garage') keepDriving(); }, onAgain: again, onNext: onward, onMenu: menu, onPractice: startPractice, canPractice: (entry) => !!practicePlan(entry), onCommand: command, glance, view: renderer.domElement });
+const ui = new UI({ net, scenarios, quick, story, settings, onSettings: () => { sound.start(); speaker.findVoice(); }, onTestVoice: testVoice, onStart: startExam, onStory: startStory, onCruise: () => startExam(cruiseScenario(quick.start(settings.values))), onFrenzy: () => startExam({ ...cruiseScenario(quick.start(settings.values)), name: 'Traffic Frenzy', frenzy: true }), skills: SKILLS, skillsGot: skillLog.got, onSkill: startSkill, onTab: applySettings, onGarageClosed: () => { if (paused === 'garage') keepDriving(); }, onAgain: again, onNext: onward, onMenu: menu, onPractice: (entry) => (story.active ? goBack(entry) : startPractice(entry)), practiceName: (entry) => (story.active ? !entry.fixed && 'Go back and fix it' : practicePlan(entry) && 'Practice this'), onCommand: command, glance, view: renderer.domElement });
 const pictured = models.filter((m) => m.picture);
 const portraits = new Portraits(renderer, (slug, canvas) => ui.pages.picture(slug, canvas));
 for (const { slug, picture } of pictured) ui.pages.picture(slug, Object.assign(new Image(), { src: picture, alt: '' }));
@@ -183,6 +184,7 @@ applySettings();
 const TAP_SPEED = 5; // mph; slower than this, a parked car's bumper is only bumped
 const CRASH_TIME = 1.6; // s of aftermath before the scorecard
 let practice = null; // one mistake from the scorecard, driven again
+let left = null; // Story Mode: the drive as it was when the student went back to a mistake
 let report = null; // the scorecard to come back to: { scenario, show }
 let crash = null;
 let wreck = null; // Free Cruise says what was hit, and goes on
@@ -363,7 +365,7 @@ function showReport(chapter) {
 
 /** Drive one deduction from the scorecard again. */
 function startPractice(entry) {
-  const plan = practicePlan(entry);
+  const plan = practicePlan(entry, !!left);
   if (!plan) return;
   practice = new Practice(entry, plan);
   exam = rehearsal;
@@ -372,6 +374,7 @@ function startPractice(entry) {
 
 function endPractice() {
   practice.judge(exam);
+  if (left) { endFix(); return; }
   const { what, todo } = feedback(practice.entry.message);
   const [title, text] = {
     right: ['Got it', 'You did it right this time.'],
@@ -388,6 +391,68 @@ function backToReport() {
   exam = graded;
   report.show();
   ui.restoreCard();
+}
+
+// ---------------------------------------------------------------- Story Mode: back to a mistake, to make it right
+
+const mistakesNow = () => (story.active && !practice ? unfixed(graded.log).length : 0);
+/** The score can be tapped once something was lost. */
+function countMistakes() { ui.countMistakes(mistakesNow()); }
+
+/** The score was tapped: what cost points so far. */
+function showMistakes() {
+  if (!mistakesNow()) return;
+  running = false;
+  paused = 'drive';
+  narrator.hush();
+  ui.showMistakes(exam, { kind: `Chapter ${story.active.chapter + 1}: ${CHAPTERS[story.active.chapter].name}`, next: 'Keep Driving' });
+}
+
+/** To shortly before one mistake. The drive waits where it is, also when it was over. */
+function goBack(entry) {
+  const { x, z } = car.body.position;
+  left ??= { trip, hazards, memory: hazards.keep(), over: trip.finished || !!hazards.done, x, z, lightsOn, highBeams, wipers, defrost, parkBrake };
+  startPractice(entry);
+  ui.say(feedback(entry.message).todo, 5000);
+}
+
+/** The second go is over. Done right, it gives the points back. */
+function endFix() {
+  const { entry, outcome } = practice;
+  const { what, todo } = feedback(entry.message);
+  practice.fixed = outcome === 'right';
+  const back = practice.fixed && graded.makeRight(entry);
+  if (practice.fixed && hazards === left.hazards) hazards.mend?.(left.memory, entry);
+  const goesOn = !graded.failed && !left.over;
+  const on = goesOn ? 'Keep Driving' : 'Back to Report';
+  const points = (n) => `${n} point${n === 1 ? '' : 's'}`;
+  const [title, text] = {
+    right: ['Made right', `${back ? `You get ${points(back)} back.` : 'Your bonus points are back.'} ${goesOn ? 'You go on from where you were.' : graded.score < PASS_SCORE ? `${PASS_SCORE} is needed to drive on.` : ''}`],
+    wrong: ['Not yet', todo],
+    untried: ['It did not come up', `Try again. ${todo}`],
+  }[outcome];
+  ui.showPause(graded, { brief: true, practice: !practice.fixed, kind: what, title, text, ...(practice.fixed ? { next: on } : { next: 'Try Again', menu: on }) });
+}
+
+/** From a mistake to where the student was: on the road, or at the report. */
+function comeBack() {
+  const { fixed } = practice;
+  running = false;
+  paused = practice = null;
+  exam = graded;
+  ({ trip } = left);
+  if (!graded.failed && !left.over) {
+    const kept = left;
+    left = null;
+    setUp(trip.scenario, null, false, kept);
+  } else if (fixed) { // the report again, with the new score
+    left.hazards.start?.(trip.scenario);
+    left.hazards.restore(left.memory);
+    finishPart();
+  } else {
+    report.show();
+    ui.restoreCard();
+  }
 }
 
 // ---------------------------------------------------------------- skills
@@ -435,11 +500,11 @@ function finishPart() {
     return;
   }
   const single = !!story.sessionRun;
-  story.record(passed, { score: exam.score, violations: violations(exam.log).length, practice: exam.coach.on });
+  story.record(passed, { score: exam.score, violations: unfixed(exam.log).length, fixed: violations(exam.log).filter((e) => e.fixed).length, practice: exam.coach.on });
   const last = chapter === CHAPTERS.length - 1;
   showReport({
     kind: 'Examiner Chapter Report', name: CHAPTERS[chapter].name, title: `${number} ${passed ? 'passed' : 'failed'}`,
-    text: !passed && single ? 'This ends your single-sitting run.' : '',
+    text: [!passed && `Go back and fix ${exam.log.some((e) => e.kind === 'collision' && !e.fixed) ? 'it' : 'deductions'} below to drive on.`, !passed && single && 'This ends your single-sitting run.'].filter(Boolean).join(' '),
     next: last ? story.graduation && 'See your license' : story.cleared && `Continue to Chapter ${chapter + 2}`, again: 'Retry Chapter', menu: LEAVE,
   });
 }
@@ -454,6 +519,7 @@ function again() {
 /** The card's main button in Story Mode. */
 function onward() {
   if (paused === 'drive') { keepDriving(); return; }
+  if (practice?.fixed) { comeBack(); return; }
   if (practice) { startPractice(practice.entry); return; }
   if (paused === 'skill') {
     const at = SKILLS.findIndex((s) => s.id === trip.scenario.skill);
@@ -475,7 +541,8 @@ function pauseDrive() {
   running = false;
   paused = 'drive';
   narrator.hush();
-  const [kind, text] = practice ? ['Practice', 'Leaving takes you back to your scorecard.']
+  const [kind, text] = left ? ['Making it right', 'If you leave, the points stay lost for now.']
+    : practice ? ['Practice', 'Leaving takes you back to your scorecard.']
     : story.active ? [`Chapter ${story.active.chapter + 1}: ${CHAPTERS[story.active.chapter].name}`, `If you leave, you start this chapter again next time.${story.sessionRun ? ' Your single-sitting run would end.' : ''}`]
       : [trip.scenario.name, trip.scenario.skill ? skillOf(trip.scenario.skill).tip()[cockpit ? 'inside' : 'outside'] : exam.free ? 'Leaving takes you back to the menu. Your car and the time of day stay as they are.' : 'Leaving ends this test.'];
   ui.showPause(exam, { brief: true, practice: !!practice || exam.free, kind, title: 'Paused', text, next: 'Keep Driving', settings: true, menu: 'Leave' });
@@ -509,15 +576,15 @@ function startExam(scenario, goingOn = false) {
   const { night, time } = settings.values;
   if (scenario.free) scenario = { ...scenario, time, night: TIMES[time].night };
   else if (!story.active && ui.inMenu && night && !scenario.level) scenario = { ...scenario, name: `${scenario.name} at Night`, night: true };
-  practice = null;
+  practice = left = null;
   exam = graded;
   exam.free = !!scenario.free;
   exam.coaching = ui.coaching && !scenario.skill;
   setUp(scenario, null, goingOn);
 }
 
-/** Put the student at the start of a test, or where a practice plan says. */
-function setUp(scenario, plan, goingOn = false) {
+/** Put the student at the start of a test, or where a practice plan says. kept: where goBack() left a drive, to go on there. */
+function setUp(scenario, plan, goingOn = false, kept = null) {
   sound.start();
   speaker.unlock();
   turnTo(scenario.time ?? (scenario.night ? 'night' : 'noon'));
@@ -528,16 +595,18 @@ function setUp(scenario, plan, goingOn = false) {
   else if (scenario.level === 'lot') enter(lot ??= buildLevel(new LotNetwork(), buildLot, LotHazards, LotEffects, LotTraffic));
   else enter(country);
   paused = null;
-  if (goingOn) exam.nextPart(); else exam.restart();
-  trip = scenario.skill ? new YardTrip(hazards, scenario) : scenario.free ? new CruiseTrip(net, scenario) : scenario.level ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
+  if (goingOn) exam.nextPart(); else if (!kept) exam.restart();
+  if (kept) hazards.start?.(scenario);
+  else trip = scenario.skill ? new YardTrip(hazards, scenario) : scenario.free ? new CruiseTrip(net, scenario) : scenario.level ? new LotTrip(hazards, scenario) : new Trip(net, scenario);
   crash = wreck = advice = null;
   net.lights.reset();
   tuner.reset();
   lightsOn = !!plan && !!scenario.night && practice.kind !== 'dark'; // a practice starts with them on
   highBeams = defrost = wipers = false;
   parkBrake = !!hazards.check; // the DMV's car is handed over parked
+  if (kept) ({ lightsOn, highBeams, wipers, defrost, parkBrake } = kept);
   if (plan?.start) Object.assign(trip, plan.start);
-  let pose = plan?.start ? net.lanePose(trip.road, trip.s) : trip.startPose;
+  let pose = plan?.start ? net.lanePose(trip.road, trip.s) : kept && !scenario.level ? trip.resetPose(kept.x, kept.z) : trip.startPose;
   if (here === country) traffic.rush = !!scenario.frenzy;
   clean = 0;
   hint = null;
@@ -557,19 +626,25 @@ function setUp(scenario, plan, goingOn = false) {
     }
     practice.stage({ hazards });
   }
+  if (kept) {
+    if (!scenario.level) traffic.clearAround(pose.x, pose.z, 100);
+    pose = hazards.restore(kept.memory);
+    if (pose) placeCar(pose);
+  }
   car.setGrip(hazards.grip);
-  ui.startExam(scenario, exam.score, !!plan);
+  ui.startExam(scenario, exam.score, !!plan, left && practice.entry.points);
+  countMistakes();
   orbit.reset();
   chooseView(); // and the signs have moved into place
   running = true;
 }
 
 /** The scorecard's or the license's last button. */
-function menu() { if (practice) backToReport(); else openMenu(); }
+function menu() { if (left && practice) comeBack(); else if (practice) backToReport(); else openMenu(); }
 
 function openMenu() {
   running = false;
-  paused = null;
+  paused = left = null;
   narrator.reset();
   story.leave();
   ui.showMenu();
@@ -603,7 +678,7 @@ addEventListener('keydown', (e) => {
   command(COMMAND_KEYS[e.code]);
 });
 
-const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyK: 'wipers', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin', KeyT: 'radio', Digit1: 'swap', Digit2: 'daytime' }; // the last two only while parked at a stop
+const COMMAND_KEYS = { KeyQ: 'left', KeyE: 'right', KeyH: 'lights', KeyK: 'wipers', KeyN: 'beams', KeyC: 'camera', KeyR: 'reset', Escape: 'menu', KeyG: 'horn', KeyJ: 'hazards', KeyV: 'defrost', KeyP: 'park', KeyB: 'cabin', KeyT: 'radio', KeyL: 'mistakes', Digit1: 'swap', Digit2: 'daytime' }; // the last two only while parked at a stop
 const CHECK_KEYS = { KeyX: 'hazards', Digit1: 'hand-left', Digit2: 'hand-right', Digit3: 'hand-stop' }; // only during the safety check
 const LOOK_KEYS = { KeyZ: 'left', KeyX: 'right' }; // held, not tapped
 const GEAR_SPEED = 0.3; // m/s; the shifter is locked while the car rolls faster
@@ -613,7 +688,7 @@ function command(name) {
   if (!name || !running || crash !== null) return;
   if (name === 'drawer') { ui.toggleDrawer(); return; }
   if (name === 'sound') { ui.keepDrawer(); nextVolume(); return; }
-  if (checking() && !['camera', 'menu', 'radio', 'wipers'].includes(name)) { inspect(name); return; }
+  if (checking() && !['camera', 'menu', 'radio', 'wipers', 'mistakes'].includes(name)) { inspect(name); return; }
   ui.keepDrawer();
   if (name === 'horn') sound.horn();
   if (name === 'radio') tuneTo(nextStation(settings.values.radio));
@@ -634,6 +709,7 @@ function command(name) {
   if (name === 'swap' && trip.parked) swapVehicle();
   if (name === 'daytime' && trip.parked) turnTime();
   if (name === 'menu') pauseDrive();
+  if (name === 'mistakes') showMistakes();
 }
 /** Sound at full, quiet or off, on top of the volume in the settings. */
 function nextVolume() {

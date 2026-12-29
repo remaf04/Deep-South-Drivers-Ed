@@ -29,6 +29,14 @@ body.driving, body.driving * { touch-action: none; -webkit-user-select: none; us
 #meter::after { content: ""; position: absolute; left: 70%; top: 0; bottom: 0; width: 2px; background: var(--amber); }
 #fill { display: block; height: 100%; background: var(--white); transition: width .3s; }
 #exam small { font-size: 14px; }
+/* Story Mode: once points are lost, the whole panel is a button */
+#exam { position: relative; }
+#mistakes { position: absolute; inset: 0; min-height: 0; margin: 0; padding: 0; background: none; border-radius: inherit; pointer-events: auto; }
+#mistakes:hover { background: #ffffff1f; }
+#mistakes[hidden], #exam:not(.open) #why { display: none; }
+#mistakes-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body:not(.touch) #side:has(#exam.open) { width: 262px; }
+#why { display: inline-block; margin-left: 8px; padding: 3px 8px; border-radius: 9px; background: var(--amber); color: var(--ink); font-size: 14px; font-style: normal; line-height: 1.15; vertical-align: 3px; }
 body.practice #exam { background: #0e4d8f; box-shadow: inset 0 0 0 2px #0e4d8f, inset 0 0 0 4px var(--white); }
 body.practice #exam > :not(#rehearsal), body:not(.practice) #rehearsal { display: none; }
 #rehearsal small { display: block; font-weight: 400; }
@@ -194,6 +202,10 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
 #card.chapter h1 { font-size: 30px; }
 #card #next { background: var(--amber); color: var(--ink); }
 #card #next:hover { background: #ffc04d; }
+#card.mistakes :is(#card-stats, #card-skills, #card-log-title) { display: none; }
+#card.one footer { grid-template-columns: 1fr; }
+#card #card-log .fixed > button :is(time, span) { opacity: .7; }
+#card #card-log .fixed > button i { color: var(--green); }
 #card.brief #card-text { white-space: pre-line; }
 #card.brief :is(#card-stats, #card-skills, #card-log, #card-log-title), #card.practiced #card-total { display: none; }
 
@@ -394,6 +406,8 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   .touch :is(#exam, #nav, #cluster, #touch-aux) { position: relative; inset: auto; transform: none; margin: 0; }
   .touch :is(#exam, #nav, #speed) { padding: 0; background: none; box-shadow: none; }
   .touch #exam { order: 1; }
+  .touch #mistakes { inset: -8px -8px; } /* a finger's width */
+  .touch #why { margin-left: 5px; padding: 2px 6px; font-size: 13px; vertical-align: 2px; }
   .touch #nav { order: 2; gap: 8px; }
   .touch #cluster { order: 3; gap: 10px; }
   .touch #touch-aux { order: 4; grid-template-columns: repeat(4, 44px); gap: 6px; }
@@ -537,6 +551,7 @@ button:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
   .touch #nav-text { display: none; }
 }
 @media (orientation: landscape) and (max-width: 600px) {
+  .touch #why { position: absolute; right: -4px; top: -13px; margin: 0; padding: 0 5px; font-size: 11px; }
   .touch #hud { column-gap: 7px; }
   .touch #exam p { font-size: 13px; }
   .touch #exam b { font-size: 17px; }
@@ -919,3 +934,4 @@ body:not(.night) #touch-aux [data-command="beams"] { display: none; }
 .orbit.driving #glances { display: none; }
 .orbit #view { cursor: grab; }
 .orbit #view:active { cursor: grabbing; }
+@media (max-height: 340px) { #card.mistakes #card-text { display: none; } #card.mistakes header { padding-block: 6px; } #card.mistakes footer { padding-block: 6px 10px; } #card.mistakes .replay :is(p, .go) { margin-top: 2px; } }

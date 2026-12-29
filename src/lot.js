@@ -590,6 +590,21 @@ export class LotHazards {
   strike(id) { const ped = this.peds.find((p) => p.id === id); if (ped) ped.struck = true; }
   noise() { return {}; }
 
+  /** How far the course has been driven, to come back to it after going back to a mistake. */
+  keep() { return { drills: { ...this.drills } }; }
+
+  /** After reset(). Returns where the car goes: the start of the step under way. */
+  restore({ drills }) {
+    Object.assign(this.drills, drills, { missed: false }); // not from the first drill again
+    return this.drills.done ? null : this.retry();
+  }
+
+  /** The step where a mistake was made has just been driven again, without it: a drill that was missed counts as done. */
+  mend({ drills }, { shot }) {
+    const { drill } = this.drills.steps[shot.step] ?? {};
+    if (drills.results[drill]?.state === 'Missed' && this.drills.results[drill].state === 'Done') drills.results[drill] = { ...this.drills.results[drill] };
+  }
+
   /** For practice: start at one step of the course. */
   rehearse(step) {
     this.drills.begin(step);

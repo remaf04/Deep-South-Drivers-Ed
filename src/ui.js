@@ -37,7 +37,7 @@ const ARMS = { 'hand-left': ['M34 31H78', 'Arm straight out'], 'hand-right': ['M
 /** Why the way back to the road is offered: see recovery.js. */
 const RECOVER = { crash: 'That was a crash', flipped: 'The car has flipped', stuck: 'Stuck off the road?' };
 const CONTROLS = [
-  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['K', 'wipers only'], ['N', 'high beams'], ['G', 'horn'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['T', 'radio'], ['M', 'sound: full, quiet, off'], ['F', 'frame rate'], ['Esc', 'menu'],
+  ['W S', 'gas, brake'], ['A D', 'steer'], ['Q E', 'turn signals'], ['Z X', 'hold to check blind spots'], ['H', 'lights, and wipers in rain'], ['K', 'wipers only'], ['N', 'high beams'], ['G', 'horn'], ['L', 'what cost points, in Story Mode'], ['J', 'hazard lights'], ['V', 'defroster'], ['P', 'parking brake'], ['C', 'camera'], ['R', 'back to lane'], ['T', 'radio'], ['M', 'sound: full, quiet, off'], ['F', 'frame rate'], ['Esc', 'menu'],
 ];
 
 /** Miles from 1,000 feet up, then every foot down to 0: [number, unit]. */
@@ -266,11 +266,11 @@ class TouchControls {
 }
 
 export class UI {
-  constructor({ net, scenarios, quick, story, settings, onTab, onStart, onStory, onCruise, onFrenzy, skills, skillsGot, onSkill, onGarageClosed, onAgain, onNext, onMenu, onPractice, canPractice, onCommand, onSettings, onTestVoice, glance, view }) {
-    Object.assign(this, { onPractice, canPractice, onGarageClosed, settings });
+  constructor({ net, scenarios, quick, story, settings, onTab, onStart, onStory, onCruise, onFrenzy, skills, skillsGot, onSkill, onGarageClosed, onAgain, onNext, onMenu, onPractice, practiceName, onCommand, onSettings, onTestVoice, glance, view }) {
+    Object.assign(this, { onPractice, practiceName, onGarageClosed, settings });
     this.story = story;
     this.el = Object.fromEntries(
-      ['score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coach-name', 'coaching', 'lights', 'wipe', 'wipers-how', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go', 'frenzy-go', 'skills',
+      ['mistakes', 'mistakes-name', 'score', 'fill', 'status', 'exam', 'toasts', 'left', 'right', 'mph', 'speed', 'posted', 'nav', 'nav-icon', 'nav-text', 'nav-feet', 'nav-number', 'nav-unit', 'advice', 'wipers', 'coach', 'coach-text', 'coach-keys', 'coach-bar', 'coach-name', 'coaching', 'lights', 'wipe', 'wipers-how', 'touch', 'tip', 'tip-close', 'cluster', 'glances', 'feedback', 'fps', 'check', 'check-title', 'check-count', 'check-ask', 'check-items', 'check-skip', 'stop', 'stop-name', 'stop-about', 'stop-swap', 'stop-car', 'stop-now', 'stop-then', 'rehearsal', 'cruise-go', 'frenzy-go', 'skills',
         'recover', 'recover-why', 'menu', 'map', 'scenarios', 'controls', 'card', 'card-title', 'card-text', 'card-score', 'card-stats', 'card-skills', 'card-log-title', 'card-log', 'card-kind', 'card-total', 'next', 'again', 'to-menu', 'pause-settings', 'settings', 'settings-body', 'said', 'set-voice', 'voice-note', 'test-voice', 'set-sounds', 'set-speech', 'set-fps', 'set-blur', 'set-bloom', 'set-arms', 'set-tips', 'reset-settings', 'close-settings', 'daytime', 'beam', 'radio', 'radio-name', 'volume', 'station', 'garage', 'garage-list', 'open-garage', 'close-garage', 'car-name',
         'story-go', 'story-chapters', 'story-over', 'license', 'license-grade', 'license-facts', 'license-badge', 'license-chapters', 'license-menu'].map((id) => [id, $(id)]));
     this.toasts = new Map(); // kind -> live toast, so repeats update in place
@@ -314,6 +314,7 @@ export class UI {
     this.el['frenzy-go'].addEventListener('click', () => onFrenzy());
     this.skillsGot = skillsGot;
     this.buildSkills(skills, onSkill);
+    this.el.mistakes.addEventListener('click', () => { this.el.mistakes.blur(); onCommand('mistakes'); });
     this.el.recover.addEventListener('click', () => { onCommand('reset'); this.el.recover.blur(); });
     this.el.wipe.addEventListener('click', () => { onCommand('wipers'); this.el.wipe.blur(); });
     this.drawer = this.el.touch.querySelector('#touch-drawer');
@@ -614,10 +615,10 @@ export class UI {
   /** The end of the story, or a look back at it from the menu. */
   showLicense(license) {
     const { el } = this;
-    const { average, letter, violations: total, mode, sitting } = summary(license);
+    const { average, letter, violations: total, fixed, mode, sitting } = summary(license);
     el['license-grade'].children[0].textContent = letter;
     el['license-grade'].children[1].textContent = `${average} average`;
-    rows(el['license-facts'], [['Status', 'Licensed'], ['Total violations', total], ['Driven in', mode]].map(([k, v]) => [['dt', k], ['dd', v]]), 'div');
+    rows(el['license-facts'], [['Status', 'Licensed'], ['Total violations', fixed ? `${total}, and ${fixed} made right` : total], ['Driven in', mode]].map(([k, v]) => [['dt', k], ['dd', v]]), 'div');
     el['license-badge'].hidden = !sitting;
     rows(el['license-chapters'], CHAPTERS.map((c, i) => {
       const { score, violations: n } = license.records[i];
@@ -630,10 +631,11 @@ export class UI {
   }
 
   /** score: what the student has left, when a chapter goes on in another place. */
-  startExam(scenario, score = 100, practice = false) {
+  /** worth: the points to win back at a mistake in Story Mode. */
+  startExam(scenario, score = 100, practice = false, worth = 0) {
     document.body.classList.toggle('practice', practice || !!scenario.free); // no score on show
     document.body.classList.toggle('cruise', !!scenario.free);
-    const [title, note] = scenario.skill ? ['SKILLS PRACTICE', scenario.name] : scenario.frenzy ? ['TRAFFIC FRENZY', 'No crash yet'] : scenario.free ? ['FREE CRUISE', 'No score, just drive'] : ['PRACTICE', 'Does not count'];
+    const [title, note] = worth ? ['MAKE IT RIGHT', `For ${worth} pt${worth === 1 ? '' : 's'}`] : scenario.skill ? ['SKILLS PRACTICE', scenario.name] : scenario.frenzy ? ['TRAFFIC FRENZY', 'No crash yet'] : scenario.free ? ['FREE CRUISE', 'No score, just drive'] : ['PRACTICE', 'Does not count'];
     this.el.rehearsal.children[0].textContent = title;
     this.el.rehearsal.children[1].textContent = note;
     this.darken(!!scenario.night);
@@ -648,21 +650,29 @@ export class UI {
     this.toasts.clear();
     this.major = false;
     this.setScore(score, false);
+    this.countMistakes(0);
     this.toggleDrawer(scenario.level === 'dmv');
     delete this.shown.check;
     delete this.shown.tally;
+  }
+
+  /** Story Mode: how many mistakes still cost points. From one on, the score opens them. */
+  countMistakes(n) {
+    this.el.mistakes.hidden = !n;
+    this.el['mistakes-name'].textContent = `See what cost points: ${n} mistake${n === 1 ? '' : 's'} (L)`;
+    this.el.exam.classList.toggle('open', !!n);
   }
 
   /** Under the title of a drive without a score: how it is going. */
   tally(text) { this.set('tally', text, (v) => { this.el.rehearsal.children[1].textContent = v; }); }
 
   /** A word that goes by itself: which camera it is now. */
-  say(text) {
+  say(text, time = 1600) {
     const { said } = this.el;
     said.textContent = text;
     said.hidden = false;
     clearTimeout(this.saying);
-    this.saying = setTimeout(() => { said.hidden = true; }, 1600);
+    this.saying = setTimeout(() => { said.hidden = true; }, time);
   }
 
   /** Night has a few buttons of its own. */
@@ -840,16 +850,16 @@ export class UI {
   /** chapter: what Story Mode puts on it: { kind, title, text, next, again, menu }. */
   showScorecard(exam, trip, chapter = null) {
     const { el } = this;
+    const log = exam.log.filter((e) => !e.fixed);
     this.openCard({ kind: 'Exam scorecard', again: 'Retake this test', menu: 'Choose another test', ...chapter });
     const passed = !exam.failed;
-    const crashed = exam.log.some((e) => e.kind === 'collision');
+    const crashed = log.some((e) => e.kind === 'collision');
     el.card.classList.toggle('failed', !passed);
     el['card-title'].textContent = chapter?.title ?? (passed ? 'Passed' : 'Failed');
     el['card-text'].textContent = `${chapter?.name ?? trip.scenario.name}, ${exam.coach.on ? 'Practice Mode' : 'Exam Mode'}. ${passed ? (exam.log.length ? `You finished ${trip.scenario.finished ?? 'the route'}.` : 'A perfect drive.')
       : crashed ? 'A collision ends the exam at once.' : `The score fell below ${PASS_SCORE}.`}${chapter?.text ? ` ${chapter.text}` : ''}`;
     el['card-score'].textContent = exam.score;
 
-    const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     rows(el['card-stats'], [
       ['Time', clock(exam.time)],
       ['Distance', `${(exam.distance / 1609.34).toFixed(1)} mi`],
@@ -857,19 +867,19 @@ export class UI {
       ['Top speed', `${Math.round(exam.topSpeed)} mph`],
     ].map(([k, v]) => [['dt', k], ['dd', v]]), 'div');
 
-    const lost = (kind) => exam.log.filter((e) => e.kind === kind).reduce((sum, e) => sum + e.points, 0);
+    const lost = (kind) => log.filter((e) => e.kind === kind).reduce((sum, e) => sum + e.points, 0);
     const times = (n) => (n === 1 ? 'once' : `${n} times`);
     const { yields, stops, lights, turns, lanes, trucks, deer, storms, flaggers, walkers, redTurns, schools, vans, parking, looks, fourWays, trains, arrows, curves, dims } = exam.tally;
     const { followed, missed } = exam.coach;
     const tips = followed + missed;
-    const count = (kind) => exam.log.filter((e) => e.kind === kind).length;
-    const over = exam.log.filter((e) => e.kind === 'speeding').length; // one entry per second
+    const count = (kind) => log.filter((e) => e.kind === kind).length;
+    const over = log.filter((e) => e.kind === 'speeding').length; // one entry per second
     const of = ({ done, right }, what) => (done ? `${right} of ${done} ${what}` : 'Not tested on this drive');
     const signals = { done: turns.done + lanes.done, right: turns.right + lanes.right };
     const tipRow = ['Coach tips', exam.coach.on ? tips ? `Followed ${followed} of ${tips} coach tip${tips === 1 ? '' : 's'}` : 'None needed' : 'Off in Exam Mode', 0];
     const share = Math.round((100 * exam.night.high) / Math.max(1, exam.night.metres));
     const beams = trip.scenario.park ? (lost('beams') ? 'High beams on lit streets' : 'Low beams in town') : `${dims.done ? `Dimmed for ${dims.right} of ${dims.done} car${dims.done === 1 ? '' : 's'}` : 'No cars to dim for'}, high beams ${share}% of the way`;
-    const crashRow = ['Collisions', lost('collision') ? exam.log.at(-1).message.replace('Collision with', 'Hit') : 'No contact', lost('collision')];
+    const crashRow = ['Collisions', lost('collision') ? log.find((e) => e.kind === 'collision').message.replace('Collision with', 'Hit') : 'No contact', lost('collision')];
     const drills = trip.results?.map(({ name, note, state }, i) => [`${i + 1}. ${name}`, note, state ?? '–']) ?? [];
     const bonusRow = ['Readiness bonus', exam.earned ? `+${exam.earned} for a clean safety check, ${exam.earned - exam.bonus} used` : 'Only for a safety check without skips or mistakes', 0];
     rows(el['card-skills'], (trip.scenario.only ? [...drills, bonusRow] : trip.scenario.level === 'dmv' ? [
@@ -928,20 +938,21 @@ export class UI {
 
     const entries = violations(exam.log);
     el['card-log-title'].hidden = !entries.length;
-    this.drawLog(entries, clock);
+    this.drawLog(entries);
 
     el.card.firstElementChild.scrollTop = 0;
     el[chapter?.next ? 'next' : passed ? 'to-menu' : 'again'].focus({ preventScroll: true });
   }
 
   /** Every deduction, each a button that opens its picture and advice. */
-  drawLog(entries, clock) {
+  drawLog(entries) {
     this.openEntry = null;
     this.el['card-log'].replaceChildren(...entries.map((entry) => {
       const li = document.createElement('li');
+      li.classList.toggle('fixed', !!entry.fixed);
       const button = Object.assign(document.createElement('button'), { type: 'button' });
       button.setAttribute('aria-expanded', 'false');
-      for (const [tag, text] of [['time', clock(entry.time)], ['span', `${entry.message} (${entry.where})`], ['i', `-${entry.points}`]]) button.append(Object.assign(document.createElement(tag), { textContent: text }));
+      for (const [tag, text] of [['time', clock(entry.time)], ['span', `${entry.message} (${entry.where})`], ['i', entry.fixed ? 'Fixed' : `-${entry.points}`]]) button.append(Object.assign(document.createElement(tag), { textContent: text }));
       button.addEventListener('click', () => this.toggleEntry(li, entry));
       li.append(button);
       return li;
@@ -962,6 +973,7 @@ export class UI {
     const words = make('div');
     words.append(make('p', { textContent: what }), make('p', { textContent: todo, className: 'todo' }));
     const box = make('div', { className: 'replay' });
+    let legend = null;
     if (entry.shot && entry.kind !== 'check') {
       const canvas = make('canvas', { width: 1120, height: 980 });
       canvas.setAttribute('role', 'img');
@@ -970,10 +982,11 @@ export class UI {
       box.append(canvas);
       const key = make('small', { className: 'key' });
       key.append(make('i'), 'Your path ', make('i', { className: 'spot' }), 'Where it happened');
-      words.append(key);
+      legend = key;
     } else box.classList.add('plain');
-    if (this.canPractice(entry)) {
-      const go = make('button', { type: 'button', className: 'go', textContent: 'Practice this' });
+    const again = this.practiceName(entry);
+    if (again) {
+      const go = make('button', { type: 'button', className: 'go', textContent: again });
       go.addEventListener('click', () => {
         const all = [...this.el['card-log'].children];
         this.practiced = { at: all.indexOf(li), scroll: this.el.card.firstElementChild.scrollTop };
@@ -981,6 +994,7 @@ export class UI {
       });
       words.append(go);
     }
+    if (legend) words.append(legend);
     box.append(words);
     li.append(box);
     li.firstElementChild.setAttribute('aria-expanded', 'true');
@@ -988,12 +1002,29 @@ export class UI {
     li.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Story Mode, in the middle of a drive: what cost points so far, the latest first and open. */
+  showMistakes(exam, card) {
+    const { el } = this;
+    this.openCard({ title: 'What cost you points', ...card });
+    el.card.classList.remove('failed');
+    el.card.classList.add('mistakes');
+    el['card-title'].textContent = 'What cost you points';
+    el['card-text'].textContent = 'Go back to a mistake and do it right to get its points back.';
+    el['card-score'].textContent = exam.score;
+    el['card-log-title'].hidden = false;
+    const entries = violations(exam.log).reverse();
+    this.drawLog(entries);
+    el['card-log'].children[entries.findIndex((e) => !e.fixed)].firstElementChild.click();
+    el.card.firstElementChild.scrollTop = 0;
+    el.next.focus({ preventScroll: true });
+  }
+
   /** Back from practice: the scorecard as it was left, with the same deduction open. */
   restoreCard() {
     const { at, scroll } = this.practiced;
     this.el['card-log'].children[at].firstElementChild.click();
     this.el.card.firstElementChild.scrollTop = scroll;
-    this.el['card-log'].children[at].querySelector('.go').focus({ preventScroll: true });
+    this.el['card-log'].children[at].querySelector('.go')?.focus({ preventScroll: true });
   }
 
   /** A pause in a chapter: { kind, title, text, next, menu }, without a scorecard. */
@@ -1013,6 +1044,7 @@ export class UI {
     this.touch.release();
     document.body.classList.remove('driving', 'checking');
     el.check.hidden = true;
+    el.card.classList.remove('mistakes');
     el.card.classList.toggle('brief', brief);
     el.card.classList.toggle('practiced', practice);
     el['card-kind'].textContent = kind;
@@ -1021,6 +1053,7 @@ export class UI {
       el[id].textContent = label ?? '';
     }
     el['pause-settings'].hidden = !settings;
+    el.card.classList.toggle('one', [next, again, menu, settings].filter(Boolean).length === 1);
     el.card.classList.toggle('three', !!(next && (again || settings) && menu));
     el.card.classList.toggle('chapter', !!title);
     el.card.hidden = false;
@@ -1034,6 +1067,8 @@ export class UI {
     delete this.shown.check; // the safety check comes back if it was open
   }
 }
+
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 /** Replace a list's contents; each row is [[tag, text, class]]. */
 function rows(parent, data, tag) {

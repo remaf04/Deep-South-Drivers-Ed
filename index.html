@@ -79,10 +79,11 @@ addEventListener('error', function (e) {
 <div id="hud">
   <div id="side">
   <section class="panel" id="exam">
-    <p>Score: <b id="score">100</b>/100</p>
+    <p>Score: <b id="score">100</b>/100<i id="why" aria-hidden="true">Why?</i></p>
     <div id="meter"><i id="fill"></i></div>
     <small id="status">Passing. 70 needed.</small>
     <p id="rehearsal"><span></span> <small></small></p>
+    <button type="button" id="mistakes" tabindex="-1" hidden><span id="mistakes-name"></span></button>
   </section>
 
   <section class="panel" id="nav">

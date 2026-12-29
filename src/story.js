@@ -72,7 +72,7 @@ export class Story {
   /** Was the chapter being played passed, now or before? */
   get cleared() { return this.next > this.active.chapter; }
 
-  /** The chapter is over. record: { score, violations, practice }. */
+  /** The chapter is over. record: { score, violations, fixed, practice }; fixed: how many more were driven again and done right. */
   record(passed, record) {
     const { chapter } = this.active;
     if (!passed) { this.sessionRun = null; return; }
@@ -96,6 +96,7 @@ export function summary({ records, sitting }) {
   return {
     ...cumulative(records.map((r) => r.score)), sitting,
     violations: records.reduce((sum, r) => sum + r.violations, 0),
+    fixed: records.reduce((sum, r) => sum + (r.fixed ?? 0), 0), // records from before December 29, 2026 have none
     mode: !practice ? 'Exam Mode' : practice === records.length ? 'Practice Mode' : `Practice Mode in ${practice} of ${records.length} chapters`,
   };
 }

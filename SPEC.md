@@ -318,7 +318,7 @@
 - The four drills run in order as one test. `R` goes back to the start of the current step (or to a missed bumper stop, until the first cone); lost points stay lost.
 - The parking bay between the cones is 28 ft (8.6 m) long. With 25 ft, a well-steered car still brushed a front cone.
 - A cone always costs 2 points. A curb costs 2 under 5 mph and 5 above. Going round a slalom cone on the wrong side costs 2, and so does leaving the drill 1 line by more than a meter.
-- Speeding on the lot costs 2 after a second over 12 mph, and again every 3 seconds. A jerk is charged at most once every 3 seconds, and never within 1.5 seconds of someone being in the way.
+- Speeding on the lot costs 2 after a second over 12 mph, and again every 3 seconds. A jerk is a gas pedal pressed over 92% for 0.6 seconds from below 7 mph, or a brake over 90% for 0.35 seconds above 5 mph (eased on December 29, 2026). It is charged at most once every 6 seconds, and never within 1.5 seconds of someone being in the way.
 - The blinker must be on 5 m (16 ft) before the bar at each aisle end.
 - A key has no half way, so on the lot a held `W` or `S` presses its pedal gently for the first 1.8 seconds. With someone in the way the brake key is at full strength.
 - **Looking before reversing** counts either shoulder, lasts 6 seconds like any look, and applies in every test. In Practice Mode a tip gives 4 seconds to make up for it.
@@ -1364,6 +1364,18 @@ What the student sees of themselves at the wheel. `src/arms.js` works it out (pu
 - **Shape:** palm, four fingers in five parts that close round the rim, a thumb along it with its nail, a tapered forearm, a rolled-up sleeve with a cuff in two folds, and a plain wristwatch on the left. Smooth normals, 1,696 triangles in one draw. For that, the student's body is drawn with 456 triangles instead of 1,580: its head, hair, bags and old arms were never seen.
 - **Seat:** in a sedan the student leans back 0.17 rad, in a pickup 0.07. The eyes stay where they were in every car, with the shoulders 0.2 m below them.
 - **Settings:** `Show driver arms`, on at first.
+
+### Going back to a mistake in Story Mode
+
+Added on December 29, 2026. In Story Mode a mistake can be made right, and its points come back.
+
+- **The score opens it.** Once points are lost, `Why?` shows beside the score. Tapping the score (or `L`) stops the drive and lists every deduction, the latest one open with its picture, what happened and what to do instead.
+- **Go back and fix it** starts shortly before the spot, planned like practice (Milestone 22), with `MAKE IT RIGHT` in place of the score. Other mistakes on the way cost nothing. A mistake whose situation cannot be brought back asks for the same stretch of road without it.
+- **Done right:** the points return, what the readiness bonus had covered returns to the bonus, and the drive goes on from where it was, at rest in the lane or at the start of the drill step under way. Done wrong: `Try Again`, or on without the points.
+- **After a failed chapter** the report has the same button. At 70 or more again, and with no crash left, the chapter goes on from where it ended. A failed chapter still ends a single-sitting run.
+- **After a passed chapter** it raises the score, which is saved if it is the best.
+- The report marks such mistakes `Fixed`, and the license counts them apart from the violations. Outside Story Mode the button is still `Practice this`, which never counts.
+- In code: `Exam.makeRight()`, `keep()`, `restore()` and `mend()` on the hazards of each place, `goBack()`, `endFix()` and `comeBack()` in `src/main.js`.
 
 ### The light in the cabin
 
